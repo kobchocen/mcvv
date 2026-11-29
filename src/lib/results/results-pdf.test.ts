@@ -40,7 +40,7 @@ function renderSample() {
   );
 }
 
-/** Inflate PDF streams so Czech text and font names can be searched without poppler. */
+/** Inflate PDF streams so embedded font names can be searched without decoding glyphs. */
 function pdfPlaintext(pdf: Uint8Array): string {
   const raw = Buffer.from(pdf);
   const latin = raw.toString("latin1");
@@ -70,8 +70,17 @@ function pdfText(pdf: Uint8Array): string {
       encoding: "utf8",
       timeout: 10_000,
     });
-  } catch {
-    return pdfPlaintext(pdf);
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException & { stderr?: string };
+    if (err.code === "ENOENT") {
+      throw new Error(
+        "pdftotext (poppler-utils) is required to check Czech labels in the results PDF",
+      );
+    }
+    const detail = String(err.stderr ?? err.message ?? error).trim();
+    throw new Error(
+      `pdftotext failed to extract text from the results PDF${detail ? `: ${detail}` : ""}`,
+    );
   }
 }
 

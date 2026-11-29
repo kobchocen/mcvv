@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
-import { canAccess, requireSection } from "@/lib/admin/access";
+import { can, canAccess, getAccess, requireSection } from "@/lib/admin/access";
+import { finishStationAccess } from "@/lib/live/finish-access";
+import { finishStationHref, visibleFinishStations } from "@/lib/live/finish-links";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
 import { openableSplitStations } from "@/lib/live/station-links";
+import { TEST_PREVIEW_QUERY } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 import { Link, type Locale } from "@/i18n/routing";
 
@@ -82,6 +85,11 @@ export default async function RaceDayPage({ params }: PageProps) {
     openableSplitStations(),
   ]);
   const copy = await getTranslations({ locale, namespace: "RaceDay" });
+  // Cíl – stopky / Cíl – čísla: každá stanice vlastní odkaz podle role (Měření a admin obě).
+  const access = await getAccess();
+  const finishStations = visibleFinishStations(
+    finishStationAccess(access.grants, can(access, "screens.finish", "read")),
+  );
   // Za běžícího testu vedou veřejné výstupy (speaker, resultboard) rovnou do náhledu testu.
   const testRunning = (await getLiveRaceContext()).testRunId != null;
 
@@ -107,6 +115,27 @@ export default async function RaceDayPage({ params }: PageProps) {
           {copy("heading", { year })}
         </h1>
         <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{copy("intro")}</p>
+
+        {testRunning ? (
+          <section
+            className="mt-8 grid gap-4 border border-amber-500 bg-race-surface/40 p-5"
+            data-testid="test-live-results"
+          >
+            <h2 className="font-display text-xl font-semibold">{copy("testResultsTitle")}</h2>
+            <p className="text-sm leading-6 text-race-muted">{copy("testResultsIntro")}</p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                className={buttonClass}
+                href={{ pathname: "/vysledky/online", query: TEST_PREVIEW_QUERY }}
+                target="_blank"
+                rel="noopener"
+                data-testid="test-live-results-link"
+              >
+                {copy("testResultsOpen")}
+              </Link>
+            </div>
+          </section>
+        ) : null}
 
         {showStart ? (
           <section
@@ -165,7 +194,7 @@ export default async function RaceDayPage({ params }: PageProps) {
           </section>
         ) : null}
 
-        {showFinish || showOfficial ? (
+        {showFinish || showOfficial || finishStations.length > 0 ? (
           <section
             className="mt-8 grid gap-4 border border-race-line/60 bg-race-surface/40 p-5"
             data-testid="finish-official-link"
@@ -173,15 +202,20 @@ export default async function RaceDayPage({ params }: PageProps) {
             <h2 className="font-display text-xl font-semibold">{copy("finishTitle")}</h2>
             <p className="text-sm leading-6 text-race-muted">{copy("finishIntro")}</p>
             <div className="flex flex-wrap gap-3">
+              {finishStations.map((station) => (
+                <Link
+                  key={station}
+                  className={buttonClass}
+                  href={finishStationHref(station)}
+                  data-testid={`finish-open-${station}`}
+                >
+                  {copy(station === "watch" ? "finishOpenWatch" : "finishOpenBibs")}
+                </Link>
+              ))}
               {showFinish ? (
-                <>
-                  <Link className={buttonClass} href="/cil">
-                    {copy("finishStations")}
-                  </Link>
-                  <Link className={buttonClass} href="/admin/den-zavodu/zive/cil">
-                    {copy("finishPairing")}
-                  </Link>
-                </>
+                <Link className={buttonClass} href="/admin/den-zavodu/zive/cil">
+                  {copy("finishPairing")}
+                </Link>
               ) : null}
               {showOfficial ? (
                 <Link className={buttonClass} href="/admin/den-zavodu/vysledky">

@@ -1818,7 +1818,6 @@
     "screensStarterHint": "Intervalový start podle startovky – koridor a odstartovaní závodníci.",
     "screensPrestarterHint": "Mobil pro předstartéra – fronta koridoru, označení připravených a pozdní starty.",
     "screensSplitsHint": "Zápis průchodů na mezičasové kontrole.",
-    "screensFinishHint": "Stanice Stopky a Čísla v cíli.",
     "screensSpeakerHint": "Průběžné výsledky a hlášení pro speakera.",
     "screensResultboardHint": "Velké obrazovky s průběžnými výsledky v cíli.",
     "raceOfficeTitle": "Závodní kancelář",
@@ -1857,7 +1856,13 @@
     "editionsWeatherNone": "— neuvedeno —",
     "editionsCourseTags": "Stav trati",
     "editionsWeatherNote": "Poznámka k počasí (původní text, zobrazí se jen bez vybraného počasí)",
-    "editionsTempHint": "Nepovinné, celé °C."
+    "editionsTempHint": "Nepovinné, celé °C.",
+    "screensFinishWatchHint": "Stanice Stopky v cíli: klik v okamžiku průběhu cílovou čárou.",
+    "screensFinishBibsHint": "Stanice Čísla v cíli: opis čísel v pořadí doběhu s frontou časů ze stopek.",
+    "navFinishWatch": "Cíl – stopky",
+    "navFinishBibs": "Cíl – čísla",
+    "navResultboardTv": "Resultboard – TV {n}",
+    "navResultboardTest": "Resultboard testu (TV 1)"
   },
   "Stats": {
     "overview": {
@@ -2950,13 +2955,17 @@
     "action_live_window": "změna okna živých výsledků",
     "finishTitle": "Cíl a oficiální výsledky",
     "finishIntro": "Stanice Stopky a Čísla v cíli, párování časů s čísly a jeho opravy. Po kontrole hlavním rozhodčím zveřejnění oficiálních výsledků.",
-    "finishStations": "Stanice v cíli",
     "finishPairing": "Párování cíle",
     "officialOpen": "Oficiální výsledky",
     "courseOpen": "Přehled trati",
     "courseTitle": "Trať a mezičasy",
     "courseIntro": "Průchody kontrolami a vynechané kontroly. Mezičasy otevřeš rovnou na zvoleném stanovišti.",
-    "splitsOpenAt": "Mezičasy · {station}"
+    "splitsOpenAt": "Mezičasy · {station}",
+    "finishOpenWatch": "Cíl – stopky",
+    "finishOpenBibs": "Cíl – čísla",
+    "testResultsTitle": "Běží test – živé výsledky",
+    "testResultsIntro": "Online výsledky s daty běžícího testu (ročník 9026). Veřejnost je nevidí.",
+    "testResultsOpen": "Živé výsledky testu ↗"
   },
   "AfterRace": {
     "title": "Po závodě – tombola",
@@ -3918,7 +3927,6 @@
     "starter": "Startér",
     "prestarter": "Předstartér",
     "splits": "Mezičasy",
-    "finishStations": "Cíl – stopky a čísla",
     "speaker": "Speaker",
     "resultboard": "Resultboard",
     "raceOffice": "Závodní kancelář",
@@ -3943,7 +3951,9 @@
     "unpin": "Odepnout",
     "permissions": "Oprávnění rolí",
     "official": "Oficiální výsledky",
-    "course": "Přehled trati"
+    "course": "Přehled trati",
+    "finishWatch": "Cíl – stopky",
+    "finishBibs": "Cíl – čísla"
   },
   "AdminPermissions": {
     "title": "Oprávnění rolí",
@@ -4071,7 +4081,31 @@
     "kindWatch": "Stopky",
     "kindBibs": "Čísla",
     "metaTitleWatch": "Cíl – stopky",
-    "metaTitleBibs": "Cíl – čísla"
+    "metaTitleBibs": "Cíl – čísla",
+    "bibLabel": "Číslo běžce",
+    "bibClear": "Smazat",
+    "keySpace": "Mezerník",
+    "shortcutPunch": "= klik",
+    "shortcutDigits": "píše číslo",
+    "shortcutSubmit": "zapíše",
+    "shortcutBackspace": "opraví číslici",
+    "shortcutClear": "smaže pole",
+    "pairingTitle": "Fronta časů ze stopek",
+    "pairingLoading": "Načítám frontu časů…",
+    "pairingNext": "Příští číslo se napáruje na čas {position}. ({time})",
+    "pairingWaiting": "Příští číslo ({position}.) čeká na klik stopek.",
+    "pairingUnpaired": "{count, plural, one {# čas bez čísla} few {# časy bez čísla} other {# časů bez čísla}}",
+    "pairingNoPunch": "bez kliku",
+    "pairingNextBadge": "příští",
+    "pairingPendingBib": "číslo čeká na odeslání",
+    "pairingEmpty": "Zatím žádný klik stopek.",
+    "issue": {
+      "duplicate-bib": "2× číslo",
+      "unknown-bib": "není ve startovce",
+      "too-fast": "moc rychlý",
+      "too-long": "moc dlouhý",
+      "manual-kept": "ruční čas"
+    }
   },
   "FinishAdmin": {
     "title": "Cíl – párování",
@@ -4329,7 +4363,8 @@
       "category": "Kategorie neodpovídá ročníku a pohlaví.",
       "bib_taken": "Číslo už v testu někdo má.",
       "no_bib": "Pro kategorii není volné číslo – zadej ho ručně."
-    }
+    },
+    "liveResultsOpen": "Živé výsledky testu"
   },
   "Weather": {
     "kind": {

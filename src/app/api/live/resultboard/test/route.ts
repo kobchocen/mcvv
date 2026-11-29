@@ -8,11 +8,15 @@ export const dynamic = "force-dynamic";
 
 /**
  * Resultboard `?test=1`: testovací náhled – stejný formát jako `/api/live/results`, data testu
- * B+ (ročník 9026). Jen přihlášený s přístupem k Den závodu a k resultboardu během testu;
+ * B+ (ročník 9026). Jen přihlášený s přístupem k resultboardu (s Den závodu nebo role
+ * Resultboard) během testu;
  * veřejnost test nevidí (Q117).
  */
 export async function GET(request: NextRequest) {
-  return testPreviewResponse(request, testPreviewOnlineCache, () =>
-    canAccess("screens.resultboard", "read"),
+  return testPreviewResponse(
+    request,
+    testPreviewOnlineCache,
+    () => canAccess("screens.resultboard", "read"),
+    "screens.resultboard",
   );
 }

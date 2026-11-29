@@ -89,9 +89,18 @@ describe("admin sections registry", () => {
     assert.equal(new Set(ids).size, ids.length);
   });
 
-  it("a runner and the resultboard role see nothing, every other role at least the overview", () => {
+  it("a runner sees nothing, every other role at least the overview", () => {
     assert.deepEqual(visibleSections("registrar"), []);
-    assert.deepEqual(visibleSections("resultboard"), []);
+    // Resultboard (Pavel 29. 11.): jen Přehled a obrazovka resultboardu
+    assert.deepEqual(
+      visibleSections("resultboard").flatMap((group) =>
+        group.chapters.flatMap((chapter) => [
+          chapter.id,
+          ...(chapter.children ?? []).map((c) => c.id),
+        ]),
+      ),
+      ["overview", "screens", "screens.resultboard"],
+    );
     for (const role of USER_ROLES.filter(hasAdminHome)) {
       const first = visibleSections(role)[0]?.chapters[0];
       assert.equal(first?.id, "overview", role);
@@ -122,7 +131,8 @@ describe("admin sections registry", () => {
       "raceControl.official",
       "raceControl.course",
       "screens",
-      "screens.finish",
+      "screens.finish.watch",
+      "screens.finish.bibs",
     ]);
   });
 

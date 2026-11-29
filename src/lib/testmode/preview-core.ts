@@ -9,6 +9,10 @@ import { TEST_SHADOW_YEAR } from "./config-core";
 /** Parametr URL náhledu (`?test=1`, jako dřív resultboard). */
 export const TEST_PREVIEW_PARAM = "test";
 export const TEST_PREVIEW_VALUE = "1";
+/** Query náhledu pro `Link` (`{ test: "1" }`). */
+export const TEST_PREVIEW_QUERY = { [TEST_PREVIEW_PARAM]: TEST_PREVIEW_VALUE } as const;
+/** Živé (online) výsledky testu – přímý odkaz z Den závodu a Testovacího režimu. */
+export const TEST_LIVE_RESULTS_HREF = "/vysledky/online?test=1";
 
 /** Chce požadavek náhled? (`?test=1`; pole = první hodnota) */
 export function wantsTestPreview(value: string | readonly string[] | null | undefined): boolean {

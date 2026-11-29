@@ -1818,7 +1818,6 @@
     "screensStarterHint": "Interval starts from the start list – corridor and runners who have started.",
     "screensPrestarterHint": "Phone screen for the pre-starter – corridor queue, marking ready runners and late starts.",
     "screensSplitsHint": "Record passages at a split-time checkpoint.",
-    "screensFinishHint": "Finish-line clock and bib-number stations.",
     "screensSpeakerHint": "Live results and announcements for the speaker.",
     "screensResultboardHint": "Large finish-area screens with live results.",
     "raceOfficeTitle": "Race office",
@@ -1857,7 +1856,13 @@
     "editionsWeatherNone": "— not set —",
     "editionsCourseTags": "Course conditions",
     "editionsWeatherNote": "Weather note (original text, shown only when no weather is selected)",
-    "editionsTempHint": "Optional, whole °C."
+    "editionsTempHint": "Optional, whole °C.",
+    "screensFinishWatchHint": "Finish stopwatch station: tap when a runner crosses the line.",
+    "screensFinishBibsHint": "Finish bibs station: enter bibs in finishing order with the stopwatch queue.",
+    "navFinishWatch": "Finish – stopwatch",
+    "navFinishBibs": "Finish – bibs",
+    "navResultboardTv": "Resultboard – TV {n}",
+    "navResultboardTest": "Test resultboard (TV 1)"
   },
   "Stats": {
     "overview": {
@@ -2950,13 +2955,17 @@
     "action_live_window": "live results window changed",
     "finishTitle": "Finish and official results",
     "finishIntro": "Stopwatch and bib stations at the finish, pairing times with bibs and corrections. After the chief referee's check, publishing the official results.",
-    "finishStations": "Finish stations",
     "finishPairing": "Finish pairing",
     "officialOpen": "Official results",
     "courseOpen": "Course overview",
     "courseTitle": "Course and splits",
     "courseIntro": "Passes through checkpoints and skipped checkpoints. Open the splits screen directly at the chosen point.",
-    "splitsOpenAt": "Splits · {station}"
+    "splitsOpenAt": "Splits · {station}",
+    "finishOpenWatch": "Finish – stopwatch",
+    "finishOpenBibs": "Finish – bibs",
+    "testResultsTitle": "Test running – live results",
+    "testResultsIntro": "Online results with data of the running test (year 9026). Not visible to the public.",
+    "testResultsOpen": "Test live results ↗"
   },
   "AfterRace": {
     "title": "After the race – raffle",
@@ -3918,7 +3927,6 @@
     "starter": "Starter",
     "prestarter": "Pre-starter",
     "splits": "Split times",
-    "finishStations": "Finish – watch and bibs",
     "speaker": "Speaker",
     "resultboard": "Resultboard",
     "raceOffice": "Race office",
@@ -3943,7 +3951,9 @@
     "unpin": "Unpin",
     "permissions": "Role permissions",
     "official": "Official results",
-    "course": "Course overview"
+    "course": "Course overview",
+    "finishWatch": "Finish – stopwatch",
+    "finishBibs": "Finish – bibs"
   },
   "AdminPermissions": {
     "title": "Role permissions",
@@ -4071,7 +4081,31 @@
     "kindWatch": "Stopwatch",
     "kindBibs": "Bibs",
     "metaTitleWatch": "Finish – stopwatch",
-    "metaTitleBibs": "Finish – bibs"
+    "metaTitleBibs": "Finish – bibs",
+    "bibLabel": "Runner bib",
+    "bibClear": "Clear",
+    "keySpace": "Space",
+    "shortcutPunch": "= tap",
+    "shortcutDigits": "type the bib",
+    "shortcutSubmit": "records it",
+    "shortcutBackspace": "removes a digit",
+    "shortcutClear": "clears the field",
+    "pairingTitle": "Stopwatch time queue",
+    "pairingLoading": "Loading the time queue…",
+    "pairingNext": "The next bib pairs with time {position}. ({time})",
+    "pairingWaiting": "The next bib ({position}.) waits for a stopwatch tap.",
+    "pairingUnpaired": "{count, plural, one {# time without bib} other {# times without bib}}",
+    "pairingNoPunch": "no tap",
+    "pairingNextBadge": "next",
+    "pairingPendingBib": "bib not sent yet",
+    "pairingEmpty": "No stopwatch taps yet.",
+    "issue": {
+      "duplicate-bib": "bib twice",
+      "unknown-bib": "not in start list",
+      "too-fast": "too fast",
+      "too-long": "too long",
+      "manual-kept": "manual time"
+    }
   },
   "FinishAdmin": {
     "title": "Finish – pairing",
@@ -4329,7 +4363,8 @@
       "category": "The category does not match the year of birth and sex.",
       "bib_taken": "This bib is already taken in the test.",
       "no_bib": "No free bib for the category – enter one by hand."
-    }
+    },
+    "liveResultsOpen": "Test live results"
   },
   "Weather": {
     "kind": {

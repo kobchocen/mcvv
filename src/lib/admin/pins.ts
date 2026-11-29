@@ -5,13 +5,17 @@
  */
 import type { SectionId } from "@/lib/admin/permissions";
 import type { StaffRole } from "@/lib/auth/staff-roles";
+import { FINISH_NAV_IDS, type FinishNavId } from "@/lib/live/finish-links";
 
 export const MAX_PINS = 8;
 const MAX_DEFAULT_PINS = 6;
 /** Značka „uživatel odepnul vše“ (bez ní by se znovu ukázaly výchozí). */
 export const PIN_NONE = "_none";
 
-export const DEFAULT_PINS: Record<StaffRole, readonly SectionId[]> = {
+/** Sekce, nebo samostatná stanice v cíli (Cíl – stopky / Cíl – čísla, přístup `screens.finish`). */
+export type PinId = SectionId | FinishNavId;
+
+export const DEFAULT_PINS: Record<StaffRole, readonly PinId[]> = {
   admin: ["messages", "entries.list", "raceControl.overview", "users"],
   organizer_legacy: ["messages", "entries.list", "startlist.list", "raceControl.overview"],
   entries: ["entries.list", "entries.payments", "messages"],
@@ -28,8 +32,8 @@ export const DEFAULT_PINS: Record<StaffRole, readonly SectionId[]> = {
   splitmaker: ["screens.splits"],
   race_office: ["raceOffice.cash", "raceOffice.sales"],
   resultboard: ["screens.resultboard"],
-  finish_watch: ["screens.finish"],
-  finish_bibs: ["screens.finish"],
+  finish_watch: [FINISH_NAV_IDS.watch],
+  finish_bibs: [FINISH_NAV_IDS.bibs],
 };
 
 /** Výchozí připnutí pro sadu rolí (pořadí rolí, bez duplicit, nejvýš 6). */

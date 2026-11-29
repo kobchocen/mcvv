@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { can, getAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
-import { applyFinishOps, loadFinishDeleteTargets } from "@/lib/live/finish";
+import { applyFinishOps, loadFinishDeleteTargets, loadFinishState } from "@/lib/live/finish";
+import { pairingRows } from "@/lib/live/finish-pairing-view";
 import {
   finishDeletesForbidden,
   finishOpAllowed,
@@ -81,6 +82,34 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error("[live/finish] failed", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "server" }, { status: 500, headers: noStore });
+  }
+}
+
+/**
+ * Fronta časů ze Stopek pro stanici Čísla (Pavel 29. 11.): páry ze stávajícího párování
+ * pořadím (`loadFinishState`, beze změny), za testu z kontextu testu (9026). Jen čtení, jen
+ * s přístupem ke stanici v cíli. Klient se ptá každé ~3 s.
+ */
+export async function GET() {
+  const session = await getSession();
+  if (!session)
+    return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: noStore });
+  const access = await getAccess();
+  const station = finishStationAccess(access.grants, can(access, "screens.finish", "read"));
+  if (station === "none") {
+    return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
+  }
+  try {
+    const ctx = await getLiveRaceContext();
+    enterLiveTestContext(ctx);
+    const state = await loadFinishState(ctx);
+    return NextResponse.json(
+      { ok: true, year: ctx.year, rows: pairingRows(state.pairs), now: Date.now() },
+      { headers: noStore },
+    );
+  } catch (error) {
+    console.error("[live/finish] queue failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "server" }, { status: 500, headers: noStore });
   }
 }

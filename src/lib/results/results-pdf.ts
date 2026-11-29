@@ -37,7 +37,7 @@ export type ResultsPdfInput = {
 
 export type ResultsPdfFonts = {
   regular: string;
-  bold?: string;
+  bold: string;
 };
 
 /** Čas výsledku jako m:ss (stejný formát jako tlačítko PDF na stránce výsledků). */
@@ -54,21 +54,18 @@ export function formatResultsTime(seconds: number): string {
 export function renderResultsPdf(
   input: ResultsPdfInput,
   logo: OfficialLogoImage,
-  fonts?: ResultsPdfFonts,
+  fonts: ResultsPdfFonts,
 ): Uint8Array {
-  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  let fontOk = false;
-  if (fonts?.regular) {
-    doc.addFileToVFS("DejaVuSans.ttf", fonts.regular);
-    doc.addFont("DejaVuSans.ttf", FONT, "normal");
-    if (fonts.bold) {
-      doc.addFileToVFS("DejaVuSans-Bold.ttf", fonts.bold);
-      doc.addFont("DejaVuSans-Bold.ttf", FONT, "bold");
-    }
-    doc.setFont(FONT, "normal");
-    fontOk = true;
+  if (!fonts.regular || !fonts.bold) {
+    throw new Error("results PDF requires bundled DejaVu regular and bold fonts");
   }
-  const font = fontOk ? FONT : "helvetica";
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  doc.addFileToVFS("DejaVuSans.ttf", fonts.regular);
+  doc.addFont("DejaVuSans.ttf", FONT, "normal");
+  doc.addFileToVFS("DejaVuSans-Bold.ttf", fonts.bold);
+  doc.addFont("DejaVuSans-Bold.ttf", FONT, "bold");
+  doc.setFont(FONT, "normal");
+  const font = FONT;
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
   const band = PRINT_HEADER_BAND_MM;

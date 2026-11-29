@@ -19,10 +19,10 @@ test("enforced CSP contains only non-breaking directives", () => {
   assert.doesNotMatch(enforcedCsp(), /script-src|default-src/);
 });
 
-test("report-only CSP allows what the site loads (OAuth, jsDelivr font, CF analytics, data images)", () => {
+test("report-only CSP allows what the site loads (OAuth, CF analytics, data images)", () => {
   const csp = reportOnlyCsp();
   assert.match(csp, /default-src 'self'/);
-  assert.match(csp, /connect-src 'self' https:\/\/cdn\.jsdelivr\.net/);
+  assert.match(csp, /connect-src 'self' https:\/\/cloudflareinsights\.com/);
   assert.match(
     csp,
     /form-action 'self' https:\/\/accounts\.google\.com https:\/\/appleid\.apple\.com/,
@@ -34,10 +34,7 @@ test("report-only CSP allows what the site loads (OAuth, jsDelivr font, CF analy
     csp,
     /script-src 'self' 'unsafe-inline' https:\/\/static\.cloudflareinsights\.com(;|$)/,
   );
-  assert.match(
-    csp,
-    /connect-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/cloudflareinsights\.com(;|$)/,
-  );
+  assert.match(csp, /connect-src 'self' https:\/\/cloudflareinsights\.com(;|$)/);
   assert.match(
     reportOnlyCsp({ dev: true }),
     /script-src 'self' 'unsafe-inline' https:\/\/static\.cloudflareinsights\.com 'unsafe-eval'/,

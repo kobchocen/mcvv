@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { inflateRawSync, inflateSync } from "node:zlib";
 
 import { loadOfficialLogoPng } from "@/lib/print/official-logo";
 import { loadReceiptFonts } from "@/lib/receipts/fonts";
 
 import { formatResultsTime, renderResultsPdf } from "./results-pdf";
 
-describe("renderResultsPdf", () => {
-  it("formats times as m:ss", () => {
-    assert.equal(formatResultsTime(910), "15:10");
-    assert.equal(formatResultsTime(62), "1:02");
-  });
-
-  it("renders a branded PDF with the official logo and forest colours", async () => {
-    const fonts = await loadReceiptFonts();
-    const pdf = renderResultsPdf(
+function renderSample() {
+  return loadReceiptFonts().then((fonts) =>
+    renderResultsPdf(
       {
         year: 2025,
         total: 3,
@@ -37,10 +36,77 @@ describe("renderResultsPdf", () => {
       },
       loadOfficialLogoPng("dark"),
       fonts,
-    );
+    ),
+  );
+}
+
+/** Inflate PDF streams so Czech text and font names can be searched without poppler. */
+function pdfPlaintext(pdf: Uint8Array): string {
+  const raw = Buffer.from(pdf);
+  const latin = raw.toString("latin1");
+  const chunks: Buffer[] = [raw];
+  const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(latin))) {
+    const data = Buffer.from(match[1], "latin1");
+    for (const fn of [inflateSync, inflateRawSync]) {
+      try {
+        chunks.push(fn(data));
+        break;
+      } catch {
+        /* try the other zlib wrapper */
+      }
+    }
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function pdfText(pdf: Uint8Array): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "mcvv-results-pdf-"));
+  const file = path.join(dir, "sample.pdf");
+  writeFileSync(file, pdf);
+  try {
+    return execFileSync("pdftotext", ["-layout", file, "-"], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+  } catch {
+    return pdfPlaintext(pdf);
+  }
+}
+
+describe("renderResultsPdf", () => {
+  it("formats times as m:ss", () => {
+    assert.equal(formatResultsTime(910), "15:10");
+    assert.equal(formatResultsTime(62), "1:02");
+  });
+
+  it("embeds DejaVu and keeps Czech labels readable", async () => {
+    const pdf = await renderSample();
     const raw = Buffer.from(pdf).toString("latin1");
     assert.equal(Buffer.from(pdf.slice(0, 5)).toString("latin1"), "%PDF-");
+    assert.match(raw, /DejaVu/);
+    assert.match(pdfPlaintext(pdf), /DejaVu/);
     assert.match(raw, /\/Subtype\s*\/Image/);
     assert.doesNotMatch(raw, /\/Rect.*\/Round/);
+
+    const text = pdfText(pdf);
+    assert.match(text, /Výsledky ročníku/);
+    assert.match(text, /Počet účastníků/);
+    assert.match(text, /Počasí/);
+    assert.match(text, /Novák Jan/);
+    assert.match(text, /K\.O\.B\. Choceň/);
+  });
+
+  it("refuses to render without both DejaVu cuts", async () => {
+    const fonts = await loadReceiptFonts();
+    assert.throws(
+      () =>
+        renderResultsPdf({ year: 2025, total: 0, groups: [] }, loadOfficialLogoPng("dark"), {
+          regular: fonts.regular,
+          bold: "",
+        }),
+      /DejaVu/,
+    );
   });
 });

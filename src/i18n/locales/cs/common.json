@@ -382,13 +382,25 @@
           "links": [
             {
               "label": "K.O.B. Choceň, z.s.",
-              "href": "#partners"
+              "href": "https://www.kobchocen.cz"
             },
             {
               "label": "Napsat pořadateli",
               "href": "/kontakt"
             }
           ]
+        }
+      ],
+      "social": [
+        {
+          "id": "instagram",
+          "label": "Instagram",
+          "href": "https://www.instagram.com/velkaveranda/"
+        },
+        {
+          "id": "x",
+          "label": "X",
+          "href": "https://x.com/velkaveranda"
         }
       ],
       "copyright": "© 2026 Malá cena Velké Verandy · K.O.B. Choceň, z.s.",

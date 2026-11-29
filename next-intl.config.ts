@@ -97,6 +97,8 @@ export default defineRouting({
     "/admin/den-zavodu/trat": "/admin/den-zavodu/trat",
     // evidence startu (#203)
     "/admin/den-zavodu/start": "/admin/den-zavodu/start",
+    // startovka jen pro čtení pro Mezičasy a Cíl – čísla (za testu startovka testu)
+    "/admin/den-zavodu/startovka": "/admin/den-zavodu/startovka",
     "/mezicasy": "/mezicasy",
     // cíl: stanice Stopky a Čísla (#252)
     "/cil": "/cil",

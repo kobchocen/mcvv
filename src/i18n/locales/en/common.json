@@ -1809,6 +1809,8 @@
     "toolsEmpty": "You have no screen or section assigned yet. Ask an organiser to set your role in the administration.",
     "navScreens": "Race-day screens",
     "navSplitEntry": "Split times – checkpoint entry",
+    "navStartListRead": "Start list (read-only)",
+    "startListReadTest": "A test is running: the test start list (year {year}), times from the test zero.",
     "navStarter": "Starter",
     "navPrestarter": "Pre-starter",
     "screensTitle": "Screens",

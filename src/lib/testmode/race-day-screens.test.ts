@@ -145,6 +145,28 @@ describe("den závodu v testovacím režimu – veřejné výstupy a Pokladna", 
   });
 });
 
+describe("startovka jen pro čtení (Mezičasy, Cíl – čísla)", () => {
+  it("bere startovku testu přes kontext testu", () => {
+    const helper = read("src/lib/testmode/race-day-startlist.ts");
+    assert.match(helper, LIVE_HELPER);
+    assert.match(helper, /testStartModel\(/);
+    assert.match(
+      read("src/app/[locale]/admin/den-zavodu/startovka/page.tsx"),
+      /loadRaceDayStartList\(\)/,
+    );
+  });
+
+  it("nic nezapisuje: žádná server akce ani POST formulář", () => {
+    const page = read("src/app/[locale]/admin/den-zavodu/startovka/page.tsx");
+    assert.doesNotMatch(page, /action=\{|"use server"|method="post"|prisma\./);
+    assert.match(page, /<form method="get"/);
+    assert.doesNotMatch(
+      read("src/lib/testmode/race-day-startlist.ts"),
+      /prisma\.|enterLiveTestContext/,
+    );
+  });
+});
+
 describe("startovka testu", () => {
   it("pragueSecondsOfDay počítá pražský čas (zimní čas UTC+1)", () => {
     assert.equal(pragueSecondsOfDay(new Date("2026-11-29T18:00:00Z")), 19 * 3600);

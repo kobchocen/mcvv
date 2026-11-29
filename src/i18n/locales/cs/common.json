@@ -1809,6 +1809,8 @@
     "toolsEmpty": "Zatím nemáš přidělenou žádnou obrazovku ani sekci. Požádej pořadatele, aby ti v administraci nastavil roli.",
     "navScreens": "Obrazovky dne závodu",
     "navSplitEntry": "Mezičasy – zápis na kontrole",
+    "navStartListRead": "Startovka (jen pro čtení)",
+    "startListReadTest": "Běží test: startovka testu (ročník {year}), časy podle nuly testu.",
     "navStarter": "Startér",
     "navPrestarter": "Předstartér",
     "screensTitle": "Obrazovky",

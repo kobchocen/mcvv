@@ -7,6 +7,57 @@ import { byPosition, FINISH_SPLIT, type Station } from "./stations";
 export type CourseRunner = { bib: number; name: string; categoryId: string };
 export type CourseSplit = { bib: number; split: string };
 
+export type CoursePassageSplit = CourseSplit & { time: number; created: Date | null };
+
+export type CoursePassage = {
+  bib: number;
+  name: string;
+  categoryId: string | null;
+  time: number;
+  created: Date | null;
+};
+
+/** Platný kód kontroly z `?split=`. */
+export function parseCoursePoint(
+  value: string | string[] | undefined,
+  allowed: ReadonlySet<string>,
+): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw == null || raw === "" || !allowed.has(raw)) return null;
+  return raw;
+}
+
+/**
+ * Záznamy z jedné kontroly (nebo cíle) od nejnovějšího po nejstarší.
+ * Řadí se podle času zápisu (`created`); bez něj až nakonec, pak podle závodního času.
+ */
+export function coursePointPassages(
+  runners: readonly CourseRunner[],
+  splits: readonly CoursePassageSplit[],
+  code: string,
+): CoursePassage[] {
+  const known = new Map(runners.map((r) => [r.bib, r]));
+  return splits
+    .filter((s) => s.split === code)
+    .map((s) => {
+      const runner = known.get(s.bib);
+      return {
+        bib: s.bib,
+        name: runner?.name ?? "",
+        categoryId: runner?.categoryId ?? null,
+        time: s.time,
+        created: s.created,
+      };
+    })
+    .sort((a, b) => {
+      const at = a.created?.getTime() ?? -1;
+      const bt = b.created?.getTime() ?? -1;
+      if (bt !== at) return bt - at;
+      if (b.time !== a.time) return b.time - a.time;
+      return a.bib - b.bib;
+    });
+}
+
 export type CourseSkip = {
   bib: number;
   name: string;

@@ -110,7 +110,17 @@ describe("den závodu v testovacím režimu – obrazovky", () => {
   it("Přehled trati čte průchody ročníku z kontextu testu bez ?test=1", () => {
     const source = read("src/app/[locale]/admin/den-zavodu/trat/page.tsx");
     assert.match(source, /const ctx = await getLiveRaceContext\(\);/);
-    assert.match(source, /prisma\.split\.findMany\(\{ where: \{ year: ctx\.year \}/);
+    assert.match(source, /prisma\.split\.findMany\(\{/);
+    assert.match(source, /where: \{ year: ctx\.year \}/);
+  });
+
+  it("Přehled trati: klik na kontrolu ukáže průchody od nejnovějšího a živě je obnovuje", () => {
+    const source = read("src/app/[locale]/admin/den-zavodu/trat/page.tsx");
+    assert.match(source, /coursePointPassages\(/);
+    assert.match(source, /parseCoursePoint\(sp\.split/);
+    assert.match(source, /query: \{ split: code \}/);
+    assert.match(source, /McvvPollRefresh intervalMs=\{15_000\}/);
+    assert.match(source, /data-testid="course-point-passages"/);
   });
 });
 

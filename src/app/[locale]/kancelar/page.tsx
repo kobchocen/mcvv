@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { McvvCashDeskMode } from "@/components/molecules/mcvv-cash-desk-mode";
 import { McvvCashDeskCart } from "@/components/organisms/mcvv-cash-desk-cart";
 import { McvvCashDeskClient } from "@/components/organisms/mcvv-cash-desk-client";
+import { McvvClubDatalist } from "@/components/organisms/mcvv-club-datalist";
 import { McvvOnsiteEntryForm } from "@/components/organisms/mcvv-onsite-entry-form";
 import {
   McvvCashDeskForbidden,
@@ -11,6 +12,7 @@ import {
   saleStatusClass,
 } from "@/components/organisms/mcvv-cash-desk-nav";
 import { Link, type Locale } from "@/i18n/routing";
+import { loadClubOptions } from "@/lib/entries/club";
 import { nationalityField } from "@/lib/runner/nationality-field";
 import { findOpenCart } from "@/lib/sales/cart";
 import { isSaleOpen } from "@/lib/sales/cart-core";
@@ -29,6 +31,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const t = await getTranslations({ locale: locale as Locale, namespace: "CashDesk" });
   return { title: t("metaTitle"), robots: { index: false, follow: false } };
 }
+
+/** Nabídka klubů pro dohlášku (A6), jedna na stránku. */
+const CLUB_LIST_ID = "pokladna-kluby";
 
 const czk = (value: number) => `${value.toLocaleString("cs-CZ")} Kč`;
 const time = (d: Date) =>
@@ -51,12 +56,13 @@ export default async function CashDeskPage({ params, searchParams }: PageProps) 
   const query = await searchParams;
   const wanted = Array.isArray(query.prodejka) ? query.prodejka[0] : query.prodejka;
   const preferId = wanted && /^\d{1,9}$/.test(wanted) ? Number(wanted) : null;
-  const [cart, items, recent, onsite, nationality] = await Promise.all([
+  const [cart, items, recent, onsite, nationality, clubs] = await Promise.all([
     writable ? findOpenCart(session, year, preferId) : null,
     writable ? listSaleItems(configYear, { activeOnly: true }) : [],
     recentSales(year),
     writable ? loadOnsiteEntryOptions(configYear) : null,
     nationalityField(locale),
+    writable ? loadClubOptions() : [],
   ]);
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
@@ -91,12 +97,16 @@ export default async function CashDeskPage({ params, searchParams }: PageProps) 
           />
         ) : null}
         {!writable ? null : onsite ? (
-          <McvvOnsiteEntryForm
-            year={configYear}
-            categories={onsite.categories}
-            nationality={nationality}
-            saleId={cart?.id ?? null}
-          />
+          <>
+            <McvvClubDatalist id={CLUB_LIST_ID} clubs={clubs} />
+            <McvvOnsiteEntryForm
+              year={configYear}
+              categories={onsite.categories}
+              nationality={nationality}
+              saleId={cart?.id ?? null}
+              clubListId={CLUB_LIST_ID}
+            />
+          </>
         ) : (
           <p className="text-xs text-race-muted">{t("onsiteNoSlot")}</p>
         )}

@@ -14,13 +14,9 @@ import { isShadowYear } from "@/lib/testmode/config-core";
 import { saleLinesTotal } from "./cart-core";
 import { saleVs, SALE_LINES_MAX, SALE_NUMBER_MAX } from "./core";
 import type { CreateOnsiteEntryResult } from "./onsite";
-import { suggestOnsiteBib, type OnsiteBibSuggestion } from "./onsite-bib-core";
-import {
-  checkOnsiteBib,
-  ONSITE_SALE_LINE_LABEL,
-  onsiteSaleLineName,
-  type OnsiteEntryInput,
-} from "./onsite-core";
+import { assessOnsiteBib, suggestOnsiteBib } from "./onsite-bib-core";
+import { ONSITE_SALE_LINE_LABEL, onsiteSaleLineName, type OnsiteEntryInput } from "./onsite-core";
+import { onsiteClubText } from "./onsite-runner-core";
 import { receiptLocale } from "./receipt-mail";
 
 /**
@@ -48,32 +44,6 @@ function sameName(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-async function takenTestBibs(db: Tx | typeof prisma, runId: number): Promise<Set<number>> {
-  const rows = await db.testModeStart.findMany({
-    where: { testRunId: runId },
-    select: { bib: true },
-  });
-  return new Set(rows.map((row) => row.bib));
-}
-
-/** Návrh čísla pro formulář Pokladny v testu (volná čísla testovací startovky). */
-export async function suggestTestOnsiteBib(
-  desk: TestDesk,
-  categoryId: string,
-): Promise<OnsiteBibSuggestion | null> {
-  const [settings, taken] = await Promise.all([
-    loadStartSettings(desk.configYear),
-    takenTestBibs(prisma, desk.runId),
-  ]);
-  return suggestOnsiteBib({
-    model: settings.model,
-    categoryId,
-    ranges: settings.ranges,
-    taken,
-    champions: [settings.champions.men, settings.champions.women],
-  });
-}
-
 export async function addTestRunnerToCart(
   session: SessionUser,
   desk: TestDesk,
@@ -91,9 +61,9 @@ export async function addTestRunnerToCart(
   if (!category) return { ok: false, error: "category" };
   const fee = slotFee(slot, await categoryFeeGroup(category.id), category.entryFee);
   const settings = await loadStartSettings(configYear);
-  const range = settings.ranges.find((row) => row.categoryId === category.id) ?? null;
   const champions = [settings.champions.men, settings.champions.women];
   const auto = input.bib === undefined || input.bibAuto;
+  const club = onsiteClubText(input.clubName) || null;
   const author = actorName(session);
   const runnerName = `${input.lastName} ${input.firstName}`
     .replace(/\s+/g, " ")
@@ -152,9 +122,11 @@ export async function addTestRunnerToCart(
                 select: { bib: true, name: true },
               }),
             ]);
+            // „Nový běžec“ (jmenovec, A6) kontrolu jména přeskočí – je to jiný člověk.
             if (
-              onsites.some((row) => sameName(row.name, runnerName)) ||
-              roster.some((row) => sameName(row.name, runnerName))
+              !input.newRunner &&
+              (onsites.some((row) => sameName(row.name, runnerName)) ||
+                roster.some((row) => sameName(row.name, runnerName)))
             ) {
               return { ok: false as const, error: "runner_taken" as const };
             }
@@ -179,8 +151,21 @@ export async function addTestRunnerToCart(
             } else if (input.bib == null) {
               return { ok: false as const, error: "no_bib" as const };
             } else bib = input.bib;
-            const check = checkOnsiteBib(bib, taken, champions, range);
-            if (!check.ok) return check;
+            const check = assessOnsiteBib(bib, {
+              model: settings.model,
+              categoryId: category.id,
+              ranges: settings.ranges,
+              taken,
+              champions,
+            });
+            if (!check.ok) return { ok: false as const, error: check.error };
+            if (!auto && check.warnings.length > 0 && !input.bibConfirm) {
+              return {
+                ok: false as const,
+                error: "bib_warning" as const,
+                warnings: check.warnings,
+              };
+            }
 
             let created = false;
             if (!cart) {
@@ -241,7 +226,7 @@ export async function addTestRunnerToCart(
                 birthYear: input.birthYear,
                 sex: input.sex,
                 categoryId: category.id,
-                club: input.clubName || null,
+                club,
                 payment: "unpaid",
                 createdBy: author,
                 saleId: cart.id,
@@ -254,7 +239,7 @@ export async function addTestRunnerToCart(
                 bib,
                 name: runnerName,
                 categoryId: category.id,
-                club: input.clubName || null,
+                club,
                 fictional: false,
               },
             });

@@ -50,6 +50,7 @@ import { clubOptionValue } from "@/lib/entries/club-options";
 import { createLineFeeResolver } from "@/lib/entries/fee";
 import { registrationFee, sumPayments } from "@/lib/entries/fee-total";
 import { allocatePayments, paidRunnerIdSet } from "@/lib/entries/line-payment";
+import { confirmCoverage } from "@/lib/entries/status";
 import { loadMyEntry } from "@/lib/entries/load";
 import { isNewbie } from "@/lib/entries/newbie";
 import { loadAccountPromotionOptOut } from "@/lib/entries/account-promotion";
@@ -161,8 +162,18 @@ async function EntryBody({
     loadClubOptions(),
     getMessageSettings(),
   ]);
-  const { year, open, deadline, registration, cancelled, past, quick, quickHidden, payments } =
-    entry;
+  const {
+    year,
+    open,
+    deadline,
+    registration,
+    confirmedAt,
+    cancelled,
+    past,
+    quick,
+    quickHidden,
+    payments,
+  } = entry;
   const { slot, writable, entries, locked, slots, awaiting } = entry;
   // Q346: formuláře jen u přihlášky, kterou lze měnit (běžící termín); jinak jen čtení.
   const editable = open && writable;
@@ -247,6 +258,7 @@ async function EntryBody({
             created: line.created,
           })),
           paid,
+          confirmCoverage(registration.status, confirmedAt),
         ),
       )
     : new Set<string>();

@@ -227,7 +227,8 @@ export async function runStandardPayment(options: {
           `registration:${year}/${reg.id}`,
         ),
         auto: "unpaid_standard",
-        wasConfirmed: meta?.confirmedAt != null,
+        wasConfirmed: meta?.confirmedAt != null || reg.status === ENTRY_STATUS.confirmed,
+        confirmedAt: meta?.confirmedAt ?? null,
         setAutoCancelledAt: true,
       });
     });

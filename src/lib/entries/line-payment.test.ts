@@ -9,6 +9,7 @@ import {
   refundableAmount,
   sortLinesForPayment,
   unpaidRunnerIdSet,
+  type ConfirmCoverage,
 } from "./line-payment";
 
 const t = (iso: string) => new Date(iso);
@@ -121,6 +122,75 @@ describe("refundableAmount", () => {
       }),
       0,
     );
+  });
+});
+
+describe("allocatePayments s potvrzením", () => {
+  const before = t("2026-11-01T10:00:00Z");
+  const confirmedAt = t("2026-11-10T12:00:00Z");
+  const after = t("2026-11-20T10:00:00Z");
+  const confirm: ConfirmCoverage = { confirmed: true, confirmedAt };
+
+  it("běžce do potvrzeno_at bere jako zaplacené i bez platby", () => {
+    const alloc = allocatePayments(
+      [
+        { runnerId: "a", fee: 250, created: before },
+        { runnerId: "b", fee: 250, created: before },
+      ],
+      0,
+      confirm,
+    );
+    assert.equal(alloc.fullyPaid, true);
+    assert.deepEqual(
+      alloc.lines.map((line) => [line.runnerId, line.paid]),
+      [
+        ["a", true],
+        ["b", true],
+      ],
+    );
+    assert.equal(autoCancelPlan(alloc), "none");
+  });
+
+  it("bez potvrzeno_at u potvrzené přihlášky bere jako zaplacené všechny běžce", () => {
+    const alloc = allocatePayments(
+      [
+        { runnerId: "a", fee: 250, created: before },
+        { runnerId: "b", fee: 250, created: after },
+      ],
+      0,
+      { confirmed: true, confirmedAt: null },
+    );
+    assert.equal(alloc.fullyPaid, true);
+    assert.equal(autoCancelPlan(alloc), "none");
+  });
+
+  it("FIFO z platby platí jen pro běžce přidané po potvrzení", () => {
+    const alloc = allocatePayments(
+      [
+        { runnerId: "a", fee: 250, created: before },
+        { runnerId: "b", fee: 250, created: after },
+      ],
+      0,
+      confirm,
+    );
+    assert.equal(alloc.lines.find((line) => line.runnerId === "a")?.paid, true);
+    assert.equal(alloc.lines.find((line) => line.runnerId === "b")?.paid, false);
+    assert.equal(alloc.partial, true);
+    assert.equal(autoCancelPlan(alloc), "drop_unpaid");
+    assert.deepEqual([...unpaidRunnerIdSet(alloc)], ["b"]);
+  });
+
+  it("řádek bez data vytvoření bere jako přítomný při potvrzení", () => {
+    const alloc = allocatePayments(
+      [
+        { runnerId: "legacy", fee: 250, created: null },
+        { runnerId: "new", fee: 250, created: after },
+      ],
+      0,
+      confirm,
+    );
+    assert.equal(alloc.lines.find((line) => line.runnerId === "legacy")?.paid, true);
+    assert.equal(alloc.lines.find((line) => line.runnerId === "new")?.paid, false);
   });
 });
 

@@ -8,7 +8,8 @@ import {
   lastModifiedOf,
   showFreeAutoBadge,
 } from "./auto-confirm-core";
-import { nextStatus } from "./status";
+import { allocatePayments } from "./line-payment";
+import { nextStatus, nextStatusFromAllocation } from "./status";
 import { ENTRY_STATUS } from "./status-codes";
 
 const now = new Date("2026-11-01T12:00:00Z");
@@ -46,8 +47,23 @@ test("nepotvrdí: čerstvá změna, placené startovné, platba, prázdná, jin�
   }
 });
 
-test("přidaný placený běžec vrátí potvrzenou přihlášku na nezaplaceno (2)", () => {
-  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 3, 250, 0), ENTRY_STATUS.unpaid);
+test("přidaný placený běžec nechá dříve potvrzené na přihlášce a stav je částečný", () => {
+  const before = new Date("2026-10-01T10:00:00Z");
+  const confirmedAt = new Date("2026-10-15T10:00:00Z");
+  const after = new Date("2026-11-01T10:00:00Z");
+  const alloc = allocatePayments(
+    [
+      { runnerId: "a", fee: 0, created: before },
+      { runnerId: "b", fee: 0, created: before },
+      { runnerId: "c", fee: 250, created: after },
+    ],
+    0,
+    { confirmed: true, confirmedAt },
+  );
+  assert.equal(
+    nextStatusFromAllocation(ENTRY_STATUS.confirmed, 250, 0, alloc, true),
+    ENTRY_STATUS.partial,
+  );
   // a bez placeného běžce zůstává potvrzená
   assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 0, 0), ENTRY_STATUS.confirmed);
   // nová přihláška 0 Kč má po přepočtu stav 3 – kandidát jobu

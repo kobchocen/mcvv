@@ -16,8 +16,8 @@ import {
 import { entryPrices } from "@/lib/slots/core";
 import { loadSlots } from "@/lib/slots/load";
 import { canCancelRegistration } from "@/lib/entries/empty-registrations";
-import { paidRunnerIdSet, allocatePayments } from "@/lib/entries/line-payment";
-import { ENTRY_STATUS } from "@/lib/entries/status";
+import { allocatePayments, paidRunnerIdSet } from "@/lib/entries/line-payment";
+import { confirmCoverage, ENTRY_STATUS } from "@/lib/entries/status";
 import { freeAutoConfirmedIds, showFreeAutoBadge } from "@/lib/entries/auto-confirm";
 import { registrationFee } from "@/lib/entries/fee-total";
 import { isPromotionOptOut } from "@/lib/entries/promotion";
@@ -120,6 +120,7 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
         submittedAt: true,
         payUntil: true,
         autoCancelledAt: true,
+        confirmedAt: true,
       },
     }),
     loadSlots(year),
@@ -216,6 +217,7 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
         created: line.created,
       })),
       paid,
+      confirmCoverage(registration.status, meta?.confirmedAt),
     ),
   );
 

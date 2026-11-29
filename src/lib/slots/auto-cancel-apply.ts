@@ -11,8 +11,9 @@ import {
   autoCancelPlan,
   unpaidRunnerIdSet,
   type AutoCancelPlan,
+  type ConfirmCoverage,
 } from "@/lib/entries/line-payment";
-import { nextStatus } from "@/lib/entries/status";
+import { confirmCoverage, nextStatusFromAllocation } from "@/lib/entries/status";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 
 export type AutoCancelLine = CancelLine & { created: Date | null };
@@ -27,6 +28,7 @@ export type AutoCancelOutcome = {
 export function planAutoCancel(
   lines: AutoCancelLine[],
   paid: number,
+  confirm?: ConfirmCoverage,
 ): AutoCancelOutcome & { plan: AutoCancelPlan } {
   const allocation = allocatePayments(
     lines.map((line) => ({
@@ -35,6 +37,7 @@ export function planAutoCancel(
       created: line.created,
     })),
     paid,
+    confirm,
   );
   const unpaid = unpaidRunnerIdSet(allocation);
   const dropped = lines.filter((line) => unpaid.has(line.runnerId));
@@ -55,11 +58,17 @@ export async function applyAutoCancel(
     meta: Record<string, unknown>;
     auto: string;
     wasConfirmed: boolean;
+    /** Čas potvrzení; bez něj se u potvrzené přihlášky berou jako zaplacení všichni běžci. */
+    confirmedAt?: Date | null;
     /** U úplného storna nastaví auto_zruseno_at (volitelné). */
     setAutoCancelledAt: boolean;
   },
 ): Promise<AutoCancelOutcome | null> {
-  const outcome = planAutoCancel(input.lines, input.paid);
+  const confirm = confirmCoverage(
+    input.wasConfirmed ? ENTRY_STATUS.confirmed : null,
+    input.confirmedAt,
+  );
+  const outcome = planAutoCancel(input.lines, input.paid, confirm);
   if (outcome.plan === "none") return null;
   if (outcome.plan === "cancel_all") {
     const claimed = await tx.registration.updateMany({
@@ -110,11 +119,20 @@ export async function applyAutoCancel(
     where: { year: input.year, registrationId: input.id, runnerId: { in: unpaidIds } },
   });
   const keptFee = outcome.kept.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
-  const status = nextStatus(
+  const keptAllocation = allocatePayments(
+    outcome.kept.map((line) => ({
+      runnerId: line.runnerId,
+      fee: line.entryFee ?? 0,
+      created: line.created,
+    })),
+    input.paid,
+    confirm,
+  );
+  const status = nextStatusFromAllocation(
     claimed.status,
-    outcome.kept.length,
     keptFee,
     input.paid,
+    keptAllocation,
     input.wasConfirmed,
   );
   await tx.registration.update({

@@ -1,6 +1,9 @@
 /**
  * Párování plateb po běžcích: FIFO podle data přihlášení řádku (pak runnerId).
  * Zaplacený běžec zůstává zaplacený i po dohlášení dalšího do stejné přihlášky.
+ * Potvrzená přihláška (stav 5 / potvrzeno_at): běžci přihlášení do okamžiku potvrzení
+ * se berou jako zaplacení bez ohledu na FIFO; FIFO z platby platí jen pro později přidané.
+ * Chybí-li potvrzeno_at u potvrzené přihlášky, berou se jako zaplacení všichni běžci.
  * Částka k vrácení = zaplaceno minus aktuální startovné (u zrušené / bez běžců celé zaplaceno).
  */
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
@@ -10,6 +13,25 @@ export type PaymentLineInput = {
   fee: number;
   created: Date | null | undefined;
 };
+
+/** Pokrytí potvrzením: `confirmedAt` = potvrzeno_at, `confirmed` = stav 5 nebo známé potvrzení. */
+export type ConfirmCoverage = {
+  confirmed?: boolean;
+  confirmedAt?: Date | null;
+};
+
+/** Běžec byl na přihlášce v okamžiku potvrzení (nebo potvrzeno_at chybí a přihláška je potvrzená). */
+export function isGuaranteedPaid(
+  line: { created: Date | null | undefined },
+  confirm?: ConfirmCoverage,
+): boolean {
+  if (!confirm) return false;
+  if (confirm.confirmedAt != null) {
+    if (line.created == null) return true;
+    return line.created.getTime() <= confirm.confirmedAt.getTime();
+  }
+  return confirm.confirmed === true;
+}
 
 export type AllocatedLine = {
   runnerId: string;
@@ -47,6 +69,7 @@ export function sortLinesForPayment<T extends PaymentLineInput>(lines: readonly 
 export function allocatePayments(
   lines: readonly PaymentLineInput[],
   paid: number,
+  confirm?: ConfirmCoverage,
 ): PaymentAllocation {
   const amount = Math.max(0, paid);
   let remaining = amount;
@@ -54,7 +77,12 @@ export function allocatePayments(
     const fee = Math.max(0, line.fee);
     const covered = Math.min(fee, remaining);
     remaining -= covered;
-    return { runnerId: line.runnerId, fee, covered, paid: covered >= fee };
+    return {
+      runnerId: line.runnerId,
+      fee,
+      covered,
+      paid: isGuaranteedPaid(line, confirm) || covered >= fee,
+    };
   });
   const paidCount = allocated.filter((line) => line.paid).length;
   const unpaidCount = allocated.length - paidCount;

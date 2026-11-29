@@ -76,6 +76,10 @@ describe("FIFO payment and refunds (database)", { skip }, () => {
         { id: runnerId(3), name: "Odhlášený" },
         { id: runnerId(4), name: "Částečný A" },
         { id: runnerId(5), name: "Částečný B" },
+        { id: runnerId(6), name: "Potvrzený A" },
+        { id: runnerId(7), name: "Potvrzený B" },
+        { id: runnerId(8), name: "Pozvaný" },
+        { id: runnerId(9), name: "Dohlášený po potvrzení" },
       ],
     });
   });
@@ -260,7 +264,134 @@ describe("FIFO payment and refunds (database)", { skip }, () => {
     assert.equal(paid.has(runnerId(5)), false);
   });
 
-  it("nextStatus treats a confirmed underpay as partial when something is paid", () => {
+  it("keeps all runners of a confirmed entry without potvrzeno_at even with no payment", async () => {
+    await db.registration.create({
+      data: {
+        year: YEAR,
+        id: 10,
+        name: "Hotovost",
+        email: "hotovost@example.test",
+        status: ENTRY_STATUS.confirmed,
+        lines: {
+          create: [
+            {
+              runnerId: runnerId(6),
+              clubId: CLUB,
+              categoryId: CAT,
+              entryFee: 250,
+              created: new Date("2026-11-01T10:00:00.000Z"),
+            },
+            {
+              runnerId: runnerId(7),
+              clubId: CLUB,
+              categoryId: CAT,
+              entryFee: 250,
+              created: new Date("2026-11-02T10:00:00.000Z"),
+            },
+          ],
+        },
+      },
+    });
+    const paid = await paidRunnerIds(YEAR, db, [10]);
+    assert.equal(paid.has(runnerId(6)), true);
+    assert.equal(paid.has(runnerId(7)), true);
+    await recalculateRegistrationStatus(YEAR, 10);
+    const reg = await db.registration.findUnique({
+      where: { year_id: { year: YEAR, id: 10 } },
+    });
+    assert.equal(reg?.status, ENTRY_STATUS.confirmed);
+  });
+
+  it("FIFO applies only after potvrzeno_at; auto-cancel never drops pre-confirmation runners", async () => {
+    const confirmedAt = new Date("2026-11-10T12:00:00.000Z");
+    const before = new Date("2026-11-01T10:00:00.000Z");
+    const after = new Date("2026-11-20T10:00:00.000Z");
+    await db.registration.create({
+      data: {
+        year: YEAR,
+        id: 11,
+        name: "Pozvaní",
+        email: "pozvani@example.test",
+        status: ENTRY_STATUS.partial,
+        lines: {
+          create: [
+            {
+              runnerId: runnerId(8),
+              clubId: CLUB,
+              categoryId: CAT,
+              entryFee: 250,
+              created: before,
+            },
+            {
+              runnerId: runnerId(9),
+              clubId: CLUB,
+              categoryId: CAT,
+              entryFee: 250,
+              created: after,
+            },
+          ],
+        },
+      },
+    });
+    await db.registrationMeta.create({
+      data: { year: YEAR, id: 11, confirmedAt },
+    });
+    const paid = await paidRunnerIds(YEAR, db, [11]);
+    assert.equal(paid.has(runnerId(8)), true, "runner present at confirmation stays paid");
+    assert.equal(paid.has(runnerId(9)), false, "runner added after confirmation stays unpaid");
+    await recalculateRegistrationStatus(YEAR, 11);
+    const beforeCancel = await db.registration.findUnique({
+      where: { year_id: { year: YEAR, id: 11 } },
+    });
+    assert.equal(beforeCancel?.status, ENTRY_STATUS.partial);
+
+    const lines = await db.registrationLine.findMany({
+      where: { year: YEAR, registrationId: 11 },
+      include: { runner: { select: { name: true } }, category: { select: { name: true } } },
+    });
+    const outcome = await db.$transaction((tx) =>
+      applyAutoCancel(tx, {
+        year: YEAR,
+        id: 11,
+        name: "Pozvaní",
+        lines,
+        paid: 0,
+        now: new Date(),
+        actor: ACTOR,
+        meta: systemAuditMeta("test", "entry.unpaid_dropped", `registration:${YEAR}/11`),
+        auto: "unpaid_standard",
+        wasConfirmed: true,
+        confirmedAt,
+        setAutoCancelledAt: true,
+      }),
+    );
+    assert.ok(outcome);
+    assert.equal(outcome.plan, "drop_unpaid");
+    assert.deepEqual(
+      outcome.kept.map((line) => line.runnerId),
+      [runnerId(8)],
+    );
+    assert.deepEqual(
+      outcome.dropped.map((line) => line.runnerId),
+      [runnerId(9)],
+    );
+    const left = await db.registrationLine.findMany({
+      where: { year: YEAR, registrationId: 11 },
+    });
+    assert.deepEqual(
+      left.map((line) => line.runnerId),
+      [runnerId(8)],
+    );
+    const afterCancel = await db.registration.findUnique({
+      where: { year_id: { year: YEAR, id: 11 } },
+    });
+    assert.equal(afterCancel?.status, ENTRY_STATUS.confirmed);
+    const stillPaid = await paidRunnerIds(YEAR, db, [11]);
+    assert.equal(stillPaid.has(runnerId(8)), true);
+    assert.equal(stillPaid.has(runnerId(9)), false);
+  });
+
+  it("nextStatus without lines stays aggregate-only; allocation keeps confirmed runners", () => {
     assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, true), ENTRY_STATUS.partial);
     assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 0, true), ENTRY_STATUS.unpaid);
   });

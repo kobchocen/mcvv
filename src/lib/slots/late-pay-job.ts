@@ -155,7 +155,8 @@ export async function runLatePayment(options: {
         actor: SYSTEM_ACTOR,
         meta: systemAuditMeta("late-pay-job", "entry.cancelled", `registration:${year}/${reg.id}`),
         auto,
-        wasConfirmed: meta.confirmedAt != null,
+        wasConfirmed: meta.confirmedAt != null || reg.status === ENTRY_STATUS.confirmed,
+        confirmedAt: meta.confirmedAt ?? null,
         setAutoCancelledAt: true,
       });
     });

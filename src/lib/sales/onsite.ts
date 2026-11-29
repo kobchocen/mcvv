@@ -15,7 +15,13 @@ import {
   resolveRunner,
   type ResolveRunnerResult,
 } from "@/lib/entries/runner";
-import { ENTRY_STATUS, nextStatus } from "@/lib/entries/status";
+import { allocatePayments } from "@/lib/entries/line-payment";
+import {
+  confirmCoverage,
+  ENTRY_STATUS,
+  nextStatus,
+  nextStatusFromAllocation,
+} from "@/lib/entries/status";
 import { normalizeEmail } from "@/lib/newsletter/core";
 import { loadStartSettings } from "@/lib/race/startlist-load";
 import { slotFee, slotOf } from "@/lib/slots/core";
@@ -446,21 +452,40 @@ async function addRunnerInTx(
   });
   if (cart.registrationId != null) {
     // Další běžec stejné přihlášky: stav podle počtu řádků a startovného (zatím nic nezaplaceno).
-    const [registration, regLines] = await Promise.all([
+    const [registration, regLines, regMeta] = await Promise.all([
       tx.registration.findUnique({
         where: { year_id: { year, id } },
         select: { status: true, email: true },
       }),
       tx.registrationLine.findMany({
         where: { year, registrationId: id },
-        select: { entryFee: true },
+        select: { runnerId: true, entryFee: true, created: true },
+      }),
+      tx.registrationMeta.findUnique({
+        where: { year_id: { year, id } },
+        select: { confirmedAt: true },
       }),
     ]);
     const fee = regLines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
+    const confirm = confirmCoverage(registration?.status, regMeta?.confirmedAt);
     await tx.registration.update({
       where: { year_id: { year, id } },
       data: {
-        status: nextStatus(registration?.status, regLines.length, fee, 0),
+        status: nextStatusFromAllocation(
+          registration?.status,
+          fee,
+          0,
+          allocatePayments(
+            regLines.map((line) => ({
+              runnerId: line.runnerId,
+              fee: line.entryFee ?? 0,
+              created: line.created,
+            })),
+            0,
+            confirm,
+          ),
+          confirm.confirmed === true,
+        ),
         ...(registration?.email == null && ctx.email ? { email: ctx.email } : {}),
       },
     });
@@ -638,7 +663,7 @@ export async function releaseOnsiteRunnerInTx(
   }
   const rest = await tx.registrationLine.findMany({
     where: { year, registrationId },
-    select: { entryFee: true },
+    select: { runnerId: true, entryFee: true, created: true },
   });
   const now = new Date();
   if (rest.length === 0) {
@@ -647,14 +672,37 @@ export async function releaseOnsiteRunnerInTx(
       data: { status: ENTRY_STATUS.cancelled },
     });
   } else {
-    const registration = await tx.registration.findUnique({
-      where: { year_id: { year, id: registrationId } },
-      select: { status: true },
-    });
+    const [registration, regMeta] = await Promise.all([
+      tx.registration.findUnique({
+        where: { year_id: { year, id: registrationId } },
+        select: { status: true },
+      }),
+      tx.registrationMeta.findUnique({
+        where: { year_id: { year, id: registrationId } },
+        select: { confirmedAt: true },
+      }),
+    ]);
     const fee = rest.reduce((sum, row) => sum + (row.entryFee ?? 0), 0);
+    const confirm = confirmCoverage(registration?.status, regMeta?.confirmedAt);
     await tx.registration.updateMany({
       where: { year, id: registrationId },
-      data: { status: nextStatus(registration?.status, rest.length, fee, 0) },
+      data: {
+        status: nextStatusFromAllocation(
+          registration?.status,
+          fee,
+          0,
+          allocatePayments(
+            rest.map((line) => ({
+              runnerId: line.runnerId,
+              fee: line.entryFee ?? 0,
+              created: line.created,
+            })),
+            0,
+            confirm,
+          ),
+          confirm.confirmed === true,
+        ),
+      },
     });
   }
   await tx.registrationMeta.updateMany({

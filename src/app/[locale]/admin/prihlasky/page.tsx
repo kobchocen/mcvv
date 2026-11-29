@@ -15,10 +15,12 @@ import { AutoSubmitSelect } from "@/components/molecules/auto-submit-select";
 import { prisma } from "@/lib/db/client";
 import { Link } from "@/i18n/routing";
 import { type Locale } from "@/i18n/routing";
+import { currentRaceYear } from "@/lib/entries/year";
 import {
   emptyLinesWhere,
   registrationListFlags,
   statusWhere,
+  yearForRefundsFilter,
 } from "@/lib/admin/registration-filters";
 import { confirmRegistration } from "@/lib/admin/registrations";
 import { refundableAmount } from "@/lib/entries/line-payment";
@@ -119,15 +121,20 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
   const slotFilter = parseSlotFilter(termin);
   const flags = registrationListFlags({ stav, zrusene, prazdne, kvraceni });
 
-  const [latest, yearRows] = await Promise.all([
+  const [latest, yearRows, race] = await Promise.all([
     prisma.edition.findFirst({ orderBy: { id: "desc" }, select: { date: true, id: true } }),
     prisma.registration.findMany({ select: { year: true }, distinct: ["year"] }),
+    currentRaceYear(),
   ]);
   const defaultYear = latest?.date.getUTCFullYear() ?? latest?.id ?? 2026;
   const years = [...new Set([...yearRows.map((row) => row.year), defaultYear, 2025])].sort(
     (a, b) => b - a,
   );
-  const selectedYear = Number.parseInt(rok ?? "", 10) || defaultYear;
+  const selectedYear = yearForRefundsFilter(
+    Number.parseInt(rok ?? "", 10) || defaultYear,
+    race.year,
+    flags.refundsOnly,
+  );
   const statusFilter = Number.parseInt(stav ?? "", 10);
   const includeCancelled = flags.includeCancelled;
   const includeEmpty = flags.includeEmpty;

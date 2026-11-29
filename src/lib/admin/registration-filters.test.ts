@@ -3,7 +3,12 @@ import { describe, it } from "node:test";
 
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 
-import { emptyLinesWhere, registrationListFlags, statusWhere } from "./registration-filters";
+import {
+  emptyLinesWhere,
+  registrationListFlags,
+  statusWhere,
+  yearForRefundsFilter,
+} from "./registration-filters";
 
 describe("registrationListFlags", () => {
   it("ve výchozím stavu skrývá zrušené i prázdné", () => {
@@ -48,5 +53,15 @@ describe("statusWhere", () => {
   });
   it("konkrétní stav má přednost", () => {
     assert.deepEqual(statusWhere(6, false), { status: 6 });
+  });
+});
+
+describe("yearForRefundsFilter", () => {
+  it("bez filtru k vrácení nechá vybraný ročník", () => {
+    assert.equal(yearForRefundsFilter(2018, 2026, false), 2018);
+  });
+  it("kvraceni=1 vždy bere aktuální ročník, i když je v URL starší rok", () => {
+    assert.equal(yearForRefundsFilter(2018, 2026, true), 2026);
+    assert.equal(yearForRefundsFilter(2026, 2026, true), 2026);
   });
 });

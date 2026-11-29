@@ -1,5 +1,6 @@
 import { sectionRouteAccess } from "@/lib/admin/access";
 import { NO_STORE } from "@/lib/http/no-store";
+import { currentRaceYear } from "@/lib/entries/year";
 import { refundsCsv } from "@/lib/payments/refund-export";
 import { loadEntryRefunds, toRefundExportRows } from "@/lib/payments/refunds";
 
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 export async function GET(): Promise<Response> {
   const access = await sectionRouteAccess("entries.payments", "read");
   if (!access.ok) return access.response;
-  const rows = toRefundExportRows(await loadEntryRefunds(), "cs");
+  const { year } = await currentRaceYear();
+  const rows = toRefundExportRows(await loadEntryRefunds(year), "cs");
   const stamp = new Date().toISOString().slice(0, 10);
   return new Response(refundsCsv(rows), {
     headers: {

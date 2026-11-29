@@ -57,3 +57,15 @@ export function statusWhere(
   if (includeCancelled) return {};
   return { OR: [{ status: { not: ENTRY_STATUS.cancelled } }, { status: null }] };
 }
+
+/**
+ * Filtr „k vrácení“ platí jen pro aktuální ročník, ne pro legacy data
+ * (starší roky v parametru rok se ignorují).
+ */
+export function yearForRefundsFilter(
+  selectedYear: number,
+  currentYear: number,
+  refundsOnly: boolean,
+): number {
+  return refundsOnly ? currentYear : selectedYear;
+}

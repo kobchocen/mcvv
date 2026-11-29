@@ -19,6 +19,7 @@ const throwaway = url ? /\/(mcvv_tmp_\w+|\w+_test)$/.test(new URL(url).pathname)
 const skip = !url ? "CLUB_MERGE_DB_URL not set" : !throwaway ? "not a throwaway database" : false;
 
 const YEAR = 2097;
+const OLD_YEAR = 2096;
 const CAT = "~";
 const CLUB = "ZLP";
 const ACTOR = { actorUserId: null, actorEmail: "system@mcvv", actorRole: "system" } as const;
@@ -34,13 +35,15 @@ describe("FIFO payment and refunds (database)", { skip }, () => {
   let applyAutoCancel: typeof import("@/lib/slots/auto-cancel-apply").applyAutoCancel;
 
   async function cleanup() {
-    await db.auditLog.deleteMany({ where: { target: { startsWith: `registration:${YEAR}/` } } });
-    await db.payment.deleteMany({ where: { year: YEAR } });
-    await db.registrationLine.deleteMany({ where: { year: YEAR } });
-    await db.registrationMeta.deleteMany({ where: { year: YEAR } });
-    await db.registration.deleteMany({ where: { year: YEAR } });
-    await db.runner.deleteMany({ where: { id: { startsWith: String(YEAR) } } });
-    await db.club.deleteMany({ where: { id: CLUB, year: YEAR } });
+    for (const y of [YEAR, OLD_YEAR]) {
+      await db.auditLog.deleteMany({ where: { target: { startsWith: `registration:${y}/` } } });
+      await db.payment.deleteMany({ where: { year: y } });
+      await db.registrationLine.deleteMany({ where: { year: y } });
+      await db.registrationMeta.deleteMany({ where: { year: y } });
+      await db.registration.deleteMany({ where: { year: y } });
+      await db.runner.deleteMany({ where: { id: { startsWith: String(y) } } });
+      await db.club.deleteMany({ where: { id: CLUB, year: y } });
+    }
     await db.category.deleteMany({ where: { id: CAT } });
     await db.edition.deleteMany({ where: { date: new Date(`${YEAR}-12-06`) } });
   }
@@ -164,7 +167,7 @@ describe("FIFO payment and refunds (database)", { skip }, () => {
         author: "test",
       },
     });
-    const refunds = await loadEntryRefunds();
+    const refunds = await loadEntryRefunds(YEAR);
     const empty = refunds.find((row) => row.year === YEAR && row.registrationId === 2);
     assert.ok(empty, "paid empty entry must appear in K vrácení");
     assert.equal(empty.refund, 250);
@@ -389,6 +392,179 @@ describe("FIFO payment and refunds (database)", { skip }, () => {
     const stillPaid = await paidRunnerIds(YEAR, db, [11]);
     assert.equal(stillPaid.has(runnerId(8)), true);
     assert.equal(stillPaid.has(runnerId(9)), false);
+  });
+
+  it("refunds, FIFO and auto-cancel stay on the requested year and ignore older editions", async () => {
+    const oldRunner = (n: number) => `${OLD_YEAR}${String(n).padStart(4, "0")}`;
+    await db.club.create({ data: { id: CLUB, year: OLD_YEAR, name: "FIFO old" } });
+    await db.runner.createMany({
+      data: [
+        { id: oldRunner(1), name: "Starý zaplacený" },
+        { id: oldRunner(2), name: "Starý nezaplacený" },
+        { id: runnerId(10), name: "Nový zaplacený" },
+        { id: runnerId(11), name: "Nový nezaplacený" },
+      ],
+    });
+    await db.registration.create({
+      data: {
+        year: OLD_YEAR,
+        id: 1,
+        name: "Legacy odhláška",
+        email: "legacy@example.test",
+        status: ENTRY_STATUS.empty,
+      },
+    });
+    await db.payment.create({
+      data: {
+        year: OLD_YEAR,
+        registrationId: toPaymentRegistrationId(1),
+        amount: 300,
+        date: new Date("2018-11-02"),
+        author: "test",
+      },
+    });
+    await db.registration.create({
+      data: {
+        year: OLD_YEAR,
+        id: 2,
+        name: "Legacy nezaplacená",
+        email: "legacy-unpaid@example.test",
+        status: ENTRY_STATUS.unpaid,
+        lines: {
+          create: {
+            runnerId: oldRunner(2),
+            clubId: CLUB,
+            categoryId: CAT,
+            entryFee: 250,
+            created: new Date("2018-11-01"),
+          },
+        },
+      },
+    });
+    await db.registration.create({
+      data: {
+        year: OLD_YEAR,
+        id: 3,
+        name: "Legacy zaplacená",
+        email: "legacy-paid@example.test",
+        status: ENTRY_STATUS.paid,
+        lines: {
+          create: {
+            runnerId: oldRunner(1),
+            clubId: CLUB,
+            categoryId: CAT,
+            entryFee: 250,
+            created: new Date("2018-11-01"),
+          },
+        },
+      },
+    });
+    await db.payment.create({
+      data: {
+        year: OLD_YEAR,
+        registrationId: toPaymentRegistrationId(3),
+        amount: 250,
+        date: new Date("2018-11-02"),
+        author: "test",
+      },
+    });
+
+    const currentRefunds = await loadEntryRefunds(YEAR);
+    assert.ok(currentRefunds.every((row) => row.year === YEAR));
+    assert.equal(
+      currentRefunds.some((row) => row.year === OLD_YEAR),
+      false,
+      "K vrácení must not list legacy years",
+    );
+    const oldRefunds = await loadEntryRefunds(OLD_YEAR);
+    const legacy = oldRefunds.find((row) => row.registrationId === 1);
+    assert.ok(legacy, "legacy year still has its own refunds when requested explicitly");
+    assert.equal(legacy.refund, 300);
+    assert.ok(oldRefunds.every((row) => row.year === OLD_YEAR));
+
+    const paidCurrent = await paidRunnerIds(YEAR, db);
+    assert.equal(paidCurrent.has(oldRunner(1)), false, "FIFO must not include older-year runners");
+    const paidOld = await paidRunnerIds(OLD_YEAR, db);
+    assert.equal(paidOld.has(oldRunner(1)), true);
+    assert.equal(paidOld.has(oldRunner(2)), false);
+
+    const t0 = new Date("2026-11-01T10:00:00.000Z");
+    const t1 = new Date("2026-11-20T10:00:00.000Z");
+    await db.registration.create({
+      data: {
+        year: YEAR,
+        id: 20,
+        name: "Nová částečná",
+        email: "new-partial@example.test",
+        status: ENTRY_STATUS.partial,
+        lines: {
+          create: [
+            {
+              runnerId: runnerId(10),
+              clubId: CLUB,
+              categoryId: CAT,
+              entryFee: 250,
+              created: t0,
+            },
+            {
+              runnerId: runnerId(11),
+              clubId: CLUB,
+              categoryId: CAT,
+              entryFee: 250,
+              created: t1,
+            },
+          ],
+        },
+      },
+    });
+    await db.payment.create({
+      data: {
+        year: YEAR,
+        registrationId: toPaymentRegistrationId(20),
+        amount: 250,
+        date: t0,
+        author: "test",
+      },
+    });
+    const lines = await db.registrationLine.findMany({
+      where: { year: YEAR, registrationId: 20 },
+      include: { runner: { select: { name: true } }, category: { select: { name: true } } },
+    });
+    const outcome = await db.$transaction((tx) =>
+      applyAutoCancel(tx, {
+        year: YEAR,
+        id: 20,
+        name: "Nová částečná",
+        lines,
+        paid: 250,
+        now: new Date(),
+        actor: ACTOR,
+        meta: systemAuditMeta("test", "entry.unpaid_dropped", `registration:${YEAR}/20`),
+        auto: "unpaid_standard",
+        wasConfirmed: false,
+        setAutoCancelledAt: true,
+      }),
+    );
+    assert.ok(outcome);
+    assert.equal(outcome.plan, "drop_unpaid");
+
+    const oldUnpaid = await db.registration.findUnique({
+      where: { year_id: { year: OLD_YEAR, id: 2 } },
+    });
+    assert.equal(oldUnpaid?.status, ENTRY_STATUS.unpaid);
+    const oldLines = await db.registrationLine.findMany({
+      where: { year: OLD_YEAR, registrationId: 2 },
+    });
+    assert.equal(oldLines.length, 1);
+    assert.equal(oldLines[0]?.runnerId, oldRunner(2));
+    const oldPaidReg = await db.registration.findUnique({
+      where: { year_id: { year: OLD_YEAR, id: 3 } },
+    });
+    assert.equal(oldPaidReg?.status, ENTRY_STATUS.paid);
+    const oldPaidLines = await db.registrationLine.findMany({
+      where: { year: OLD_YEAR, registrationId: 3 },
+    });
+    assert.equal(oldPaidLines.length, 1);
   });
 
   it("nextStatus without lines stays aggregate-only; allocation keeps confirmed runners", () => {

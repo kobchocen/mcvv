@@ -2,8 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { can, getAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
-import { applyFinishOps } from "@/lib/live/finish";
-import { finishStationAccess, finishOpAllowed } from "@/lib/live/finish-access";
+import { applyFinishOps, loadFinishDeleteTargets } from "@/lib/live/finish";
+import {
+  finishDeletesForbidden,
+  finishOpAllowed,
+  finishStationAccess,
+} from "@/lib/live/finish-access";
 import { finishBatchSchema } from "@/lib/live/finish-core";
 import { sameOrigin } from "@/lib/live/ingest-core";
 import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
@@ -62,6 +66,13 @@ export async function POST(request: NextRequest) {
     // položky nepřenese do dne závodu).
     if (ctx.liveLocked) {
       return NextResponse.json({ error: LIVE_LOCKED_ERROR }, { status: 422, headers: noStore });
+    }
+    const deleteTargets = await loadFinishDeleteTargets(
+      ops.filter((op) => op.kind === "delete").map((op) => op.target),
+      ctx.year,
+    );
+    if (finishDeletesForbidden(station, ops, deleteTargets)) {
+      return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
     }
     const results = await applyFinishOps(ops, ctx, session);
     return NextResponse.json(

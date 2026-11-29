@@ -36,11 +36,36 @@ export function resolveFinishKind(
   return requested === "watch" || requested === "bibs" ? requested : null;
 }
 
-export function finishOpAllowed(access: FinishStationAccess, op: FinishOp): boolean {
+/** typ cílového zápisu u `kind: delete` (po lookup v DB). */
+export type FinishDeleteTarget = "punch" | "bib" | "ambiguous" | "missing";
+
+export function finishOpAllowed(
+  access: FinishStationAccess,
+  op: FinishOp,
+  deleteTarget: FinishDeleteTarget = "missing",
+): boolean {
   if (access === "none") return false;
   if (access === "both") return true;
-  if (op.kind === "delete") return true; // typ cíle se ověří při zápisu
+  if (op.kind === "delete") {
+    // chybějící zápis necháme do apply (outcome missing); cizí stanice je 403
+    if (deleteTarget === "missing") return true;
+    if (deleteTarget === "punch") return access === "watch";
+    if (deleteTarget === "bib") return access === "bibs";
+    return false;
+  }
   if (op.kind === "punch") return access === "watch";
   if (op.kind === "bib") return access === "bibs";
   return false;
+}
+
+/** true, když dávka obsahuje smazání zápisu z cizí stanice. */
+export function finishDeletesForbidden(
+  access: FinishStationAccess,
+  ops: readonly FinishOp[],
+  targets: ReadonlyMap<string, Exclude<FinishDeleteTarget, "missing">>,
+): boolean {
+  return ops.some(
+    (op) =>
+      op.kind === "delete" && !finishOpAllowed(access, op, targets.get(op.target) ?? "missing"),
+  );
 }

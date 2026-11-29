@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { finishOpAllowed, finishStationAccess, resolveFinishKind } from "./finish-access";
+import {
+  finishDeletesForbidden,
+  finishOpAllowed,
+  finishStationAccess,
+  resolveFinishKind,
+} from "./finish-access";
 
 describe("finishStationAccess", () => {
   it("locks Cíl – stopky to the watch station", () => {
@@ -56,5 +61,38 @@ describe("finishOpAllowed", () => {
       finishOpAllowed("bibs", { kind: "punch", id: "aaaaaaaa", at: 1_700_000_000_000 }),
       false,
     );
+  });
+});
+
+describe("finishOpAllowed delete target", () => {
+  const del = (target: string) =>
+    ({ kind: "delete", id: "11111111-1111-4111-8111-111111111111", target }) as const;
+
+  it("lets a locked role delete only its own station record, Měření and admin both", () => {
+    assert.equal(finishOpAllowed("watch", del("p-1"), "punch"), true);
+    assert.equal(finishOpAllowed("watch", del("b-1"), "bib"), false);
+    assert.equal(finishOpAllowed("bibs", del("b-1"), "bib"), true);
+    assert.equal(finishOpAllowed("bibs", del("p-1"), "punch"), false);
+    assert.equal(finishOpAllowed("both", del("p-1"), "punch"), true);
+    assert.equal(finishOpAllowed("both", del("b-1"), "bib"), true);
+    assert.equal(finishOpAllowed("watch", del("gone"), "missing"), true);
+    assert.equal(finishOpAllowed("watch", del("both"), "ambiguous"), false);
+    assert.equal(finishOpAllowed("none", del("p-1"), "punch"), false);
+  });
+
+  it("flags a batch that deletes a record from the other station", () => {
+    const punch = del("p-1");
+    const bib = del("b-1");
+    const targets = new Map<"p-1" | "b-1", "punch" | "bib">([
+      ["p-1", "punch"],
+      ["b-1", "bib"],
+    ]);
+    assert.equal(finishDeletesForbidden("watch", [punch], targets), false);
+    assert.equal(finishDeletesForbidden("watch", [bib], targets), true);
+    assert.equal(finishDeletesForbidden("watch", [punch, bib], targets), true);
+    assert.equal(finishDeletesForbidden("bibs", [bib], targets), false);
+    assert.equal(finishDeletesForbidden("bibs", [punch], targets), true);
+    assert.equal(finishDeletesForbidden("both", [punch, bib], targets), false);
+    assert.equal(finishDeletesForbidden("watch", [del("gone")], targets), false);
   });
 });

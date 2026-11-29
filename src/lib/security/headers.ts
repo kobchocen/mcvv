@@ -15,11 +15,8 @@ export type HeaderEntry = { key: string; value: string };
 export const CSP_EXTERNAL = {
   /** Cloudflare Web Analytics beacon script (src/lib/analytics/cloudflare.ts). */
   script: ["https://static.cloudflareinsights.com"],
-  /**
-   * jsPDF loads the DejaVu font for Czech diacritics (DownloadResultsButton);
-   * the Cloudflare Web Analytics beacon posts to cloudflareinsights.com/cdn-cgi/rum.
-   */
-  connect: ["https://cdn.jsdelivr.net", "https://cloudflareinsights.com"],
+  /** The Cloudflare Web Analytics beacon posts to cloudflareinsights.com/cdn-cgi/rum. */
+  connect: ["https://cloudflareinsights.com"],
   /** OAuth sign-in (redirect navigations; listed for form submissions that redirect). */
   formAction: ["https://accounts.google.com", "https://appleid.apple.com"],
 } as const;

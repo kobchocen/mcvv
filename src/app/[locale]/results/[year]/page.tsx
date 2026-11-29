@@ -208,8 +208,6 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
   const t = await getTranslations({ locale, namespace: "ResultsArchive" });
   const weatherT = await getTranslations({ locale, namespace: "Weather" });
   const teamsT = await getTranslations({ locale, namespace: "Teams" });
-  // PDF výsledků je česky (bez emoji – písmo PDF je nemá)
-  const weatherCsT = await getTranslations({ locale: "cs", namespace: "Weather" });
   const title = translated
     ? t("fullResults", { year })
     : isCs
@@ -283,20 +281,7 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
             </div>
 
             <div className="flex gap-3">
-              <DownloadResultsButton
-                year={year}
-                total={total}
-                editionInfo={editionInfo}
-                weatherText={
-                  editionInfo
-                    ? formatWeatherLine(weatherView(editionInfo), (key) => weatherCsT(key), {
-                        emoji: false,
-                      }) || undefined
-                    : undefined
-                }
-                orderedCats={orderedCats}
-                catGroups={catGroups}
-              />
+              <DownloadResultsButton year={year} preview={preview} />
               <NextLink
                 href={`/${locale}/results`}
                 className="inline-flex items-center rounded-md border border-race-line/60 px-4 py-2 text-sm font-semibold hover:bg-race-forest"

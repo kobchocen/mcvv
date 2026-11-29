@@ -20,6 +20,7 @@ import {
 import { RecordBadge, RecordOverlay } from "@/components/molecules/record-alert";
 import { FOLLOW_TOAST_MS, useFollowAlerts, type FollowToast } from "@/hooks/use-follow-alerts";
 import { useFollowed } from "@/hooks/use-followed";
+import { RACE_WORDMARK_BOTTOM, RACE_WORDMARK_TOP } from "@/components/atoms/race-brand";
 import { useLiveSnapshot } from "@/hooks/use-live-snapshot";
 import { useTeamLeaderAlerts } from "@/hooks/use-team-leader-alerts";
 import { liveTeamCompetition } from "@/lib/teams/live";
@@ -1540,9 +1541,20 @@ export function McvvOnlineResults({
     >
       <header className={s.top}>
         <Link href="/" className={s.brand} title={t("homeTitle")}>
-          <div className={s.mark}>V</div>
+          {/* Aktuální logo z hlavičky webu (verze pro tmavé pozadí – stránka je vždy tmavá). */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo/mcvv-logo-hlavicka-tmava.svg"
+            alt=""
+            width={108}
+            height={52}
+            className={s.mark}
+            aria-hidden="true"
+            data-testid="online-results-logo"
+          />
           <div className={s.bt}>
-            MALÁ CENA<span>VELKÉ VERANDY</span>
+            {RACE_WORDMARK_TOP}
+            <span>{RACE_WORDMARK_BOTTOM}</span>
           </div>
         </Link>
         <h1 className={cx(s.title, preview && s.testTitle)} data-preview={preview || undefined}>

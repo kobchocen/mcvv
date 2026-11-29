@@ -23,7 +23,8 @@ import { isPublicYear } from "@/lib/testmode/public-year";
 import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 import { getTestPreviewContext } from "@/lib/testmode/preview";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
-import { loadOfficialPreview } from "@/lib/race/official";
+import { loadOfficialPreview, testOfficialResultsVisible } from "@/lib/race/official";
+import { officialResultsVisible } from "@/lib/race/official-core";
 import { formatWeatherLine, weatherView } from "@/lib/editions/weather";
 import { getYearTeamCompetition, teamStandingsCopy } from "@/lib/teams";
 import { announcementDiff } from "@/lib/teams/snapshot";
@@ -35,9 +36,14 @@ type PageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-/** Testovací náhled oficiálních výsledků: jen `/results/9026?test=1` pro ověřeného během testu. */
+/**
+ * Testovací náhled oficiálních výsledků: jen `/results/9026?test=1` pro ověřeného během testu
+ * a až po kontrole hlavním rozhodčím a zveřejnění v tomtéž běhu testu (stejná brána jako ostře).
+ */
 async function isTestPreview(year: number, test: string | string[] | undefined) {
-  return year === TEST_SHADOW_YEAR && (await getTestPreviewContext(test)) !== null;
+  if (year !== TEST_SHADOW_YEAR) return false;
+  const ctx = await getTestPreviewContext(test);
+  return ctx !== null && (await testOfficialResultsVisible(ctx.testRunId ?? null));
 }
 
 /**
@@ -104,9 +110,17 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
   const preview = await isTestPreview(year, test);
   if (!isPublicYear(year) && !preview) notFound();
 
-  // Check year exists
-  const hasData = preview ? 1 : await prisma.result.count({ where: { year } });
-  if (hasData === 0) notFound();
+  // Brána zveřejnění: ostrý ročník jen s řádky `mcvv_time` (vzniknou až zveřejněním po kontrole
+  // hlavním rozhodčím), test jen po zveřejnění v běhu testu (ověřeno v `isTestPreview`).
+  if (
+    !preview &&
+    !officialResultsVisible({
+      test: false,
+      existingResults: await prisma.result.count({ where: { year } }),
+    })
+  ) {
+    notFound();
+  }
 
   // Full results for the year
   const rawResults = preview

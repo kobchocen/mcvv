@@ -4,6 +4,7 @@ import { currentRaceYear } from "@/lib/entries/year";
 import { getRaceContext, getStations, type RaceContext } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
 import { peekStoredTestRun } from "@/lib/live/test-run";
+import { officialCheckKey, officialPublishedKey } from "@/lib/race/official-core";
 import { liveWritesLocked } from "@/lib/race/race-day-core";
 import {
   buildGeneratorInput,
@@ -274,6 +275,12 @@ export async function cleanupTestModeRun(
       onsite: (await tx.testModeOnsite.deleteMany({ where: { testRunId: runId } })).count,
       // Pokladna v testu (A1): testovací prodejky stínového roku (řádky smaže kaskáda).
       sales: (await tx.sale.deleteMany({ where })).count,
+      // kontrola a zveřejnění oficiálních výsledků testu (jen razítka stínového ročníku)
+      officialStamps: (
+        await tx.setting.deleteMany({
+          where: { key: { in: [officialCheckKey(year), officialPublishedKey(year)] } },
+        })
+      ).count,
     };
     await tx.testModeRun.update({
       where: { id: runId },

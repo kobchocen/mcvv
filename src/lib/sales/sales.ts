@@ -57,6 +57,21 @@ export async function changeSaleStatus(
 }
 
 /**
+ * A7: ruční potvrzení platby QR v pokladně – obsluha viděla v bankovní aplikaci zákazníka
+ * odeslanou platbu (Fio ji ještě nemá, typicky běžný převod o víkendu). Stav „zaplaceno
+ * převodem“ bez spárovaného pohybu; kdo a kdy je v prodejce i v auditu `sale.paid_qr_manual`.
+ * Smí každý s pokladnou (na rozdíl od admin-only „zaplaceno převodem (ručně)“). Až platba
+ * dorazí z Fio se stejnou částkou, jen se k prodejce dopáruje (`reconciled`).
+ */
+export async function confirmSaleQrPaid(
+  session: SessionUser,
+  id: number,
+): Promise<SaleChangeResult> {
+  if (!(await canAccess("raceOffice.cash", "write"))) return "forbidden";
+  return applySaleStatusChange(session, id, "paid_bank", undefined, "qr_manual");
+}
+
+/**
  * Změna stavu prodejky bez kontroly oprávnění (volá ji `changeSaleStatus` po ověření práva;
  * samostatně jen pro testy proti DB).
  */
@@ -65,7 +80,10 @@ export async function applySaleStatusChange(
   id: number,
   to: "paid_cash" | "paid_bank" | "cancelled",
   note?: string,
+  /** `qr_manual` = A7 ruční potvrzení platby QR v pokladně (jen s `paid_bank`). */
+  source: "qr_manual" | null = null,
 ): Promise<Exclude<SaleChangeResult, "forbidden">> {
+  const qrManual = source === "qr_manual" && to === "paid_bank";
   const now = new Date();
   const name = actorName(session);
   const result = await prisma.$transaction(async (db) => {
@@ -135,7 +153,7 @@ export async function applySaleStatusChange(
               saleTotal: sale.total,
               saleId: id,
               vs: sale.vs,
-              source: to,
+              source: qrManual ? "qr_manual" : to,
             },
           },
           db,
@@ -148,9 +166,11 @@ export async function applySaleStatusChange(
         action:
           to === "paid_cash"
             ? "sale.paid_cash"
-            : to === "paid_bank"
-              ? "sale.paid_bank_manual"
-              : "sale.cancelled",
+            : qrManual
+              ? "sale.paid_qr_manual"
+              : to === "paid_bank"
+                ? "sale.paid_bank_manual"
+                : "sale.cancelled",
         target: `sale:${id}`,
         detail: {
           vs: sale.vs,

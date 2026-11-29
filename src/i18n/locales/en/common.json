@@ -2782,6 +2782,7 @@
     "colCreated": "Created",
     "colRegistrations": "Entries",
     "colRole": "Role",
+    "roleNone": "— no role —",
     "change": "Change",
     "confirm": "Really change the role of {name} to “{role}”? The user will get an e-mail about the change.",
     "you": "you",

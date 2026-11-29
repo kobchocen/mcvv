@@ -15,6 +15,7 @@ import {
   mergePending,
   offsetSeconds,
   plannedStartMs,
+  PRESTARTER_QUEUE_MIN_ROWS,
   PRESTARTER_QUEUE_SIZE,
   PRESTARTER_SOURCE,
   acceptsSnapshot,
@@ -623,11 +624,14 @@ export function McvvPrestarterClient({ userId, initialCorridor, canSwitch, local
             </button>
           );
         })}
-        {Array.from({ length: Math.max(0, PRESTARTER_QUEUE_SIZE - board.queue.length) }, (_, i) => (
-          <div key={`empty-${i}`} className={styles.empty}>
-            {board.queue.length === 0 && i === 0 && snapshot ? t("queueEmpty") : "—"}
-          </div>
-        ))}
+        {Array.from(
+          { length: Math.max(0, PRESTARTER_QUEUE_MIN_ROWS - board.queue.length) },
+          (_, i) => (
+            <div key={`empty-${i}`} className={styles.empty}>
+              {board.queue.length === 0 && i === 0 && snapshot ? t("queueEmpty") : "—"}
+            </div>
+          ),
+        )}
       </div>
       <div className={styles.bottom}>
         <button

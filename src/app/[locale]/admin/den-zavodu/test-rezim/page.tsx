@@ -16,6 +16,7 @@ import {
 import { testPhase } from "@/lib/testmode/config-core";
 import { TEST_PREVIEW_PAGES, testPreviewHref } from "@/lib/testmode/preview-core";
 import type { TestReport } from "@/lib/testmode/run";
+import { testRunCountView } from "@/lib/testmode/run-counts";
 import {
   FICTIONAL_MAX,
   listTestModeRuns,
@@ -301,7 +302,10 @@ export default async function TestModePage({ params, searchParams }: PageProps) 
                     <td className="py-1 pr-3">{run.status}</td>
                     <td className="py-1 pr-3">{run.roster}</td>
                     <td className="py-1 pr-3 tabular-nums">
-                      {run._count.starts} / {run._count.onsites}
+                      {(() => {
+                        const counts = testRunCountView(run);
+                        return `${counts.starts} / ${counts.onsites}`;
+                      })()}
                     </td>
                     <td className="py-1 pr-3">{formatDateTime(run.cleanupAt, locale)}</td>
                     <td className="py-1">

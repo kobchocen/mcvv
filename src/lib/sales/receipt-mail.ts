@@ -22,6 +22,7 @@ type Labels = {
   lineTotal: string;
   total: string;
   vs: string;
+  registration: (year: number, id: number) => string;
   payment: string;
   unpaid: (account: string) => string;
   paidCash: (at: string) => string;
@@ -41,6 +42,7 @@ const LABELS: Record<ReceiptLocale, Labels> = {
     lineTotal: "Celkem",
     total: "Celkem k úhradě",
     vs: "Variabilní symbol",
+    registration: (year, id) => `Přihláška ${year}-${id}`,
     payment: "Platba",
     unpaid: (a) => `Nezaplaceno – převodem na účet ${a} s variabilním symbolem níže.`,
     paidCash: (at) => `Zaplaceno hotově (${at}).`,
@@ -59,6 +61,7 @@ const LABELS: Record<ReceiptLocale, Labels> = {
     lineTotal: "Total",
     total: "Total due",
     vs: "Variable symbol",
+    registration: (year, id) => `Entry ${year}-${id}`,
     payment: "Payment",
     unpaid: (a) => `Not paid yet – bank transfer to ${a} with the variable symbol below.`,
     paidCash: (at) => `Paid in cash (${at}).`,
@@ -76,6 +79,7 @@ const LABELS: Record<ReceiptLocale, Labels> = {
     lineTotal: "Summe",
     total: "Gesamtbetrag",
     vs: "Variables Symbol",
+    registration: (year, id) => `Meldung ${year}-${id}`,
     payment: "Zahlung",
     unpaid: (a) => `Noch nicht bezahlt – Überweisung auf ${a} mit dem variablen Symbol unten.`,
     paidCash: (at) => `Bar bezahlt (${at}).`,
@@ -94,6 +98,7 @@ const LABELS: Record<ReceiptLocale, Labels> = {
     lineTotal: "Razem",
     total: "Do zapłaty",
     vs: "Symbol zmienny",
+    registration: (year, id) => `Zgłoszenie ${year}-${id}`,
     payment: "Płatność",
     unpaid: (a) => `Nie zapłacono – przelew na konto ${a} z symbolem zmiennym poniżej.`,
     paidCash: (at) => `Zapłacono gotówką (${at}).`,
@@ -111,6 +116,7 @@ const LABELS: Record<ReceiptLocale, Labels> = {
     lineTotal: "Разом",
     total: "До сплати",
     vs: "Варіабельний символ",
+    registration: (year, id) => `Заявка ${year}-${id}`,
     payment: "Оплата",
     unpaid: (a) => `Не оплачено – переказ на рахунок ${a} з варіабельним символом нижче.`,
     paidCash: (at) => `Оплачено готівкою (${at}).`,
@@ -127,6 +133,8 @@ export type ReceiptSale = {
   total: number;
   status: string;
   paidAt: Date | null;
+  year?: number;
+  registrationId?: number | null;
   lines: { name: string; quantity: number; unitPrice: number; lineTotal: number }[];
 };
 
@@ -174,6 +182,9 @@ export function renderSaleReceipt(input: {
     `<p style="margin:0 0 16px">${escapeHtml(l.intro)}</p>`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin:0 0 16px"><tr style="color:#5d6d63;text-align:left"><th style="${cell}">${escapeHtml(l.item)}</th><th style="${right}">${escapeHtml(l.qty)}</th><th style="${right}">${escapeHtml(l.price)}</th><th style="${right}">${escapeHtml(l.lineTotal)}</th></tr>${rows}<tr><td colspan="3" style="${cell};font-weight:bold">${escapeHtml(l.total)}</td><td style="${right};font-weight:bold">${czk(sale.total)}</td></tr></table>`,
     `<p style="margin:0 0 8px"><strong>${escapeHtml(l.payment)}:</strong> ${escapeHtml(payment)}</p>`,
+    sale.registrationId != null && sale.year
+      ? `<p style="margin:0 0 8px"><strong>${escapeHtml(l.registration(sale.year, sale.registrationId))}</strong></p>`
+      : "",
     `<p style="margin:0 0 16px"><strong>${escapeHtml(l.vs)}:</strong> ${escapeHtml(sale.vs)}</p>`,
     `<p style="margin:0">${escapeHtml(l.thanks)}</p>`,
   ];
@@ -186,6 +197,9 @@ export function renderSaleReceipt(input: {
     "",
     `${l.total}: ${czk(sale.total)}`,
     `${l.payment}: ${payment}`,
+    ...(sale.registrationId != null && sale.year
+      ? [l.registration(sale.year, sale.registrationId)]
+      : []),
     `${l.vs}: ${sale.vs}`,
     "",
     l.thanks,

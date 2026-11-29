@@ -8,6 +8,7 @@ import {
   isDeviceSource,
   mergePending,
   plannedStartMs,
+  PRESTARTER_QUEUE_MIN_ROWS,
   PRESTARTER_QUEUE_SIZE,
   PRESTARTER_SOURCE,
   publicLateOffset,
@@ -78,8 +79,8 @@ test("access: pre-starter only own corridor, start control switches; writes stay
   });
 });
 
-test("pre-starter queue has 6 rows, the starter keeps 4", () => {
-  const runners = Array.from({ length: 12 }, (_, i) => runner(i + 1));
+test("pre-starter queue holds 24 upcoming runners (at least 6 tiles), the starter keeps 4", () => {
+  const runners = Array.from({ length: 30 }, (_, i) => runner(i + 1));
   const now = ZERO - 60_000;
   const starter = buildStarterView(runners, new Map(), now, settings);
   const pre = buildStarterView(runners, new Map(), now, {
@@ -87,13 +88,15 @@ test("pre-starter queue has 6 rows, the starter keeps 4", () => {
     queueSize: PRESTARTER_QUEUE_SIZE,
   });
   assert.equal(QUEUE_SIZE, 4);
-  assert.equal(PRESTARTER_QUEUE_SIZE, 6);
+  assert.equal(PRESTARTER_QUEUE_SIZE, 24);
+  assert.equal(PRESTARTER_QUEUE_MIN_ROWS, 6);
   assert.equal(starter.queue.length, 4);
+  assert.equal(pre.queue.length, 24);
   assert.deepEqual(
     pre.queue.map((row) => row.bib),
-    [1, 2, 3, 4, 5, 6],
+    Array.from({ length: 24 }, (_, i) => i + 1),
   );
-  assert.equal(pre.counts.toStart, 12);
+  assert.equal(pre.counts.toStart, 30);
 });
 
 test("marked by pre-starter disappears at start; unmarked falls to Neodstartovali", () => {

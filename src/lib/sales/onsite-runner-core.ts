@@ -71,3 +71,65 @@ export function onsiteClubText(value: string): string {
     .replace(/\s+\([0-9A-Za-z]{1,8}\)$/, "")
     .trim();
 }
+
+export type TestRosterRow = { bib: number; name: string; birthYear: number | null };
+
+export const TEST_ROSTER_HIT_PREFIX = "test-roster:";
+
+export function isTestRosterHitId(id: string): boolean {
+  return id.startsWith(TEST_ROSTER_HIT_PREFIX);
+}
+
+function lastNamePrefix(name: string): string {
+  return norm(onsiteRunnerName(name).lastName);
+}
+
+function queryMatchesRoster(
+  row: TestRosterRow,
+  query: { lastName: string; firstName?: string; birthYear?: string },
+): boolean {
+  const last = norm(query.lastName);
+  if (last.length < 2) return false;
+  if (!lastNamePrefix(row.name).startsWith(last) && !norm(row.name).includes(last)) return false;
+  const first = norm(query.firstName ?? "");
+  if (first && !norm(onsiteRunnerName(row.name).firstName).startsWith(first)) return false;
+  if (
+    /^\d{4}$/.test(query.birthYear ?? "") &&
+    row.birthYear != null &&
+    row.birthYear !== Number(query.birthYear)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Doplní našeptávač o testovací běžce (startovka / dohláška testu), kteří nejsou v evidenci.
+ */
+export function extraTestRosterHits(
+  roster: readonly TestRosterRow[],
+  query: { lastName: string; firstName?: string; birthYear?: string },
+  existing: readonly OnsiteRunnerHit[],
+): OnsiteRunnerHit[] {
+  const known = new Set(existing.map((row) => norm(row.name)));
+  const out: OnsiteRunnerHit[] = [];
+  for (const row of roster) {
+    if (!queryMatchesRoster(row, query)) continue;
+    if (known.has(norm(row.name))) continue;
+    known.add(norm(row.name));
+    const parts = onsiteRunnerName(row.name);
+    out.push({
+      id: `${TEST_ROSTER_HIT_PREFIX}${row.bib}`,
+      name: row.name,
+      lastName: parts.lastName,
+      firstName: parts.firstName,
+      birthYear: row.birthYear ?? 0,
+      sex: "M",
+      nationality: null,
+      club: null,
+      lastYear: null,
+      registered: { bib: row.bib, registrationId: null },
+    });
+  }
+  return out;
+}

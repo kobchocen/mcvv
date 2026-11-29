@@ -32,6 +32,13 @@ import {
 import { DEFAULT_START_INTERVAL_S } from "@/lib/live/start-time";
 import { formatStartCountdown, isLongCountdown } from "@/lib/live/start-countdown";
 import { loadValue, saveValue } from "@/lib/live/queue-store";
+import {
+  nextStarterSoundWhen,
+  parseStarterSoundWhen,
+  soundStartTimes,
+  STARTER_SOUND_WHEN_KEY,
+  type StarterSoundWhen,
+} from "@/lib/live/starter-sound-when";
 
 import styles from "./mcvv-starter-client.module.css";
 
@@ -89,7 +96,7 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
   const [online, setOnline] = useState(true);
   const [clock, setClock] = useState<ClockState | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [muted, setMuted] = useState(false);
+  const [soundWhen, setSoundWhen] = useState<StarterSoundWhen>("when_due");
   const [view, setView] = useState<View>("queue");
   const [filter, setFilter] = useState<ListFilter>("all");
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -130,10 +137,17 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
         : NaN;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage on mount
     if (stored === 1 || stored === 2) setCorridor(stored);
+    const storedWhen =
+      typeof localStorage !== "undefined" ? localStorage.getItem(STARTER_SOUND_WHEN_KEY) : null;
     const mutedStored =
       typeof localStorage !== "undefined" && localStorage.getItem(MUTE_KEY) === "1";
-    mutedRef.current = mutedStored;
-    setMuted(mutedStored);
+    const initialWhen = storedWhen
+      ? parseStarterSoundWhen(storedWhen)
+      : mutedStored
+        ? "off"
+        : "when_due";
+    mutedRef.current = initialWhen === "off";
+    setSoundWhen(initialWhen);
     void Promise.all([
       loadValue<PendingAction[]>(`starter:pending:${userId}`),
       loadValue<ClockState>("starter:clock"),
@@ -462,19 +476,25 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
   );
 
   useEffect(() => {
-    if (muted || !settings || settings.sound === "off") return;
-    const starts = new Set(view$.queue.map((row) => row.plannedMs));
+    if (soundWhen === "off" || !settings || settings.sound === "off" || !snapshot) return;
+    const starts = soundStartTimes({
+      when: soundWhen,
+      dueStarts: view$.queue.map((row) => row.plannedMs),
+      zeroMs: snapshot.zero,
+      intervalS: intervalS,
+      nowMs: now,
+    });
     for (const start of starts) {
       for (const [index, cue] of cuesFor(settings.sound, start).entries()) {
         const delay = cue.at - now;
-        const key = `${start}:${index}:${settings.sound}`;
+        const key = `${start}:${index}:${settings.sound}:${soundWhen}`;
         if (delay > 1000 || delay < -150 || scheduled.current.has(key)) continue;
         scheduled.current.add(key);
         playCue(cue, delay);
       }
     }
     if (scheduled.current.size > 500) scheduled.current.clear();
-  }, [now, muted, settings, view$.queue, playCue]);
+  }, [now, soundWhen, settings, view$.queue, playCue, snapshot, intervalS]);
 
   // odemknutí zvuku prvním dotykem (mobilní prohlížeče bez gesta nepípnou)
   useEffect(() => {
@@ -483,20 +503,13 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
     return () => window.removeEventListener("pointerdown", unlock);
   }, [ensureAudio]);
 
-  const toggleMute = () => {
-    const next = !muted;
-    mutedRef.current = next;
-    setMuted(next);
-    localStorage.setItem(MUTE_KEY, next ? "1" : "0");
-    if (next && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-  };
-
-  const testSound = () => {
-    ensureAudio();
-    const mode = settings?.sound && settings.sound !== "off" ? settings.sound : "beep";
-    // stejná sekvence jako před startem, start za 5,2 s od teď
-    for (const cue of cuesFor(mode, 5200)) playCue(cue, cue.at);
-    show(t("soundTest"));
+  const cycleSoundWhen = () => {
+    const next = nextStarterSoundWhen(soundWhen);
+    setSoundWhen(next);
+    mutedRef.current = next === "off";
+    localStorage.setItem(STARTER_SOUND_WHEN_KEY, next);
+    localStorage.removeItem(MUTE_KEY);
+    if (next === "off" && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   };
 
   // --- akce ---
@@ -588,21 +601,25 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
         <button
           type="button"
           className={styles.iconBtn}
-          onClick={testSound}
-          aria-label={t("test")}
-          title={t("test")}
+          onClick={cycleSoundWhen}
+          aria-label={t(
+            soundWhen === "off"
+              ? "soundWhenOff"
+              : soundWhen === "always"
+                ? "soundWhenAlways"
+                : "soundWhenDue",
+          )}
+          title={t(
+            soundWhen === "off"
+              ? "soundWhenOff"
+              : soundWhen === "always"
+                ? "soundWhenAlways"
+                : "soundWhenDue",
+          )}
+          data-testid="starter-sound-when"
+          data-when={soundWhen}
         >
-          ♪
-        </button>
-        <button
-          type="button"
-          className={styles.iconBtn}
-          onClick={toggleMute}
-          aria-label={muted ? t("unmute") : t("mute")}
-          title={muted ? t("unmute") : t("mute")}
-          data-testid="starter-mute"
-        >
-          {muted ? (
+          {soundWhen === "off" ? (
             <svg viewBox="0 0 24 24" fill="#ff6b6b" aria-hidden>
               <path d="M3 9v6h4l5 5V4L7 9H3z" />
               <path d="M16 9l5 6M21 9l-5 6" stroke="#ff6b6b" strokeWidth="2.2" />
@@ -611,6 +628,11 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
             <svg viewBox="0 0 24 24" fill="#fff" aria-hidden>
               <path d="M3 9v6h4l5 5V4L7 9H3z" />
               <path d="M16.5 12a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />
+              {soundWhen === "always" ? (
+                <text x="20" y="8" fontSize="8" fontWeight="700" fill="#fff">
+                  A
+                </text>
+              ) : null}
             </svg>
           )}
         </button>

@@ -12,6 +12,7 @@ import type { StartModel } from "@/lib/race/start-time";
 
 import { freeOnsiteBibs, type OnsiteBibSuggestion } from "./onsite-bib-core";
 import {
+  extraTestRosterHits,
   onsiteRegisteredByName,
   onsiteRunnerName,
   type OnsiteRegistered,
@@ -154,7 +155,7 @@ export async function onsiteRunnerSuggestions(
         )
       : null;
   const roster = desk.kind === "test" ? await testRoster(desk.runId) : [];
-  return rows.map((row) => {
+  const hits: OnsiteRunnerHit[] = rows.map((row) => {
     const born = Number(row.born);
     return {
       id: row.id,
@@ -170,6 +171,10 @@ export async function onsiteRunnerSuggestions(
         : onsiteRegisteredByName(roster, row.name, born),
     };
   });
+  if (desk.kind === "test") {
+    hits.push(...extraTestRosterHits(roster, query, hits));
+  }
+  return hits;
 }
 
 /**

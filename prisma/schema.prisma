@@ -813,6 +813,9 @@ model RegistrationMeta {
   submittedAt       DateTime?             @map("odeslano_at")
   /// Lhůta na zaplacení odeslané pozdní přihlášky (odeslání + 60 min); po ní auto-zrušení.
   payUntil          DateTime?             @map("platba_do")
+  /// Přihláška už byla potvrzená (stav 5, potvrzovací e-mail). Po úpravě a opětovném plném
+  /// zaplacení se vrací rovnou do stavu Potvrzená bez druhého potvrzovacího e-mailu (A4).
+  confirmedAt       DateTime?             @map("potvrzeno_at")
 
   @@id([year, id])
   @@map("mcvv_prihlaska_meta")

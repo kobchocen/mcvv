@@ -12,6 +12,7 @@ import {
   lastModifiedOf,
 } from "./auto-confirm-core";
 import { renderEntryConfirmation } from "./confirm-mail-render";
+import { markRegistrationConfirmed } from "./status";
 import { ENTRY_STATUS } from "./status-codes";
 import { currentRaceYear } from "./year";
 
@@ -90,6 +91,7 @@ export async function runFreeAutoConfirm(now = new Date()): Promise<FreeAutoConf
         data: { status: ENTRY_STATUS.confirmed },
       });
       if (updated.count !== 1) return false;
+      await markRegistrationConfirmed(year, reg.id, now, tx);
       await tx.auditLog.create({
         data: {
           ...SYSTEM_ACTOR,

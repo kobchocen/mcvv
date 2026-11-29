@@ -48,3 +48,20 @@ test("phone keypad: keys 25 % taller (44 → 55 px, 56 → 70 px), wider gaps, r
   assert.equal(3.4375 / 2.75, 1.25);
   assert.equal(4.375 / 3.5, 1.25);
 });
+
+test("phone layout: bib field is half width, stamp sits beside it, not under the info boxes", () => {
+  const source = readFileSync(
+    new URL("../../components/organisms/mcvv-splits-client.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /grid grid-cols-2 gap-2\.5 sm:gap-3/);
+  assert.match(source, /desktop \? undefined : "bib-and-stamp"/);
+  assert.equal((source.match(/data-testid="stamp-only"/g) ?? []).length, 2);
+  const afterCounts = source.split('data-testid="field-counts"')[1] ?? "";
+  assert.match(afterCounts, /desktop \? \(/);
+  assert.match(afterCounts, /data-testid="stamp-only"/);
+  assert.doesNotMatch(afterCounts, /h-12 border border-dashed/);
+  const beforeCounts = source.split('data-testid="field-counts"')[0] ?? "";
+  assert.match(beforeCounts, /data-testid="stamp-only"/);
+  assert.match(beforeCounts, /"bib-and-stamp"/);
+});

@@ -26,6 +26,9 @@ describe("sale VS", () => {
     assert.equal(saleVs(Y, 99_999), "2026999999");
     assert.equal(parseSaleVs("2026900001", Y), 1);
     assert.equal(parseSaleVs(" 2026900123 ", Y), 123);
+    // Testovací prodejky (stínový ročník 9026) se s bankou nepárují nikdy (A1).
+    assert.equal(parseSaleVs("9026900001", 9026), null);
+    assert.equal(parseSaleVs("9026900001", Y), null);
     assert.throws(() => saleVs(Y, 0));
     assert.throws(() => saleVs(Y, 100_000));
   });

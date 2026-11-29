@@ -1,6 +1,5 @@
 import { writeAudit, type AuditActor } from "@/lib/audit/log";
 import { prisma } from "@/lib/db/client";
-import { eligibleCategoriesFor } from "@/lib/entries/category";
 import { currentRaceYear } from "@/lib/entries/year";
 import { getRaceContext, getStations, type RaceContext } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
@@ -26,7 +25,6 @@ import {
 } from "./config-core";
 import { enterTestContext, runInTestContext } from "./context";
 import { applyTestRunToRaceContext } from "./live-context";
-import { nextFreeTestBib, type TestOnsiteInput } from "./onsite-core";
 import { buildTestRoster } from "./roster-core";
 
 /**
@@ -242,8 +240,9 @@ export async function endTestModeRun(
 /* ---------- likvidace ---------- */
 
 /**
- * Likvidace (T+5h): smaže jen stínový ročník (živé tabulky s rokem 9026) a testovací startovku
- * a dohlášky běhu. Běh s reportem zůstává v historii. Ostrý ročník se nikdy nemaže.
+ * Likvidace (T+5h): smaže jen stínový ročník (živé tabulky s rokem 9026 včetně testovacích
+ * prodejek Pokladny) a testovací startovku a dohlášky běhu. Běh s reportem zůstává v historii.
+ * Ostrý ročník se nikdy nemaže.
  */
 export async function cleanupTestModeRun(
   runId: number,
@@ -266,6 +265,8 @@ export async function cleanupTestModeRun(
       finishBibs: (await tx.finishBib.deleteMany({ where })).count,
       roster: (await tx.testModeStart.deleteMany({ where: { testRunId: runId } })).count,
       onsite: (await tx.testModeOnsite.deleteMany({ where: { testRunId: runId } })).count,
+      // Pokladna v testu (A1): testovací prodejky stínového roku (řádky smaže kaskáda).
+      sales: (await tx.sale.deleteMany({ where })).count,
     };
     await tx.testModeRun.update({
       where: { id: runId },
@@ -324,76 +325,4 @@ export async function runTestModeScheduler(
   });
   if (!result.ok) console.warn("[testmode] auto start skipped", result.error);
   return result.ok ? "started" : null;
-}
-
-/* ---------- testovací dohláška ---------- */
-
-export type TestOnsiteError = "no_test" | "closed" | "category" | "bib_taken" | "no_bib";
-
-/**
- * Testovací dohláška v pokladně: zapíše jen `mcvv_test_onsite` a doplní `mcvv_test_start`
- * (v testovacím kontextu, takže brána nepustí nic jiného). Platba je jen simulovaná.
- */
-export async function createTestOnsite(
-  createdBy: string,
-  input: TestOnsiteInput,
-  now = new Date(),
-): Promise<{ ok: true; bib: number; runId: number } | { ok: false; error: TestOnsiteError }> {
-  const run = await getActiveTestModeRun();
-  if (!run) return { ok: false, error: "no_test" };
-  const phase = testPhase(run, now);
-  if (run.status !== "running" || phase === "ended" || phase === "cleanup") {
-    return { ok: false, error: "closed" };
-  }
-  const current = await currentRaceYear();
-  const categories = await prisma.category.findMany();
-  const category = eligibleCategoriesFor(input.birthYear, input.sex, current.year, categories).find(
-    (row) => row.id === input.categoryId,
-  );
-  if (!category) return { ok: false, error: "category" };
-  const settings = await loadStartSettings(current.year);
-  return runInTestContext({ runId: run.id, year: TEST_SHADOW_YEAR, readOnly: false }, () =>
-    prisma.$transaction(async (tx) => {
-      // Zamykací čtení startovky běhu: souběžné testovací dohlášky nedostanou stejné číslo.
-      const taken = await tx.$queryRaw<{ cislo: number }[]>`
-        SELECT cislo FROM mcvv_test_start WHERE test_run_id = ${run.id} FOR UPDATE`;
-      const used = new Set(taken.map((row) => Number(row.cislo)));
-      const bib =
-        input.bib ??
-        nextFreeTestBib({
-          model: settings.model,
-          categoryId: category.id,
-          ranges: settings.ranges,
-          taken: used,
-          champions: [settings.champions.men, settings.champions.women],
-        });
-      if (bib == null) return { ok: false as const, error: "no_bib" as const };
-      if (used.has(bib)) return { ok: false as const, error: "bib_taken" as const };
-      const name = `${input.lastName} ${input.firstName}`.slice(0, 80);
-      await tx.testModeOnsite.create({
-        data: {
-          testRunId: run.id,
-          bib,
-          name,
-          birthYear: input.birthYear,
-          sex: input.sex,
-          categoryId: category.id,
-          club: input.clubName || null,
-          payment: input.payment,
-          createdBy: createdBy.slice(0, 80),
-        },
-      });
-      await tx.testModeStart.create({
-        data: {
-          testRunId: run.id,
-          bib,
-          name,
-          categoryId: category.id,
-          club: input.clubName || null,
-          fictional: false,
-        },
-      });
-      return { ok: true as const, bib, runId: run.id };
-    }),
-  );
 }

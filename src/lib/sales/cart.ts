@@ -8,6 +8,7 @@ import { isRetryableTxError, withTxRetry } from "@/lib/db/tx-retry";
 import { entryTarget } from "@/lib/entries/changes-core";
 import { normalizeEmail } from "@/lib/newsletter/core";
 import { BIB_LOCK } from "@/lib/slots/late-paid";
+import { isShadowYear } from "@/lib/testmode/config-core";
 
 import {
   cartLineChange,
@@ -18,6 +19,7 @@ import {
 } from "./cart-core";
 import { buildSaleLines, saleVs, SALE_NUMBER_MAX, type SaleItemPrice } from "./core";
 import { releaseOnsiteRunnerInTx } from "./onsite";
+import { releaseTestOnsiteLineInTx } from "./onsite-test";
 import { receiptLocale } from "./receipt-mail";
 
 /**
@@ -84,14 +86,16 @@ export type AddMerchResult =
 /**
  * Položky ceníku do košíku `saleId` (null = nový košík). Ceny a názvy jen z ceníku ročníku
  * (nikdy z klienta). Stejná položka za stejnou cenu se přičte k existujícímu řádku.
+ * `itemsYear`: ceník ostrého ročníku i pro testovací prodejky stínového ročníku (A1).
  */
 export async function addMerchToCart(
   session: SessionUser,
   year: number,
   requested: ReadonlyArray<{ itemId: number; quantity: number }>,
   saleId: number | null,
+  itemsYear: number = year,
 ): Promise<AddMerchResult> {
-  const items: SaleItemPrice[] = await prisma.saleItem.findMany({ where: { year } });
+  const items: SaleItemPrice[] = await prisma.saleItem.findMany({ where: { year: itemsYear } });
   const built = buildSaleLines(requested, items);
   if (!built.ok) return built;
   try {
@@ -193,6 +197,7 @@ export async function changeCartLine(
   saleId: number,
   lineId: number,
   op: CartLineOp,
+  year?: number,
 ): Promise<CartLineResult> {
   try {
     return await withTxRetry(
@@ -204,7 +209,7 @@ export async function changeCartLine(
             if (Number(lock[0]?.ok ?? 0) !== 1)
               return { ok: false as const, error: "busy" as const };
             try {
-              return await changeLineInTx(tx, session, saleId, lineId, op);
+              return await changeLineInTx(tx, session, saleId, lineId, op, year);
             } finally {
               await tx.$queryRaw`SELECT RELEASE_LOCK(${BIB_LOCK})`;
             }
@@ -225,8 +230,9 @@ async function changeLineInTx(
   saleId: number,
   lineId: number,
   op: CartLineOp,
+  year?: number,
 ): Promise<CartLineResult> {
-  const cart = await lockOpenCart(tx, saleId);
+  const cart = await lockOpenCart(tx, saleId, year);
   if (!cart) return { ok: false, error: "cart_closed" };
   const line = cart.lines.find((row) => row.id === lineId);
   if (!line) return { ok: false, error: "not_found" };
@@ -236,7 +242,10 @@ async function changeLineInTx(
   if (line.entry) {
     let released: number | null = null;
     let runnerId: string | null = null;
-    if (cart.registrationId != null) {
+    if (isShadowYear(cart.year)) {
+      // Testovací prodejka (A1): běžec je jen v testovací startovce.
+      released = (await releaseTestOnsiteLineInTx(tx, line.id))?.bib ?? null;
+    } else if (cart.registrationId != null) {
       const result = await releaseOnsiteRunnerInTx(tx, cart.year, cart.registrationId, line.id);
       released = result.released?.bib ?? null;
       runnerId = result.released?.runnerId ?? null;
@@ -333,12 +342,13 @@ export async function closeCartForPayment(
   session: SessionUser,
   saleId: number,
   receipt: { email?: string | null; locale?: string | null } = {},
+  year?: number,
 ): Promise<CheckoutResult> {
   const typed = receipt.email?.trim() ?? "";
   const email = typed ? normalizeEmail(typed) : null;
   if (typed && !email) return { ok: false, error: "invalid_email" };
   return prisma.$transaction(async (tx) => {
-    const cart = await lockOpenCart(tx, saleId);
+    const cart = await lockOpenCart(tx, saleId, year);
     if (!cart) return { ok: false as const, error: "cart_closed" as const };
     if (cart.lines.length === 0) return { ok: false as const, error: "empty" as const };
     const totals = cartTotals(cart.lines);
@@ -379,10 +389,16 @@ export async function closeCartForPayment(
 export async function reopenCart(
   session: SessionUser,
   saleId: number,
+  year?: number,
 ): Promise<"ok" | "not_unpaid"> {
   return prisma.$transaction(async (tx) => {
     const changed = await tx.sale.updateMany({
-      where: { id: saleId, status: "unpaid", checkoutAt: { not: null } },
+      where: {
+        id: saleId,
+        status: "unpaid",
+        checkoutAt: { not: null },
+        ...(year != null ? { year } : {}),
+      },
       data: { checkoutAt: null },
     });
     if (changed.count !== 1) return "not_unpaid" as const;

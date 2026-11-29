@@ -14,8 +14,8 @@ import { resultboardInfoCache, type ResultboardInfo } from "@/lib/live/resultboa
 import { requireResultboardAccess } from "@/lib/live/resultboard-access";
 import { parseMonitorParam } from "@/lib/live/resultboard-core";
 import { siteUrl } from "@/lib/site/url";
-import { getTestPreviewContext } from "@/lib/testmode/preview";
-import { testPreviewTitle, wantsTestPreview } from "@/lib/testmode/preview-core";
+import { testPreviewTitle } from "@/lib/testmode/preview-core";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 
 // Písmo tabulek (úzké, jako speaker #188); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -29,12 +29,11 @@ type PageProps = Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>;
 
-export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ locale, tv }, query] = await Promise.all([params, searchParams]);
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { locale, tv } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "Resultboard" });
   const title = t("metaTitle", { n: tv });
-  const preview =
-    (await getTestPreviewContext(query.test, undefined, "screens.resultboard")) !== null;
+  const preview = (await getLiveRaceContext()).testRunId != null;
   return {
     title: preview ? testPreviewTitle(title) : title,
     robots: { index: false, follow: false },
@@ -54,25 +53,22 @@ async function qrFor(url: string): Promise<string> {
  * Resultboard `/resultboard/<n>` – TV v cíli (náhrada OFB, #188). Jen přihlášení
  * s `screens.resultboard` (jako speaker); noindex. První vykreslení ze sdílených cache
  * (stejný snímek jako `/vysledky/online`), dál klient polluje. `?test=1` = testovací náhled
- * (data testu B+) jen pro přihlášeného s přístupem k Den závodu během běžícího testu; jinak
- * ostrá data. Veřejnost má živé výsledky na `/vysledky/online`.
+ * (data testu B+) automaticky za běžícího testu přes `getLiveRaceContext()`; jinak
+ * ostrá data. Veřejnost má živé výsledky na `/vysledky/online`. Anonym test neuvidí.
  */
-export default async function ResultboardPage({ params, searchParams }: PageProps) {
+export default async function ResultboardPage({ params }: PageProps) {
   const { locale: requestedLocale, tv: tvParam } = await params;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   const tv = parseMonitorParam(tvParam);
   if (tv === null) notFound();
-  const query = await searchParams;
-  const wantsTest = wantsTestPreview(query.test);
-  const next = wantsTest ? `/resultboard/${tv}?test=1` : `/resultboard/${tv}`;
+  const next = `/resultboard/${tv}`;
   if (!(await requireResultboardAccess(locale, next))) {
     return <McvvResultboardForbidden locale={locale} />;
   }
-  const testCached =
-    wantsTest && (await getTestPreviewContext(true, undefined, "screens.resultboard")) !== null
-      ? await testPreviewOnlineCache.get()
-      : null;
+  // Za běžícího testu automaticky stínový ročník 9026, bez ?test=1.
+  const ctx = await getLiveRaceContext();
+  const testCached = ctx.testRunId != null ? await testPreviewOnlineCache.get() : null;
   // test mezitím skončil (snímek `null`) → ostrá data
   const test = testCached !== null && testCached.body !== "null";
   const online = `${siteUrl()}/vysledky/online`;

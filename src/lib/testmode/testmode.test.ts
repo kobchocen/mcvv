@@ -331,19 +331,18 @@ describe("public year guard", () => {
     assert.match(read("src/lib/raceday/tombola.ts"), /PUBLIC_YEAR_WHERE[\s\S]*PUBLIC_YEAR_WHERE/);
     assert.match(read("src/app/[locale]/results/[year]/page.tsx"), /isPublicYear\(year\)/);
     assert.match(read("src/app/[locale]/results/page.tsx"), /publicYears\(/);
-    // Veřejné živé výstupy berou ostrý kontext, nikdy testovací.
-    for (const path of ["src/lib/live/online-results.ts", "src/lib/live/speaker.ts"]) {
-      assert.doesNotMatch(read(path), /getLiveRaceContext/, path);
-    }
-    // Veřejné API a cache nikdy nesahají na cache testovacího náhledu (?test=1).
-    for (const path of [
-      "src/app/api/live/results/route.ts",
-      "src/app/api/live/speaker/route.ts",
-      "src/lib/live/online-results.ts",
-      "src/lib/live/speaker.ts",
-    ]) {
+    // Veřejné živé výsledky berou ostrý kontext, nikdy testovací.
+    // Speaker/resultboard jsou jen pro přihlášené a test berou automaticky jinde.
+    assert.doesNotMatch(read("src/lib/live/online-results.ts"), /getLiveRaceContext/);
+    // Veřejné API a cache nikdy nesahají na cache testovacího náhledu.
+    for (const path of ["src/app/api/live/results/route.ts", "src/lib/live/online-results.ts"]) {
       assert.doesNotMatch(read(path), /test-preview-caches|testPreviewOnlineCache/, path);
     }
+    // Ostrá cache speakera (bez předaného kontextu) dál bere ostrý ročník.
+    assert.match(
+      read("src/lib/live/speaker.ts"),
+      /createBodyCache\(\(\) => loadSpeakerSnapshot\(\),/,
+    );
   });
 });
 

@@ -10,8 +10,9 @@ import { pragueSecondsOfDay, testStartModel } from "./live-context";
  * Hlídač testovacího režimu pro den závodu: každá obrazovka, server akce a API dne závodu
  * musí za běžícího testu brát kontext testu (stínový ročník 9026, nula testu) jedním sdíleným
  * helperem `getLiveRaceContext()` (zápisy navíc `enterLiveTestContext` ve stejné funkci).
- * Veřejné výstupy (resultboard, speaker, živé výsledky) ukazují test jen v přihlášeném
- * náhledu `?test=1`, Pokladna má vlastní režim `getDeskMode`. Nová obrazovka dne závodu
+ * Veřejné živé výsledky ukazují test jen v přihlášeném náhledu `?test=1`. Speaker
+ * a resultboard (jen pro přihlášené) berou test automaticky přes `getLiveRaceContext()`,
+ * anonym je nevidí. Pokladna má vlastní režim `getDeskMode`. Nová obrazovka dne závodu
  * patří sem – jinak za testu ukáže ostrá data (nuly), jako Den závodu – živě a Přehled trati
  * v 1.20.1.
  */
@@ -56,20 +57,42 @@ const ACTIONS: { path: string; names: string[] }[] = [
   { path: "src/lib/live/finish-actions.ts", names: ["finishCorrectionAction"] },
 ];
 
-/** Veřejné výstupy: test jen v náhledu pro přihlášené. */
-const PREVIEW_OUTPUTS: { path: string; name: string }[] = [
-  { path: "src/app/[locale]/resultboard/[tv]/page.tsx", name: "Resultboard 1–4" },
-  { path: "src/app/[locale]/mezicasy/speaker/page.tsx", name: "Speaker" },
-  { path: "src/app/[locale]/results/[year]/page.tsx", name: "Oficiální výsledky 9026" },
-  { path: "src/components/templates/mcvv-online-results-page.tsx", name: "Živé výsledky" },
-  { path: "src/app/api/live/results/test/route.ts", name: "API živé výsledky (test)" },
-  { path: "src/app/api/live/resultboard/test/route.ts", name: "API resultboard (test)" },
-  { path: "src/app/api/live/speaker/test/route.ts", name: "API speaker (test)" },
-];
-
 const LIVE_HELPER = /getLiveRaceContext\(/;
 const PREVIEW_HELPER =
   /getTestPreviewContext\(|testPreviewApiContext\(|testPreviewResponse\(|speakerTestCache|testPreviewOnlineCache/;
+const STAFF_SNAPSHOT = /staffLiveSnapshotResponse\(/;
+
+/** Veřejné výstupy: test jen v náhledu `?test=1` pro přihlášené. */
+const PREVIEW_OUTPUTS: { path: string; name: string }[] = [
+  { path: "src/app/[locale]/results/[year]/page.tsx", name: "Oficiální výsledky 9026" },
+  { path: "src/components/templates/mcvv-online-results-page.tsx", name: "Živé výsledky" },
+  { path: "src/app/api/live/results/test/route.ts", name: "API živé výsledky (test)" },
+];
+
+/** Přihlášené obrazovky: test automaticky přes getLiveRaceContext(), bez ?test=1. */
+const STAFF_LIVE_OUTPUTS: { path: string; name: string; helper: RegExp }[] = [
+  { path: "src/app/[locale]/mezicasy/speaker/page.tsx", name: "Speaker", helper: LIVE_HELPER },
+  {
+    path: "src/app/[locale]/resultboard/[tv]/page.tsx",
+    name: "Resultboard 1–4",
+    helper: LIVE_HELPER,
+  },
+  {
+    path: "src/app/api/live/speaker/route.ts",
+    name: "API speaker",
+    helper: /staffLiveSnapshotResponse\(/,
+  },
+  {
+    path: "src/app/api/live/speaker/test/route.ts",
+    name: "API speaker (test)",
+    helper: /staffLiveSnapshotResponse\(/,
+  },
+  {
+    path: "src/app/api/live/resultboard/test/route.ts",
+    name: "API resultboard (test)",
+    helper: /staffLiveSnapshotResponse\(/,
+  },
+];
 
 /** Tělo exportované funkce (do další exportované deklarace). */
 function functionBody(source: string, name: string): string {
@@ -149,9 +172,47 @@ describe("den závodu v testovacím režimu – veřejné výstupy a Pokladna", 
     });
   }
 
+  it("veřejné API živých výsledků nebere automaticky kontext testu", () => {
+    assert.doesNotMatch(read("src/app/api/live/results/route.ts"), LIVE_HELPER);
+    assert.doesNotMatch(read("src/app/api/live/results/route.ts"), STAFF_SNAPSHOT);
+  });
+
   it("Pokladna má režim testu", () => {
     assert.match(read("src/app/[locale]/kancelar/page.tsx"), /getDeskMode\(/);
     assert.match(read("src/lib/sales/actions.ts"), /runInDesk\(/);
+  });
+});
+
+describe("speaker a resultboard v testovacím režimu", () => {
+  for (const output of STAFF_LIVE_OUTPUTS) {
+    it(`${output.name} bere kontext testu automaticky, bez ?test=1`, () => {
+      const source = read(output.path);
+      assert.match(source, output.helper, `${output.path}: chybí kontext testu`);
+      assert.doesNotMatch(
+        source,
+        /getTestPreviewContext\(|wantsTestPreview\(/,
+        `${output.path}: nesmí čekat na ?test=1`,
+      );
+    });
+  }
+
+  it("speakerboard: týmy v záhlaví, nové logo, test jen podbarveným nadpisem, zvuky", () => {
+    const src = read("src/components/organisms/mcvv-speaker-screen.tsx");
+    const css = read("src/components/organisms/mcvv-speaker-screen.module.css");
+    assert.doesNotMatch(src, /McvvLiveTeamBlock/);
+    assert.match(src, /mcvv-logo-hlavicka-tmava\.svg/);
+    assert.match(src, /admin\/den-zavodu/);
+    assert.match(src, /useSpeakerSounds/);
+    assert.match(src, /testTitle/);
+    assert.doesNotMatch(src, /testbadge/);
+    assert.doesNotMatch(css, /repeating-linear-gradient/);
+    assert.match(css, /min\(100vw \/ 120, 100vh \/ 67\.5\)/);
+  });
+
+  it("resultboard má aktuální logo a za testu bere 9026", () => {
+    const src = read("src/components/organisms/mcvv-resultboard.tsx");
+    assert.match(src, /mcvv-logo-hlavicka-tmava\.svg/);
+    assert.match(src, /api\/live\/resultboard\/test/);
   });
 });
 

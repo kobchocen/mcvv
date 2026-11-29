@@ -38,7 +38,12 @@ export type SpeakerRunner = {
   fin: number | null;
   /** Index into `SpeakerSnapshot.clubs`; missing on older snapshots. */
   club?: number | null;
+  /** Interní mezičasy (kód stanice + čas od startu v s); chybí, když žádný není. */
+  ix?: { c: string; t: number }[];
 };
+
+/** Interní stanice pro modal kategorie na speakerboardu. */
+export type SpeakerInternalPoint = { c: string; l: string; p: number | null };
 
 export type SpeakerCategory = { id: string; name: string; sex: string };
 
@@ -57,6 +62,8 @@ export type SpeakerSnapshot = {
   pts?: string[];
   /** Pozice veřejných mezičasů ve stovkách metrů (null = neuvedena), souběžně s `pts`. */
   pp?: (number | null)[];
+  /** Interní mezičasy (neveřejné stanice) pro modal kategorie. */
+  ixPts?: SpeakerInternalPoint[];
 };
 
 export const TOP = 10;
@@ -408,6 +415,28 @@ export function formatDayTime(epochS: number): string {
     hourCycle: "h23",
   });
   return clockFormat.format(new Date(epochS * 1000));
+}
+
+/**
+ * Řádky modalu kategorie: všichni se záznamem (ne jen top 10) a za nimi
+ * ostatní (ještě bez průchodu) podle plánovaného startu.
+ */
+export function categoryModalRows(runners: readonly SpeakerRunner[], now: number): ShownRow[] {
+  const state = categoryState(runners, now, runners.length);
+  const seen = new Set(state.order.map((r) => r.bib));
+  const rest = runners
+    .filter((r) => !seen.has(r.bib))
+    .slice()
+    .sort((a, b) => a.start - b.start || a.bib - b.bib);
+  return [
+    ...state.shown,
+    ...rest.map((runner) => ({
+      runner,
+      rank: null,
+      final: false,
+      recent: recentHit(runner, now),
+    })),
+  ];
 }
 
 /** Seskupí běžce podle kategorie. */

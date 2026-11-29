@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/db/client";
 import { loadRoster } from "@/lib/race/roster";
 
-import { getRaceContext, getPublicStations, type RaceContext } from "./race-context";
+import { getRaceContext, getPublicStations, getStations, type RaceContext } from "./race-context";
 import { getRecordBaselines } from "./records-live";
 import { liveRecordMarks, type TrMark } from "./records-live-core";
 import { createBodyCache } from "./speaker-cache";
 import {
   MAX_PUBLIC_POINTS,
   type SpeakerCategory,
+  type SpeakerInternalPoint,
   type SpeakerRunner,
   type SpeakerSnapshot,
 } from "./speaker-core";
@@ -29,22 +30,30 @@ export async function loadSpeakerSnapshot(
   /** Testovací náhled (`?test=1`): kontext testu B+ (ročník 9026) místo ostrého. */
   previewCtx?: RaceContext,
 ): Promise<SpeakerSnapshot> {
-  const [ctx, stations, testRun] = await Promise.all([
+  const [ctx, stations, allStations, testRun] = await Promise.all([
     previewCtx ?? getRaceContext(),
     getPublicStations(),
+    getStations(),
     previewCtx ? null : getActiveTestRun(now),
   ]);
   const { categories, runners, tr, clubs: clubOf, pts, pp } = await loadRaceRunners(ctx, stations);
   const { clubs, indexOf } = clubDictionary(runners.map((r) => clubOf.get(r.bib)));
+  const internal = await attachInternalSplits(ctx.year, runners, allStations);
   return {
     year: ctx.year,
-    test: testRun !== null,
+    // previewCtx ze stínového ročníku 9026 musí mít test: true, i když legacy test neběží.
+    test: previewCtx?.testRunId != null || testRun !== null,
     categories: categories.map((c) => ({ id: c.id, name: c.name, sex: c.sex })),
-    runners: runners.map((r) => ({ ...r, club: indexOf(clubOf.get(r.bib)) })),
+    runners: runners.map((r) => ({
+      ...r,
+      club: indexOf(clubOf.get(r.bib)),
+      ...(internal.byBib.get(r.bib) ? { ix: internal.byBib.get(r.bib) } : {}),
+    })),
     clubs,
     tr,
     pts,
     pp,
+    ...(internal.pts.length ? { ixPts: internal.pts } : {}),
   };
 }
 
@@ -145,6 +154,33 @@ export async function loadRaceRunners(
     pts: publicPoints.map((s) => s.label),
     pp: publicPoints.map((s) => s.position ?? null),
   };
+}
+
+/** Interní (neveřejné) mezičasy pro modal kategorie na speakerboardu. */
+async function attachInternalSplits(
+  year: number,
+  runners: readonly SpeakerRunner[],
+  stations: readonly Station[],
+): Promise<{ pts: SpeakerInternalPoint[]; byBib: Map<number, { c: string; t: number }[]> }> {
+  const pts: SpeakerInternalPoint[] = stations
+    .filter((s) => s.public === false && s.code !== FINISH_SPLIT)
+    .sort((a, b) => (a.position ?? 9_999) - (b.position ?? 9_999) || a.code.localeCompare(b.code))
+    .map((s) => ({ c: s.code, l: s.label, p: s.position ?? null }));
+  if (!pts.length) return { pts, byBib: new Map() };
+  const codes = new Set(pts.map((p) => p.c));
+  const splits = await prisma.split.findMany({
+    where: { year, split: { in: [...codes] } },
+    select: { bib: true, split: true, time: true },
+  });
+  const known = new Set(runners.map((r) => r.bib));
+  const byBib = new Map<number, { c: string; t: number }[]>();
+  for (const row of splits) {
+    if (!known.has(row.bib) || row.time < 0 || !codes.has(row.split)) continue;
+    const list = byBib.get(row.bib) ?? [];
+    list.push({ c: row.split, t: row.time });
+    byBib.set(row.bib, list);
+  }
+  return { pts, byBib };
 }
 
 /** Sdílená cache snímku na replice (viz `createBodyCache`). */

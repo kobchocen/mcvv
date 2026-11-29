@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -33,4 +34,17 @@ test("recentVisibleLimit fits as many rows as the viewport height allows", () =>
   assert.equal(recentVisibleLimit(10_000, 56), RECENT_LIMIT_DESKTOP_MAX);
   assert.equal(recentVisibleLimit(200, 56, { min: 3, max: 8 }), 3);
   assert.equal(recentVisibleLimit(800, 56, { min: 3, max: 8 }), 8);
+});
+
+test("phone keypad: keys 25 % taller (44 → 55 px, 56 → 70 px), wider gaps, rounded corners", () => {
+  const source = readFileSync(
+    new URL("../../components/organisms/mcvv-splits-client.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /data-testid="bib-keypad"/);
+  assert.match(source, /grid grid-cols-3 gap-2\.5 sm:gap-3" data-testid="bib-keypad"/);
+  const keys = source.match(/"h-\[3\.4375rem\] rounded-lg [^"]*sm:h-\[4\.375rem\][^"]*"/g) ?? [];
+  assert.equal(keys.length, 2, "číslice i Zapsat mají stejnou výšku a zaoblení");
+  assert.equal(3.4375 / 2.75, 1.25);
+  assert.equal(4.375 / 3.5, 1.25);
 });

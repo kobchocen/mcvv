@@ -115,6 +115,21 @@ export function applyFinishAck(
   };
 }
 
+/**
+ * Server zápisy dávky odmítl celé (A2: mimo den závodu a mimo testovací režim) – záznamy se
+ * označí jako odmítnuté a z fronty zmizí, aby se v den závodu neodeslaly do ostrých dat.
+ */
+export function rejectFinishBatch(
+  state: FinishQueue,
+  ids: readonly string[],
+  note: string,
+): FinishQueue {
+  return applyFinishAck(
+    state,
+    ids.map((id) => ({ id, outcome: "rejected" as const, note })),
+  );
+}
+
 /** Výpadek: zkusit znovu s rostoucím odstupem (1 s … 30 s). */
 export function scheduleFinishRetry(state: FinishQueue, now: number): FinishQueue {
   const failures = state.failures + 1;

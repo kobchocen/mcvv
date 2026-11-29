@@ -4,6 +4,7 @@ import { currentRaceYear } from "@/lib/entries/year";
 import { getRaceContext, getStations, type RaceContext } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
 import { peekStoredTestRun } from "@/lib/live/test-run";
+import { liveWritesLocked } from "@/lib/race/race-day-core";
 import {
   buildGeneratorInput,
   loadAdminStartRows,
@@ -69,9 +70,15 @@ export async function getActiveTestModeRun(): Promise<ActiveTestModeRun | null> 
  */
 export async function getLiveRaceContext(now = new Date()): Promise<RaceContext> {
   const [base, run] = await Promise.all([getRaceContext(), getActiveTestModeRun()]);
-  if (!run) return base;
-  return applyTestRunToRaceContext(base, run, testPhase(run, now));
+  const ctx = run ? applyTestRunToRaceContext(base, run, testPhase(run, now)) : base;
+  return {
+    ...ctx,
+    liveLocked: liveWritesLocked({ testRunId: ctx.testRunId, raceDate: base.raceDate, now }),
+  };
 }
+
+/** Odpověď API terénních obrazovek, když jsou zápisy mimo den závodu zamčené (A2). */
+export const LIVE_LOCKED_ERROR = "race_day_only" as const;
 
 /**
  * Přepne zbytek volajícího požadavku do testovacího kontextu, když `ctx` patří testu. Volat

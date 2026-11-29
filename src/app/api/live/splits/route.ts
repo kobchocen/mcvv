@@ -6,7 +6,7 @@ import { getAssignedStations } from "@/lib/live/assignment";
 import { applyWebEntries, rejectWebEntries, type EntryResult } from "@/lib/live/ingest";
 import { sameOrigin, summarize, webBatchSchema } from "@/lib/live/ingest-core";
 import { getStations } from "@/lib/live/race-context";
-import { enterLiveTestContext, getLiveRaceContext } from "@/lib/testmode/run";
+import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
 import { RateLimiter } from "@/lib/live/rate-limit";
 import { applyStartEntries, rejectStartEntries } from "@/lib/live/start-check";
 import { partitionStartEntries } from "@/lib/live/start-check-core";
@@ -72,6 +72,11 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await getLiveRaceContext();
     enterLiveTestContext(ctx);
+    // A2: mimo den závodu a mimo testovací režim se terénní zápisy neukládají (422 = klient
+    // položky nepřenese do dne závodu).
+    if (ctx.liveLocked) {
+      return NextResponse.json({ error: LIVE_LOCKED_ERROR }, { status: 422, headers: noStore });
+    }
     const { start, splits } = partitionStartEntries(parsed.data.entries);
     const permitted = splits.filter((entry) => allowed.has(entry.split));
     const refused = splits.filter((entry) => !allowed.has(entry.split));

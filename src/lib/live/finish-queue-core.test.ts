@@ -11,6 +11,7 @@ import {
   EMPTY_FINISH_QUEUE,
   nextFinishBatch,
   otherStationPending,
+  rejectFinishBatch,
   reviveFinishQueue,
   scheduleFinishRetry,
 } from "./finish-queue-core";
@@ -100,5 +101,22 @@ test("hlavička ukazuje čekající zápisy druhé stanice (#366)", () => {
   assert.equal(
     otherStationPending({ watch: EMPTY_FINISH_QUEUE, bibs: EMPTY_FINISH_QUEUE }, "bibs"),
     null,
+  );
+});
+
+test("zámek mimo den závodu (A2): odmítnutá dávka z fronty zmizí a neopakuje se", () => {
+  let q = addFinishPunch(EMPTY_FINISH_QUEUE, T, id);
+  q = addFinishBib(q, 7, T + 10, id);
+  q = scheduleFinishRetry(q, T);
+  const ids = nextFinishBatch(q).map((op) => op.id);
+  const after = rejectFinishBatch(q, ids, "race_day_only");
+  assert.equal(after.outbox.length, 0);
+  assert.equal(after.failures, 0);
+  assert.deepEqual(
+    after.records.map((r) => [r.state, r.note]),
+    [
+      ["rejected", "race_day_only"],
+      ["rejected", "race_day_only"],
+    ],
   );
 });

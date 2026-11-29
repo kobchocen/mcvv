@@ -651,38 +651,54 @@ export function McvvSplitsClient({
             <label htmlFor="bib" className="sr-only">
               {t("bib")}
             </label>
-            <input
-              ref={inputRef}
-              id="bib"
-              data-testid="bib-input"
-              inputMode={bibInputMode(coarsePointer)}
-              enterKeyHint="done"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              pattern={coarsePointer ? undefined : "[0-9]*"}
-              autoFocus
-              value={input}
-              onChange={(event) => setInput(event.target.value.replace(/\D/g, "").slice(0, 3))}
-              onKeyDown={(event) => {
-                if (isBibClearEvent(event)) {
-                  event.preventDefault();
-                  setInput("");
-                  return;
+            <div
+              className={desktop ? "contents" : "grid grid-cols-2 gap-2.5 sm:gap-3"}
+              data-testid={desktop ? undefined : "bib-and-stamp"}
+            >
+              <input
+                ref={inputRef}
+                id="bib"
+                data-testid="bib-input"
+                inputMode={bibInputMode(coarsePointer)}
+                enterKeyHint="done"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                pattern={coarsePointer ? undefined : "[0-9]*"}
+                autoFocus
+                value={input}
+                onChange={(event) => setInput(event.target.value.replace(/\D/g, "").slice(0, 3))}
+                onKeyDown={(event) => {
+                  if (isBibClearEvent(event)) {
+                    event.preventDefault();
+                    setInput("");
+                    return;
+                  }
+                  if (isBibSubmitKey(event.key)) {
+                    event.preventDefault();
+                    submit();
+                  }
+                }}
+                placeholder={t("bibPlaceholder")}
+                className={
+                  desktop
+                    ? "h-24 w-full min-w-0 border border-race-line/60 bg-race-surface text-center font-display text-7xl font-bold tabular-nums text-foreground dark:text-white"
+                    : "h-14 w-full min-w-0 border border-race-line/60 bg-race-surface text-center font-display text-4xl font-bold tabular-nums text-foreground dark:text-white sm:h-16 sm:text-5xl"
                 }
-                if (isBibSubmitKey(event.key)) {
-                  event.preventDefault();
-                  submit();
-                }
-              }}
-              placeholder={t("bibPlaceholder")}
-              className={
-                desktop
-                  ? "h-24 w-full min-w-0 border border-race-line/60 bg-race-surface text-center font-display text-7xl font-bold tabular-nums text-foreground dark:text-white"
-                  : "h-14 w-full min-w-0 border border-race-line/60 bg-race-surface text-center font-display text-4xl font-bold tabular-nums text-foreground dark:text-white sm:h-16 sm:text-5xl"
-              }
-            />
+              />
+              {desktop ? null : (
+                <button
+                  type="button"
+                  data-testid="stamp-only"
+                  onClick={stampOnly}
+                  className="flex h-14 min-w-0 items-center justify-center border border-dashed border-race-line bg-transparent px-2 text-center text-sm font-semibold leading-tight text-foreground sm:h-16 sm:text-base"
+                >
+                  {t("stampOnly")}
+                  {drafts > 0 ? ` (${t("drafts", { count: drafts })})` : ""}
+                </button>
+              )}
+            </div>
             {desktop ? (
               <div className="grid grid-cols-2 gap-3" data-testid="desktop-actions">
                 <button
@@ -781,18 +797,17 @@ export function McvvSplitsClient({
             })}
           </ul>
 
-          <button
-            type="button"
-            onClick={stampOnly}
-            className={
-              desktop
-                ? "h-16 border border-dashed border-race-line bg-transparent px-3 text-xl font-semibold text-foreground"
-                : "h-12 border border-dashed border-race-line bg-transparent px-3 text-base font-semibold text-foreground sm:h-14 sm:text-lg"
-            }
-          >
-            {t("stampOnly")}
-            {drafts > 0 ? ` (${t("drafts", { count: drafts })})` : ""}
-          </button>
+          {desktop ? (
+            <button
+              type="button"
+              data-testid="stamp-only"
+              onClick={stampOnly}
+              className="h-16 border border-dashed border-race-line bg-transparent px-3 text-xl font-semibold text-foreground"
+            >
+              {t("stampOnly")}
+              {drafts > 0 ? ` (${t("drafts", { count: drafts })})` : ""}
+            </button>
+          ) : null}
 
           {flash ? (
             <div

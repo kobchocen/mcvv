@@ -6,6 +6,7 @@ import { McvvPrestarterClient } from "@/components/organisms/mcvv-prestarter-cli
 import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { Link, redirect, type Locale } from "@/i18n/routing";
 import { getAccess, screenAllows } from "@/lib/admin/access";
+import { previewOpensAssignment } from "@/lib/admin/view-as-core";
 import { prestarterScope } from "@/lib/admin/permissions";
 import { getSession } from "@/lib/auth/session";
 import { prestarterAccessFor } from "@/lib/live/prestarter-core";
@@ -44,8 +45,9 @@ export default async function PrestarterPage({ params, searchParams }: PageProps
     return null;
   }
   const t = await getTranslations({ locale, namespace: "Prestarter" });
+  const account = await getAccess();
   const access = prestarterAccessFor(
-    prestarterScope(await screenAllows(await getAccess())),
+    previewOpensAssignment(Boolean(account.preview), prestarterScope(await screenAllows(account))),
     await getStartCorridor(session.id),
     koridor,
   );

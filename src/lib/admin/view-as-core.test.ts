@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
+  previewOpensAssignment,
   decodeViewAs,
   encodeViewAs,
   parseViewAsRoles,
@@ -113,5 +114,18 @@ describe("view as role (proxy write block)", () => {
     assert.match(route, /"permissions\.view_as_ended"/);
     const layout = readFileSync("src/app/[locale]/admin/layout.tsx", "utf8");
     assert.match(layout, /access\.preview[\s\S]*McvvAdminViewAsBar/);
+  });
+});
+
+describe("previewOpensAssignment", () => {
+  it("preview of a corridor or station role offers a default instead of failing", () => {
+    assert.deepEqual(previewOpensAssignment(true, { any: false, own: true }), {
+      any: true,
+      own: true,
+    });
+    assert.deepEqual(previewOpensAssignment(false, { any: false, own: true }), {
+      any: false,
+      own: true,
+    });
   });
 });

@@ -11,10 +11,25 @@ import { z } from "zod";
 
 import { isCountryCode } from "@/lib/runner/nationality";
 
-/** Nejvyšší přípustné startovní číslo (sloupec cislo je SMALLINT, v praxi < 1000). */
-export const ONSITE_BIB_MAX = 9999;
+import { ONSITE_BIB_MAX } from "./onsite-bib-core";
+
+export { ONSITE_BIB_MAX };
 /** Autor platby v mcvv_platba (VARCHAR(8)) u zaplacené dohlášky z pokladny. */
 export const ONSITE_PAYMENT_AUTHOR = "pokladna";
+
+/** E-mail ve formuláři dohlášky: prázdný (nepovinný) nebo platná adresa – stejně jako server. */
+export function isOnsiteEmail(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed === "" || (trimmed.length <= 128 && z.email().safeParse(trimmed).success);
+}
+
+/** Id běžce v číselníku (cis_bezec): rok narození + číslice pohlaví (0–4 muž, 5–9 žena) + pořadí. */
+export const RUNNER_ID_PATTERN = /^\d{8}$/;
+
+const flag = z
+  .enum(["0", "1"])
+  .optional()
+  .transform((value) => value === "1");
 
 const optionalEmail = z
   .string()
@@ -42,10 +57,24 @@ export const onsiteEntrySchema = z.object({
     z.coerce.number().int().min(1).max(ONSITE_BIB_MAX).optional(),
   ),
   /** "1" = pokladní nechal navržené číslo beze změny (při uložení se vybere znovu pod zámkem). */
-  bibAuto: z
-    .enum(["0", "1"])
+  bibAuto: flag,
+  /**
+   * "1" = pokladní potvrdila varování k ručně zadanému číslu (mimo okno kategorie, rezerva
+   * speciálního startu…, A5). Bez potvrzení server číslo s varováním odmítne.
+   */
+  bibConfirm: flag,
+  /**
+   * Vybraný běžec z evidence (našeptávač, A6); prázdné = párování podle jména a roku
+   * (`resolveRunner`, jako u běžných přihlášek).
+   */
+  runnerId: z
+    .string()
+    .trim()
     .optional()
-    .transform((value) => value === "1"),
+    .default("")
+    .refine((value) => value === "" || RUNNER_ID_PATTERN.test(value)),
+  /** "1" = založit nového běžce, i když v evidenci je stejné jméno a rok (jmenovec). */
+  newRunner: flag,
   /** Nepovinný e-mail běžce (doklad / potvrzení); prázdný = přihláška bez e-mailu. */
   email: optionalEmail,
   /**
@@ -75,6 +104,9 @@ const FIELD_OF: Record<string, OnsiteEntryField> = {
   nationality: "nationality",
   bib: "bib",
   bibAuto: "bib",
+  bibConfirm: "bib",
+  runnerId: "name",
+  newRunner: "name",
   email: "email",
   receiptEmail: "receiptEmail",
   receiptLocale: "receiptEmail",
@@ -93,28 +125,6 @@ export function parseOnsiteEntryInput(raw: Record<string, unknown>): OnsiteEntry
   if (result.success) return { ok: true, data: result.data };
   const first = String(result.error.issues[0]?.path[0] ?? "");
   return { ok: false, error: "invalid", field: FIELD_OF[first] ?? "name" };
-}
-
-export type OnsiteBibCheck =
-  { ok: true; outsideCategory: boolean } | { ok: false; error: "bib_taken" | "bib_champion" };
-
-/**
- * Ručně zadané číslo: nesmí ho mít jiný běžec ročníku (přihlášky, startovka z prezentace) a
- * nesmí to být číslo obhájce titulu. Číslo mimo rozsah kategorie je povolené (v kanceláři
- * nemusí být vytištěná všechna čísla) – jen se to poznamená.
- */
-export function checkOnsiteBib(
-  bib: number,
-  taken: ReadonlySet<number>,
-  champions: readonly (number | null | undefined)[],
-  range: { bibFrom: number; bibTo: number } | null | undefined,
-): OnsiteBibCheck {
-  if (champions.some((value) => value != null && value > 0 && value === bib)) {
-    return { ok: false, error: "bib_champion" };
-  }
-  if (taken.has(bib)) return { ok: false, error: "bib_taken" };
-  const outsideCategory = !range || bib < range.bibFrom || bib > range.bibTo;
-  return { ok: true, outsideCategory };
 }
 
 /** Název řádku prodejky (snímek, max. 80 znaků): „Dohláška na místě – Novák Jan, M, č. 123“. */

@@ -9,7 +9,12 @@ import { isRetryableTxError, withTxRetry } from "@/lib/db/tx-retry";
 import { eligibleCategoriesFor } from "@/lib/entries/category";
 import { resolveClub } from "@/lib/entries/club";
 import { nextRegistrationId } from "@/lib/entries/ensure-core";
-import { resolveRunner } from "@/lib/entries/runner";
+import {
+  createRunner,
+  pickExistingRunner,
+  resolveRunner,
+  type ResolveRunnerResult,
+} from "@/lib/entries/runner";
 import { ENTRY_STATUS, nextStatus } from "@/lib/entries/status";
 import { normalizeEmail } from "@/lib/newsletter/core";
 import { loadStartSettings } from "@/lib/race/startlist-load";
@@ -20,9 +25,13 @@ import { categoryFeeGroup, loadSlots } from "@/lib/slots/load";
 import { onsiteEntryAmount, saleLinesTotal } from "./cart-core";
 import { saleVs, SALE_LINES_MAX, SALE_NUMBER_MAX } from "./core";
 import { receiptLocale } from "./receipt-mail";
-import { suggestOnsiteBib, type OnsiteBibSuggestion } from "./onsite-bib-core";
 import {
-  checkOnsiteBib,
+  assessOnsiteBib,
+  suggestOnsiteBib,
+  type OnsiteBibSuggestion,
+  type OnsiteBibWarning,
+} from "./onsite-bib-core";
+import {
   ONSITE_PAYMENT_AUTHOR,
   ONSITE_SALE_LINE_LABEL,
   onsiteSaleLineName,
@@ -46,6 +55,10 @@ export type OnsiteEntryError =
   | "runner_taken"
   | "bib_taken"
   | "bib_champion"
+  /** Číslo mimo použitelný rozsah (pořadí ve startu > 999 apod., A5). */
+  | "bib_invalid"
+  /** Vybraný běžec z evidence nesedí na zadané jméno / rok / pohlaví (A6). */
+  | "runner_mismatch"
   | "no_bib"
   | "full"
   | "busy"
@@ -69,7 +82,9 @@ export type CreateOnsiteEntryResult =
       /** Prodejka (košík) vznikla tímto přidáním. */
       created: boolean;
     }
-  | { ok: false; error: OnsiteEntryError };
+  | { ok: false; error: OnsiteEntryError }
+  /** Ručně zadané číslo má varování (A5) a pokladní ho nepotvrdila. */
+  | { ok: false; error: "bib_warning"; warnings: OnsiteBibWarning[] };
 
 function actorName(session: SessionUser): string {
   return (session.name?.trim() || session.email).slice(0, 80);
@@ -125,17 +140,23 @@ export async function addOnsiteRunnerToCart(
 
   // Dvě pokladny zakládající nového běžce stejného ročníku narození a pohlaví mohou souběžně
   // spočítat stejné id (P2002) – zopakovat, další pokus už id druhé pokladny vidí.
-  const runner = await withTxRetry(
-    () =>
-      resolveRunner({
-        firstName: input.firstName,
-        lastName: input.lastName,
-        birthYear: input.birthYear,
-        sex: input.sex,
-        nationality: input.nationality,
-      }),
-    { attempts: 4 },
-  );
+  const identity = {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    birthYear: input.birthYear,
+    sex: input.sex,
+    nationality: input.nationality,
+  };
+  // A6: vybraný běžec z našeptávače, výslovně nový běžec (jmenovec), jinak párování jako
+  // u běžné přihlášky (přesná shoda příjmení + jméno + rok, `resolveRunner`).
+  const runner = input.runnerId
+    ? await pickExistingRunner(input.runnerId, identity)
+    : await withTxRetry(
+        (): Promise<ResolveRunnerResult> =>
+          input.newRunner ? createRunner(identity) : resolveRunner(identity),
+        { attempts: 4 },
+      );
+  if (!runner) return { ok: false, error: "runner_mismatch" };
   if ("error" in runner) return { ok: false, error: "ambiguous" };
   const already = await prisma.registrationLine.findFirst({
     where: { year, runnerId: runner.id },
@@ -146,7 +167,6 @@ export async function addOnsiteRunnerToCart(
     withTxRetry(() => resolveClub(input.clubName, year), { attempts: 4 }),
     loadStartSettings(year),
   ]);
-  const range = settings.ranges.find((row) => row.categoryId === category.id) ?? null;
   const champions = [settings.champions.men, settings.champions.women];
   // Automatický režim: prázdné číslo, nebo pokladní nechal návrh beze změny – číslo se
   // vybere znovu pod zámkem (souběžná pokladna mohla návrh mezitím obsadit).
@@ -164,61 +184,78 @@ export async function addOnsiteRunnerToCart(
 
   // Stejná logika zámku jako přidělení čísel pozdním přihláškám (late-paid, #348): GET_LOCK,
   // zamykací čtení čísel ročníku a opakování celé transakce při souběhu (db/tx-retry).
-  try {
-    return await withTxRetry(
-      () =>
-        prisma.$transaction(
-          async (tx) => {
-            const lock = await tx.$queryRaw<{ ok: bigint | number | null }[]>`
+  const result = await (async (): Promise<CreateOnsiteEntryResult> => {
+    try {
+      return await withTxRetry(
+        () =>
+          prisma.$transaction(
+            async (tx) => {
+              const lock = await tx.$queryRaw<{ ok: bigint | number | null }[]>`
             SELECT GET_LOCK(${BIB_LOCK}, 10) AS ok`;
-            if (Number(lock[0]?.ok ?? 0) !== 1)
-              return { ok: false as const, error: "busy" as const };
-            try {
-              // Předchozí držitel zámku ho uvolní těsně před COMMITem. Zamykací čtení čísel ročníku
-              // počká na jeho nepotvrzené řádky, takže snímek transakce (první běžné čtení až po
-              // něm) už jeho čísla, přihlášku i prodejku vidí – žádné duplicitní číslo ani 1020.
-              await tx.$queryRaw`
+              if (Number(lock[0]?.ok ?? 0) !== 1)
+                return { ok: false as const, error: "busy" as const };
+              try {
+                // Předchozí držitel zámku ho uvolní těsně před COMMITem. Zamykací čtení čísel ročníku
+                // počká na jeho nepotvrzené řádky, takže snímek transakce (první běžné čtení až po
+                // něm) už jeho čísla, přihlášku i prodejku vidí – žádné duplicitní číslo ani 1020.
+                await tx.$queryRaw`
               SELECT cislo FROM mcvv_prihlaska_radek WHERE rok = ${year} AND cislo > 0
               LOCK IN SHARE MODE`;
-              return await addRunnerInTx(tx, {
-                session,
-                saleId,
-                year,
-                author,
-                email,
-                receipt,
-                runner,
-                club,
-                category,
-                fee,
-                slot,
-                bib: input.bib ?? null,
-                auto,
-                range,
-                champions,
-                suggest: (taken) =>
-                  suggestOnsiteBib({
-                    model: settings.model,
-                    categoryId: category.id,
-                    ranges: settings.ranges,
-                    taken,
-                    champions,
-                    raceDate: settings.raceDate,
-                    now: new Date(),
-                  }),
-              });
-            } finally {
-              await tx.$queryRaw`SELECT RELEASE_LOCK(${BIB_LOCK})`;
-            }
-          },
-          { timeout: 20_000 },
-        ),
-      { attempts: 8 },
-    );
-  } catch (error) {
-    if (isRetryableTxError(error)) return { ok: false, error: "busy" };
-    throw error;
+                return await addRunnerInTx(tx, {
+                  session,
+                  saleId,
+                  year,
+                  author,
+                  email,
+                  receipt,
+                  runner,
+                  club,
+                  category,
+                  fee,
+                  slot,
+                  bib: input.bib ?? null,
+                  auto,
+                  bibConfirm: input.bibConfirm,
+                  assess: (bib, taken) =>
+                    assessOnsiteBib(bib, {
+                      model: settings.model,
+                      categoryId: category.id,
+                      ranges: settings.ranges,
+                      taken,
+                      champions,
+                      raceDate: settings.raceDate,
+                      now: new Date(),
+                    }),
+                  suggest: (taken) =>
+                    suggestOnsiteBib({
+                      model: settings.model,
+                      categoryId: category.id,
+                      ranges: settings.ranges,
+                      taken,
+                      champions,
+                      raceDate: settings.raceDate,
+                      now: new Date(),
+                    }),
+                });
+              } finally {
+                await tx.$queryRaw`SELECT RELEASE_LOCK(${BIB_LOCK})`;
+              }
+            },
+            { timeout: 20_000 },
+          ),
+        { attempts: 8 },
+      );
+    } catch (error) {
+      if (isRetryableTxError(error)) return { ok: false, error: "busy" };
+      throw error;
+    }
+  })();
+  // Běžec založený tímto pokusem, který se nepodařilo přihlásit (obsazené číslo, varování…):
+  // smazat, ať opakované uložení „nového běžce“ nezakládá v evidenci duplicity.
+  if (!result.ok && runner.created) {
+    await prisma.runner.deleteMany({ where: { id: runner.id, author: "web" } }).catch(() => null);
   }
+  return result;
 }
 
 async function addRunnerInTx(
@@ -237,9 +274,9 @@ async function addRunnerInTx(
     slot: { feeAdult: number; feeYouth: number };
     bib: number | null;
     auto: boolean;
-    range: { bibFrom: number; bibTo: number } | null;
-    champions: (number | null)[];
+    bibConfirm: boolean;
     suggest: (taken: ReadonlySet<number>) => OnsiteBibSuggestion | null;
+    assess: (bib: number, taken: ReadonlySet<number>) => ReturnType<typeof assessOnsiteBib>;
   },
 ): Promise<CreateOnsiteEntryResult> {
   const { year, runner } = ctx;
@@ -297,8 +334,13 @@ async function addRunnerInTx(
   } else if (ctx.bib == null) {
     return { ok: false, error: "no_bib" };
   } else bib = ctx.bib;
-  const check = checkOnsiteBib(bib, taken, ctx.champions, ctx.range);
-  if (!check.ok) return check;
+  // A5: tvrdé chyby vždy odmítnout, varování jen s potvrzením pokladní (návrh systému je bez
+  // varování kromě „mimo okno kategorie“ při plném okně – to platí jako dřív).
+  const check = ctx.assess(bib, taken);
+  if (!check.ok) return { ok: false, error: check.error };
+  if (!ctx.auto && check.warnings.length > 0 && !ctx.bibConfirm) {
+    return { ok: false, error: "bib_warning", warnings: check.warnings };
+  }
 
   const now = new Date();
   let created = false;
@@ -502,32 +544,6 @@ async function addRunnerInTx(
     runnerName: runner.name,
     created,
   };
-}
-
-/**
- * Návrh čísla pro formulář pokladny (bez zámku – jen předvyplnění; při uložení se v
- * automatickém režimu vybírá znovu pod zámkem). Null = kategorie neexistuje nebo nic volného.
- */
-export async function suggestOnsiteBibFor(
-  year: number,
-  categoryId: string,
-  now = new Date(),
-): Promise<OnsiteBibSuggestion | null> {
-  const [settings, lines, imported] = await Promise.all([
-    loadStartSettings(year),
-    prisma.registrationLine.findMany({ where: { year, bib: { gt: 0 } }, select: { bib: true } }),
-    prisma.startEntry.findMany({ where: { year, bib: { gt: 0 } }, select: { bib: true } }),
-  ]);
-  const taken = new Set<number>([...lines.map((l) => l.bib!), ...imported.map((r) => r.bib)]);
-  return suggestOnsiteBib({
-    model: settings.model,
-    categoryId,
-    ranges: settings.ranges,
-    taken,
-    champions: [settings.champions.men, settings.champions.women],
-    raceDate: settings.raceDate,
-    now,
-  });
 }
 
 /**

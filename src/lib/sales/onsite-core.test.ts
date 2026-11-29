@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-  checkOnsiteBib,
+  isOnsiteEmail,
   ONSITE_PAYMENT_AUTHOR,
   ONSITE_SALE_LINE_LABEL,
   onsiteReceiptEmail,
@@ -93,35 +93,49 @@ describe("parseOnsiteEntryInput", () => {
   });
 });
 
-describe("checkOnsiteBib", () => {
-  const range = { bibFrom: 100, bibTo: 199 };
-  it("accepts a free number inside the category range", () => {
-    assert.deepEqual(checkOnsiteBib(150, new Set([149, 151]), [1, 2], range), {
-      ok: true,
-      outsideCategory: false,
+describe("A6: runner pick, new runner, bib confirmation and e-mail", () => {
+  it("accepts a runner id from the register, a new-runner flag and a bib confirmation", () => {
+    const parsed = parseOnsiteEntryInput({
+      ...valid,
+      runnerId: "19850012",
+      newRunner: "1",
+      bibConfirm: "1",
     });
+    assert.ok(parsed.ok);
+    if (!parsed.ok) return;
+    assert.equal(parsed.data.runnerId, "19850012");
+    assert.equal(parsed.data.newRunner, true);
+    assert.equal(parsed.data.bibConfirm, true);
   });
-  it("accepts a free number outside the range but flags it", () => {
-    assert.deepEqual(checkOnsiteBib(250, new Set(), [], range), {
-      ok: true,
-      outsideCategory: true,
-    });
-    assert.deepEqual(checkOnsiteBib(250, new Set(), [], null), {
-      ok: true,
-      outsideCategory: true,
-    });
+  it("defaults: no runner id, no new runner, no confirmation", () => {
+    const parsed = parseOnsiteEntryInput(valid);
+    assert.ok(parsed.ok);
+    if (!parsed.ok) return;
+    assert.equal(parsed.data.runnerId, "");
+    assert.equal(parsed.data.newRunner, false);
+    assert.equal(parsed.data.bibConfirm, false);
   });
-  it("rejects a taken number", () => {
-    assert.deepEqual(checkOnsiteBib(150, new Set([150]), [], range), {
+  it("rejects a malformed runner id", () => {
+    assert.deepEqual(parseOnsiteEntryInput({ ...valid, runnerId: "1985'--" }), {
       ok: false,
-      error: "bib_taken",
+      error: "invalid",
+      field: "name",
     });
   });
-  it("rejects a defending champion's number", () => {
-    assert.deepEqual(checkOnsiteBib(1, new Set(), [1, null], range), {
-      ok: false,
-      error: "bib_champion",
-    });
+  it("isOnsiteEmail matches the server rule (empty is fine)", () => {
+    assert.equal(isOnsiteEmail(""), true);
+    assert.equal(isOnsiteEmail("  "), true);
+    assert.equal(isOnsiteEmail("bezec@example.cz"), true);
+    assert.equal(isOnsiteEmail("bezec@"), false);
+    assert.equal(isOnsiteEmail("bezec example.cz"), false);
+    assert.equal(isOnsiteEmail(`${"a".repeat(120)}@example.cz`), false);
+    for (const value of ["bezec@", "x@y", "ok@example.cz"]) {
+      assert.equal(
+        isOnsiteEmail(value),
+        parseOnsiteEntryInput({ ...valid, email: value }).ok,
+        value,
+      );
+    }
   });
 });
 

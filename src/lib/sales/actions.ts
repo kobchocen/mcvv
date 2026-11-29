@@ -22,9 +22,17 @@ import {
 } from "./cart";
 import { isCartLineOp } from "./cart-core";
 import { getDeskMode, runForSaleYear, runInDesk, type DeskMode } from "./desk-mode";
-import { addOnsiteRunnerToCart, suggestOnsiteBibFor, type CreateOnsiteEntryResult } from "./onsite";
-import { addTestRunnerToCart, suggestTestOnsiteBib } from "./onsite-test";
+import { addOnsiteRunnerToCart, type CreateOnsiteEntryResult } from "./onsite";
+import { addTestRunnerToCart } from "./onsite-test";
 import { parseOnsiteEntryInput, type OnsiteEntryField } from "./onsite-core";
+import {
+  loadOnsiteBibContext,
+  onsiteRunnerMatch,
+  onsiteRunnerSuggestions,
+  type OnsiteBibContext,
+  type OnsiteDesk,
+} from "./onsite-lookup";
+import type { OnsiteRunnerHit, OnsiteRunnerMatch } from "./onsite-runner-core";
 import {
   changeSaleStatus,
   createSaleItem,
@@ -64,6 +72,9 @@ const ONSITE_FIELDS = [
   "nationality",
   "bib",
   "bibAuto",
+  "bibConfirm",
+  "runnerId",
+  "newRunner",
   "email",
   "receiptEmail",
   "receiptLocale",
@@ -112,21 +123,64 @@ export async function addOnsiteRunnerAction(
   return result;
 }
 
-/** Pokladna: návrh nejbližšího volného čísla pro kategorii dohlášky (#222). */
-export async function suggestOnsiteBibAction(
-  categoryId: string,
-): Promise<{ bib: number; outsideCategory: boolean } | null> {
+function onsiteDesk(mode: DeskMode): OnsiteDesk {
+  return mode.kind === "test"
+    ? { kind: "test", runId: mode.runId, configYear: mode.configYear }
+    : { kind: "live", year: mode.year };
+}
+
+/** Pokladna, jen čtení pro formulář dohlášky: přihlášený pokladní a zapisovatelná Pokladna. */
+async function onsiteReadDesk(): Promise<OnsiteDesk | null> {
   const session = await cashDeskActionSession();
-  if (!session || typeof categoryId !== "string" || !/^[A-Za-z0-9]$/.test(categoryId)) {
+  if (!session) return null;
+  const mode = await writableDesk();
+  return mode ? onsiteDesk(mode) : null;
+}
+
+/**
+ * Pokladna: podklady k číslu dohlášky pro kategorii (#222, A5) – volná čísla (první = návrh)
+ * a obsazená čísla, rozsahy a model startu pro okamžitou kontrolu ručně zadaného čísla.
+ */
+export async function onsiteBibContextAction(categoryId: string): Promise<OnsiteBibContext | null> {
+  if (typeof categoryId !== "string" || !/^[A-Za-z0-9]$/.test(categoryId)) return null;
+  const desk = await onsiteReadDesk();
+  return desk ? loadOnsiteBibContext(desk, categoryId) : null;
+}
+
+const text = (value: unknown, max: number) =>
+  typeof value === "string" ? value.slice(0, max) : "";
+
+/** Pokladna: našeptávač lidí z evidence podle příjmení (A6), i letos nepřihlášených. */
+export async function onsiteRunnerSuggestAction(query: {
+  lastName?: string;
+  firstName?: string;
+  birthYear?: string;
+}): Promise<OnsiteRunnerHit[]> {
+  const desk = await onsiteReadDesk();
+  if (!desk) return [];
+  return onsiteRunnerSuggestions(desk, {
+    lastName: text(query?.lastName, 50),
+    firstName: text(query?.firstName, 50),
+    birthYear: text(query?.birthYear, 4),
+  });
+}
+
+/** Pokladna: s kým se dohláška při uložení spáruje a jestli už je letos přihlášený (A6). */
+export async function onsiteRunnerMatchAction(input: {
+  firstName?: string;
+  lastName?: string;
+  birthYear?: string;
+  sex?: string;
+}): Promise<OnsiteRunnerMatch | null> {
+  const firstName = text(input?.firstName, 50).trim();
+  const lastName = text(input?.lastName, 50).trim();
+  const birthYear = Number(text(input?.birthYear, 4));
+  const sex = input?.sex === "M" || input?.sex === "F" ? input.sex : null;
+  if (!firstName || !lastName || !sex || !Number.isInteger(birthYear) || birthYear < 1900) {
     return null;
   }
-  const mode = await writableDesk();
-  if (!mode) return null;
-  const suggestion =
-    mode.kind === "test"
-      ? await suggestTestOnsiteBib(mode, categoryId)
-      : await suggestOnsiteBibFor(mode.year, categoryId);
-  return suggestion ? { bib: suggestion.bib, outsideCategory: suggestion.outsideCategory } : null;
+  const desk = await onsiteReadDesk();
+  return desk ? onsiteRunnerMatch(desk, { firstName, lastName, birthYear, sex }) : null;
 }
 
 /** Pokladna: položky ceníku do otevřeného košíku (ceny počítá server z ceníku). */

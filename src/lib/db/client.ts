@@ -13,6 +13,13 @@ declare global {
 let client: PrismaClient | undefined;
 
 /**
+ * Prodejky stínového roku založené v daném testovacím kontextu. Řádky nové prodejky vznikají
+ * ve stejné transakci (Pokladna v testu): kontrola brány čte mimo transakci a nepotvrzenou
+ * prodejku by neviděla („prodejka nenalezena“). Založení už brána ověřila (jen stínový rok).
+ */
+const createdTestSales = new WeakMap<object, Set<number>>();
+
+/**
  * Zápisová brána testovacího režimu (B+): mimo testovací kontext nedělá nic. V kontextu
  * pustí jen zápisy do stínového roku a testovacích tabulek, jinak vyhodí chybu.
  */
@@ -43,11 +50,18 @@ export function withTestWriteGate(base: PrismaClient): PrismaClient {
               verdict = line ? saleLookupVerdict(ctx, 1, [line.sale]) : { ok: true };
             } else {
               const ids = verdict.saleIds ?? [];
-              const sales = await base.sale.findMany({
-                where: { id: { in: ids } },
-                select: { year: true },
-              });
-              verdict = saleLookupVerdict(ctx, ids.length, sales);
+              const created = createdTestSales.get(ctx);
+              const pending = ids.filter((id) => !created?.has(id));
+              const sales = pending.length
+                ? await base.sale.findMany({
+                    where: { id: { in: pending } },
+                    select: { year: true },
+                  })
+                : [];
+              verdict = saleLookupVerdict(ctx, ids.length, [
+                ...sales,
+                ...ids.filter((id) => created?.has(id)).map(() => ({ year: ctx.year })),
+              ]);
             }
           }
           if (verdict.ok !== true) {
@@ -55,6 +69,14 @@ export function withTestWriteGate(base: PrismaClient): PrismaClient {
             console.error("[testmode] write blocked", reason);
             throw new TestWriteBlockedError(reason);
           }
+          const result = await query(args);
+          const id = (result as { id?: unknown } | null)?.id;
+          if (model === "Sale" && operation === "create" && typeof id === "number") {
+            const created = createdTestSales.get(ctx) ?? new Set<number>();
+            created.add(id);
+            createdTestSales.set(ctx, created);
+          }
+          return result;
         }
         return query(args);
       },

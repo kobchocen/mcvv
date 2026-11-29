@@ -75,6 +75,27 @@ describe("Pokladna v testovacím režimu – brána zápisů (database)", { skip
     });
   });
 
+  it("nová testovací prodejka a její řádky v jedné transakci (první položka košíku)", async () => {
+    await runInTestContext(ctx, () =>
+      gated.$transaction(async (tx) => {
+        const s = await tx.sale.create({ data: sale(TEST_YEAR, 5), select: { id: true } });
+        await tx.saleLine.create({
+          data: { saleId: s.id, name: "Startovné", unitPrice: 250, quantity: 1, lineTotal: 250 },
+        });
+        await tx.saleLine.createMany({
+          data: [{ saleId: s.id, name: "Tričko", unitPrice: 100, quantity: 1, lineTotal: 100 }],
+        });
+        await tx.sale.update({ where: { id: s.id }, data: { total: 350 } });
+      }),
+    );
+    const created = await raw.sale.findFirstOrThrow({
+      where: { vs: `${TEST_YEAR}999005` },
+      include: { lines: true },
+    });
+    assert.equal(created.lines.length, 2);
+    assert.equal(created.total, 350);
+  });
+
   it("ostrá prodejka ani její řádky v testu nejdou změnit", async () => {
     await runInTestContext(ctx, async () => {
       await assert.rejects(gated.sale.create({ data: sale(LIVE_YEAR, 2) }), TestWriteBlockedError);

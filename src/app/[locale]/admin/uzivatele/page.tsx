@@ -141,6 +141,11 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
       : copy(roleKey(role as (typeof USER_ROLES)[number])),
   }));
   const roleLabel = (role: string) => (isUserRole(role) ? copy(roleKey(role)) : role);
+  const grantLabel = (userId: number) => {
+    const grants = grantsByUser.get(userId);
+    if (!grants?.length) return copy("roleNone");
+    return grants.map((role) => copy(`staffRole_${role}`)).join(", ");
+  };
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filterQuery: Record<string, string> = {
     ...(roleFilter ? { role: roleFilter.role } : {}),
@@ -294,7 +299,44 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
                   <td className="py-2.5 pr-3">{formatDate(user.createdAt, locale)}</td>
                   <td className="py-2.5 pr-3">{countByEmail.get(user.email.toLowerCase()) ?? 0}</td>
                   <td className="py-2">
-                    {user.id === actor.id ? (
+                    {access.v2 ? (
+                      user.id === actor.id ? (
+                        <span title={copy("selfHint")}>
+                          {grantLabel(user.id)} ({copy("you")})
+                        </span>
+                      ) : (
+                        <details data-testid={`roles-form-${user.id}`}>
+                          <summary className="cursor-pointer text-xs font-semibold text-race-accent">
+                            {copy("multiTitle")}: {grantLabel(user.id)}
+                          </summary>
+                          <form action={changeUserRoles} className="mt-2 grid gap-1">
+                            <input type="hidden" name="userId" value={user.id} />
+                            <input type="hidden" name="back" value={back} />
+                            {STAFF_ROLES.map((role) => (
+                              <label key={role} className="flex items-center gap-2 text-xs">
+                                <input
+                                  type="checkbox"
+                                  name="roles"
+                                  value={role}
+                                  defaultChecked={
+                                    grantsByUser.get(user.id)?.includes(role) ?? false
+                                  }
+                                />
+                                {copy(`staffRole_${role}`)}
+                              </label>
+                            ))}
+                            <p className="max-w-xs text-xs text-race-muted">{copy("multiHint")}</p>
+                            <Button
+                              type="submit"
+                              variant="outline"
+                              className="h-9 w-fit border-race-line bg-race-surface px-3 text-xs"
+                            >
+                              {copy("multiSave")}
+                            </Button>
+                          </form>
+                        </details>
+                      )
+                    ) : user.id === actor.id ? (
                       <span title={copy("selfHint")}>
                         {roleLabel(user.role)} ({copy("you")})
                       </span>
@@ -309,45 +351,10 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
                         confirmButton={copy("confirmButton")}
                         submitLabel={copy("change")}
                         selectLabel={copy("colRole")}
+                        emptyLabel={copy("roleNone")}
                         back={back}
                       />
                     )}
-                    {access.v2 && user.id !== actor.id ? (
-                      <details className="mt-2" data-testid={`roles-form-${user.id}`}>
-                        <summary className="cursor-pointer text-xs font-semibold text-race-accent">
-                          {copy("multiTitle")}
-                          {grantsByUser.get(user.id)?.length
-                            ? `: ${grantsByUser
-                                .get(user.id)!
-                                .map((role) => copy(`staffRole_${role}`))
-                                .join(", ")}`
-                            : ""}
-                        </summary>
-                        <form action={changeUserRoles} className="mt-2 grid gap-1">
-                          <input type="hidden" name="userId" value={user.id} />
-                          <input type="hidden" name="back" value={back} />
-                          {STAFF_ROLES.map((role) => (
-                            <label key={role} className="flex items-center gap-2 text-xs">
-                              <input
-                                type="checkbox"
-                                name="roles"
-                                value={role}
-                                defaultChecked={grantsByUser.get(user.id)?.includes(role) ?? false}
-                              />
-                              {copy(`staffRole_${role}`)}
-                            </label>
-                          ))}
-                          <p className="max-w-xs text-xs text-race-muted">{copy("multiHint")}</p>
-                          <Button
-                            type="submit"
-                            variant="outline"
-                            className="h-9 w-fit border-race-line bg-race-surface px-3 text-xs"
-                          >
-                            {copy("multiSave")}
-                          </Button>
-                        </form>
-                      </details>
-                    ) : null}
                     {hasStartCorridorRole(user.role, grantsByUser.get(user.id)) ? (
                       <form
                         action={changeStartCorridor}

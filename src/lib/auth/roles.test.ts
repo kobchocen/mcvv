@@ -22,6 +22,7 @@ import {
   isStaffRole,
   requiresVerifiedEmail,
   USER_ROLES,
+  simpleRoleChangeError,
   validateRoleChange,
 } from "./roles";
 
@@ -217,5 +218,25 @@ describe("validateRoleChange", () => {
       }),
       { ok: true, role: "registrar" },
     );
+  });
+});
+
+describe("simpleRoleChangeError", () => {
+  it("rejects every change when permissions.v2 is on, even a valid staff role", () => {
+    assert.equal(simpleRoleChangeError({ v2: true, newRole: "admin" }), "invalid_role");
+    assert.equal(simpleRoleChangeError({ v2: true, newRole: "registrar" }), "invalid_role");
+    assert.equal(simpleRoleChangeError({ v2: true, newRole: "" }), "invalid_role");
+  });
+
+  it("rejects an empty or unknown role in legacy mode", () => {
+    assert.equal(simpleRoleChangeError({ v2: false, newRole: "" }), "invalid_role");
+    assert.equal(simpleRoleChangeError({ v2: false, newRole: "user" }), "invalid_role");
+    assert.equal(simpleRoleChangeError({ v2: false, newRole: "runner" }), "invalid_role");
+    assert.equal(simpleRoleChangeError({ v2: false, newRole: null }), "invalid_role");
+  });
+
+  it("allows a known legacy role when v2 is off", () => {
+    assert.equal(simpleRoleChangeError({ v2: false, newRole: "admin" }), null);
+    assert.equal(simpleRoleChangeError({ v2: false, newRole: "registrar" }), null);
   });
 });

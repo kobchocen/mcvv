@@ -187,6 +187,19 @@ export type RoleChangeError =
   "invalid_role" | "same_role" | "self_change" | "last_admin" | "unverified";
 
 /**
+ * Jednoduchá změna sloupce `mcvv_user.role` (`changeUserRole`) platí jen v legacy
+ * režimu. Při zapnutém permissions.v2, prázdné nebo neplatné hodnotě změnu odmítni
+ * (`invalid_role`) a nic nezapisuj. Ve v2 se role nastavují jen přes grants.
+ */
+export function simpleRoleChangeError(input: {
+  v2: boolean;
+  newRole: unknown;
+}): RoleChangeError | null {
+  if (input.v2 || !isUserRole(input.newRole)) return "invalid_role";
+  return null;
+}
+
+/**
  * Pojistky změny role (volá se v transakci se skutečným počtem adminů).
  * - admin nemůže měnit roli sám sobě (nezamkne se),
  * - nelze odebrat posledního admina,

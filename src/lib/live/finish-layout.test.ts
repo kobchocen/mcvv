@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import {
+  FINISH_BIB_INPUT_ID,
+  FINISH_DESKTOP_QUERY,
+  FINISH_KEEP_FOCUS_ATTR,
+  shouldRefocusBibInput,
+  finishBibKeyAction,
+  formatFinishClock,
+  sanitizeFinishBibInput,
+  typedFinishBib,
+} from "./finish-layout";
+
+const source = readFileSync(
+  new URL("../../components/organisms/mcvv-finish-client.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("finish stations on a PC keyboard", () => {
+  it("digits, Backspace, Delete and Esc edit the bib from anywhere, Enter records it", () => {
+    const body = { tagName: "BODY" };
+    assert.equal(finishBibKeyAction({ key: "7", target: body }), "edit");
+    assert.equal(finishBibKeyAction({ key: "Backspace", target: body }), "edit");
+    assert.equal(finishBibKeyAction({ key: "Delete", target: body }), "edit");
+    assert.equal(finishBibKeyAction({ key: "Escape", target: body }), "edit");
+    assert.equal(finishBibKeyAction({ key: "Enter", target: body }), "submit");
+    assert.equal(finishBibKeyAction({ key: "a", target: body }), "ignore");
+  });
+
+  it("leaves the bib field, other fields, shortcuts and focused buttons alone", () => {
+    assert.equal(
+      finishBibKeyAction({ key: "7", target: { id: FINISH_BIB_INPUT_ID, tagName: "INPUT" } }),
+      "ignore",
+    );
+    assert.equal(finishBibKeyAction({ key: "7", target: { tagName: "INPUT" } }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "r", ctrlKey: true, target: null }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "1", metaKey: true, target: null }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "Enter", target: { tagName: "BUTTON" } }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "5", target: { tagName: "BUTTON" } }), "edit");
+  });
+
+  it("bib editing stays at 3 digits without leading zeros", () => {
+    assert.equal(sanitizeFinishBibInput("12", "3"), "123");
+    assert.equal(sanitizeFinishBibInput("123", "4"), "123");
+    assert.equal(sanitizeFinishBibInput("", "0"), "");
+    assert.equal(sanitizeFinishBibInput("12", "Backspace"), "1");
+    assert.equal(sanitizeFinishBibInput("12", "Delete"), "");
+    assert.equal(sanitizeFinishBibInput("12", "Escape"), "");
+    assert.equal(typedFinishBib("0a1234"), "123");
+    assert.equal(typedFinishBib("9876"), "987");
+    assert.equal(typedFinishBib("007"), "7");
+  });
+
+  it("PC layout: autofocused big bib field, stopwatch queue and recent list side by side", () => {
+    assert.match(source, /useFinishDesktopLayout\(\)/);
+    assert.match(source, /data-layout=\{desktop \? "desktop" : "phone"\}/);
+    assert.match(source, /id=\{FINISH_BIB_INPUT_ID\}[\s\S]{0,400}autoFocus/);
+    assert.match(source, /grid-cols-\[minmax\(20rem,28rem\)_minmax\(0,1fr\)_minmax\(0,1fr\)\]/);
+    assert.match(
+      source,
+      /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop \/>/,
+    );
+    // Stopky na PC: velké tlačítko CÍL vedle počtu a posledních zápisů
+    assert.match(source, /grid-cols-\[minmax\(0,1fr\)_minmax\(22rem,34rem\)\]/);
+    assert.match(source, /text-\[10rem\]/);
+  });
+
+  it("phone stays the backup: on-screen keypad, compact queue above the list", () => {
+    assert.match(source, /data-testid="finish-keypad"/);
+    assert.match(
+      source,
+      /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop=\{false\} \/>\s*\{recentList\}/,
+    );
+    assert.match(source, /h-\[42vh\] min-h-56/);
+  });
+});
+
+describe("stable station header (does not jump with the clock)", () => {
+  it("clock always has two-digit hours and fixed length", () => {
+    const morning = Date.UTC(2026, 11, 6, 8, 5, 3, 400); // 9:05:03.4 v Praze
+    const noon = Date.UTC(2026, 11, 6, 11, 0, 0, 0);
+    assert.equal(formatFinishClock(morning), "09:05:03");
+    assert.equal(formatFinishClock(morning, true), "09:05:03.4");
+    assert.equal(formatFinishClock(noon), "12:00:00");
+    assert.equal(formatFinishClock(Date.UTC(2026, 11, 6, 23, 0, 0)), "00:00:00");
+    for (let h = 0; h < 24; h += 1) {
+      assert.equal(formatFinishClock(Date.UTC(2026, 11, 6, h, 7, 9)).length, 8);
+    }
+  });
+
+  it("header: no-wrap truncated title, fixed-width tabular clock, no-wrap print button", () => {
+    assert.match(source, /data-testid="finish-header"/);
+    assert.match(source, /<h1\s+className=\{`min-w-0 truncate whitespace-nowrap/);
+    assert.match(source, /min-w-\[8\.5ch\] shrink-0 whitespace-nowrap[^`]*tabular-nums/);
+    assert.match(source, /formatFinishClock\(now \+ \(offset \?\? 0\)\)/);
+    assert.doesNotMatch(source, /toLocaleTimeString/);
+    const print = readFileSync(
+      new URL("../../components/organisms/mcvv-thermal-print-button.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(print, /h-9 whitespace-nowrap/);
+  });
+});
+
+describe("bib field keeps the focus on a PC (Pavel 20:36, PROD 1.21.0 had no field at all)", () => {
+  it("PC vs phone is decided by pointer and width, never by readOnly", () => {
+    assert.equal(FINISH_DESKTOP_QUERY, "(min-width: 1024px) and (pointer: fine)");
+    assert.doesNotMatch(source, /readOnly/);
+    assert.doesNotMatch(source, /inputMode="none"/);
+  });
+
+  it("focus returns from body, buttons and closed dialogs, not from other fields or the print menu", () => {
+    assert.equal(shouldRefocusBibInput(null), true);
+    assert.equal(shouldRefocusBibInput({ tagName: "BODY" }), true);
+    assert.equal(shouldRefocusBibInput({ tagName: "BUTTON", closest: () => null }), true);
+    assert.equal(shouldRefocusBibInput({ tagName: "INPUT" }), false);
+    assert.equal(shouldRefocusBibInput({ tagName: "TEXTAREA" }), false);
+    assert.equal(shouldRefocusBibInput({ tagName: "DIV", isContentEditable: true }), false);
+    assert.equal(
+      shouldRefocusBibInput({
+        tagName: "BUTTON",
+        closest: (sel: string) => (sel.includes(FINISH_KEEP_FOCUS_ATTR) ? {} : null),
+      }),
+      false,
+    );
+  });
+
+  it("client refocuses after load, click elsewhere, window focus and dialog close", () => {
+    assert.match(source, /document\.addEventListener\("pointerup", later\)/);
+    assert.match(source, /document\.addEventListener\("focusout", later\)/);
+    assert.match(source, /window\.addEventListener\("focus", later\)/);
+    assert.match(source, /window\.setInterval\(refocus, 500\)/);
+    // Enter po kliku na tlačítko (tisk, průběžný tisk) zapisuje číslo, nepřepíná tlačítko
+    assert.doesNotMatch(source, /\[FINISH_KEEP_FOCUS_ATTR\]: ""/);
+  });
+
+  it("Stopky keyboard stays: Space and Enter punch (Pavel confirmed it works)", () => {
+    assert.match(
+      source,
+      /kind === "watch" && \(event\.code === "Space" \|\| event\.key === "Enter"\)[\s\S]{0,80}punch\(\)/,
+    );
+  });
+});

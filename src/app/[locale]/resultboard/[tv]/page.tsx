@@ -33,7 +33,8 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const [{ locale, tv }, query] = await Promise.all([params, searchParams]);
   const t = await getTranslations({ locale: locale as Locale, namespace: "Resultboard" });
   const title = t("metaTitle", { n: tv });
-  const preview = (await getTestPreviewContext(query.test)) !== null;
+  const preview =
+    (await getTestPreviewContext(query.test, undefined, "screens.resultboard")) !== null;
   return {
     title: preview ? testPreviewTitle(title) : title,
     robots: { index: false, follow: false },
@@ -69,7 +70,7 @@ export default async function ResultboardPage({ params, searchParams }: PageProp
     return <McvvResultboardForbidden locale={locale} />;
   }
   const testCached =
-    wantsTest && (await getTestPreviewContext(true)) !== null
+    wantsTest && (await getTestPreviewContext(true, undefined, "screens.resultboard")) !== null
       ? await testPreviewOnlineCache.get()
       : null;
   // test mezitím skončil (snímek `null`) → ostrá data

@@ -1,0 +1,347 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+
+import { THERMAL_WIDTHS, type ThermalWidthMm } from "@/lib/print/escpos-core";
+import {
+  LIVE_PRINT_BAUD_RATES,
+  livePrintBaseline,
+  livePrintHeaderLines,
+  livePrintPending,
+  livePrintStorageKey,
+  parseLivePrintSettings,
+  type LivePrintBaud,
+  type LivePrintKind,
+  type LivePrintRecord,
+  type LivePrintSettings,
+  type LivePrintTransport,
+} from "@/lib/print/live-print-core";
+import { LivePrintRunner, type LivePrintStatus } from "@/lib/print/live-print-runner";
+import { connectLivePrinter } from "@/lib/print/live-printer";
+import { FINISH_KEEP_FOCUS_ATTR, formatFinishClock } from "@/lib/live/finish-layout";
+import { isShadowYear } from "@/lib/testmode/config-core";
+
+type Props = Readonly<{
+  kind: LivePrintKind;
+  year: number;
+  userId: number;
+  userName: string;
+  stationLabel: string;
+  /** Zápisy této stanice z fronty zařízení (tiskne se lokálně, nezávisle na síti). */
+  records: readonly LivePrintRecord[];
+  desktop: boolean;
+}>;
+
+const OFF: LivePrintStatus = { state: "off", error: null, queued: 0, label: null };
+const TRANSPORTS: LivePrintTransport[] = ["serial", "bluetooth", "usb"];
+
+function readPrinted(key: string): Set<string> {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key) ?? "[]") as unknown;
+    return new Set(Array.isArray(value) ? value.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Průběžný tisk (Pavel 29. 11.): po zapnutí se každý nový zápis stanice hned vytiskne
+ * jedním řádkem. Spojení zůstává otevřené, tisk běží asynchronně ve frontě a po
+ * výpadku tiskárny se chybějící řádky dotisknou. Volba tiskárny a přepínač v localStorage.
+ */
+export function McvvFinishLivePrint({
+  kind,
+  year,
+  userId,
+  userName,
+  stationLabel,
+  records,
+  desktop,
+}: Props) {
+  const t = useTranslations("Finish");
+  const settingsKey = livePrintStorageKey("settings", year, userId, kind);
+  const printedKey = livePrintStorageKey("printed", year, userId, kind);
+  const [settings, setSettings] = useState<LivePrintSettings | null>(null);
+  const [status, setStatus] = useState<LivePrintStatus>(OFF);
+  const [open, setOpen] = useState(false);
+  const settingsRef = useRef<LivePrintSettings | null>(null);
+  const printedRef = useRef<Set<string>>(new Set());
+  const runnerRef = useRef<LivePrintRunner | null>(null);
+  const sessionRef = useRef<string>("");
+  const recordsRef = useRef(records);
+  const headerRef = useRef({ stationLabel, userName, year });
+
+  useEffect(() => {
+    recordsRef.current = records;
+    headerRef.current = { stationLabel, userName, year };
+  });
+
+  const jobsNow = () => {
+    const current = settingsRef.current;
+    if (!current?.enabled) return [];
+    const hdr = `hdr:${sessionRef.current}`;
+    const head = headerRef.current;
+    const header = printedRef.current.has(hdr)
+      ? []
+      : [
+          {
+            key: hdr,
+            lines: livePrintHeaderLines(
+              {
+                station: head.stationLabel,
+                operator: head.userName,
+                year: head.year,
+                test: isShadowYear(head.year),
+                startedAt: new Date().toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }),
+              },
+              current.width,
+            ),
+          },
+        ];
+    return [
+      ...header,
+      ...livePrintPending(
+        recordsRef.current,
+        printedRef.current,
+        (ms) => formatFinishClock(ms, true),
+        current.width,
+      ),
+    ];
+  };
+
+  // načtení nastavení, vytvoření fronty; zapnutý tisk se po reloadu připojí bez dialogu
+  useEffect(() => {
+    sessionRef.current = `${Date.now().toString(36)}`;
+    const hasSerial = "serial" in navigator;
+    const loaded = parseLivePrintSettings(window.localStorage.getItem(settingsKey), hasSerial);
+    settingsRef.current = loaded;
+    printedRef.current = readPrinted(printedKey);
+    const runner = new LivePrintRunner({
+      connect: (prompt) => {
+        const current = settingsRef.current ?? loaded;
+        return connectLivePrinter(navigator, current.transport, current.baud, prompt, localStorage);
+      },
+      markPrinted: (key) => {
+        printedRef.current.add(key);
+        try {
+          window.localStorage.setItem(printedKey, JSON.stringify([...printedRef.current]));
+        } catch {
+          /* plné úložiště – v této relaci se stejně netiskne znovu */
+        }
+      },
+      onStatus: setStatus,
+    });
+    runnerRef.current = runner;
+    void Promise.resolve().then(() => {
+      setSettings(loaded);
+      if (loaded.enabled) {
+        runner.setJobs(jobsNow());
+        void runner.start(false);
+      }
+    });
+    return () => {
+      runnerRef.current = null;
+      void runner.stop();
+    };
+  }, [settingsKey, printedKey]);
+
+  // nový zápis / smazání → hned do fronty tisku
+  useEffect(() => {
+    if (!settingsRef.current?.enabled) return;
+    runnerRef.current?.setJobs(jobsNow());
+  }, [records, settings]);
+
+  const save = (next: LivePrintSettings) => {
+    settingsRef.current = next;
+    setSettings(next);
+    try {
+      window.localStorage.setItem(settingsKey, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const enable = () => {
+    if (!settings) return;
+    // historie se netiskne, jen nové zápisy (celý seznam = Záložní tisk)
+    for (const key of livePrintBaseline(recordsRef.current)) printedRef.current.add(key);
+    sessionRef.current = `${Date.now().toString(36)}`;
+    save({ ...settings, enabled: true });
+    const runner = runnerRef.current;
+    if (!runner) return;
+    void runner.start(true);
+    runner.setJobs(jobsNow());
+  };
+
+  const disable = () => {
+    if (!settings) return;
+    save({ ...settings, enabled: false });
+    void runnerRef.current?.stop();
+  };
+
+  const reconnect = async () => {
+    const runner = runnerRef.current;
+    if (!runner) return;
+    await runner.stop();
+    if (settingsRef.current) save({ ...settingsRef.current, enabled: true });
+    void runner.start(true);
+    runner.setJobs(jobsNow());
+  };
+
+  const change = (patch: Partial<LivePrintSettings>) => {
+    if (!settings) return;
+    const next = { ...settings, ...patch };
+    save(next);
+    if (next.enabled) void reconnect();
+  };
+
+  if (!settings) return null;
+  const on = settings.enabled;
+  const failing = on && status.state === "error";
+  const badge = !on
+    ? t("livePrintOff")
+    : status.state === "ready" || status.state === "printing"
+      ? t("livePrintReady", { label: status.label ?? "" })
+      : status.state === "connecting"
+        ? t("livePrintConnecting")
+        : t("livePrintFailing");
+
+  return (
+    <section
+      data-testid="finish-live-print"
+      aria-label={t("livePrintTitle")}
+      className={`flex flex-col gap-2 ${desktop ? "text-sm" : "text-xs"}`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          data-testid="finish-live-print-toggle"
+          onClick={on ? disable : enable}
+          className={`h-9 whitespace-nowrap rounded-md border px-3 font-semibold ${
+            on
+              ? "border-race-accent bg-race-accent-solid text-white"
+              : "border-race-line/60 bg-race-surface text-foreground dark:text-white"
+          }`}
+        >
+          {t("livePrintTitle")}: {on ? t("livePrintOnShort") : t("livePrintOffShort")}
+        </button>
+        <span
+          data-testid="finish-live-print-status"
+          className={`whitespace-nowrap rounded-full border px-2 py-0.5 font-semibold ${
+            failing
+              ? "border-red-500 text-red-600 dark:text-red-400"
+              : on
+                ? "border-race-accent/60 text-race-accent"
+                : "border-race-line text-race-muted"
+          }`}
+        >
+          {badge}
+          {on && status.queued > 0 ? ` · ${t("livePrintQueued", { count: status.queued })}` : ""}
+        </span>
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="h-9 whitespace-nowrap px-2 text-race-muted underline"
+        >
+          {t("livePrintSettings")}
+        </button>
+      </div>
+      {failing ? (
+        <div
+          role="alert"
+          data-testid="finish-live-print-alert"
+          className="flex flex-wrap items-center gap-3 rounded-md border-2 border-red-600 bg-red-600/10 px-3 py-2 font-semibold text-red-700 dark:text-red-300"
+        >
+          <span className="flex-1">
+            {t("livePrintAlert")} {t(`livePrintError.${status.error ?? "write"}`)}{" "}
+            {status.queued > 0 ? t("livePrintWillCatchUp", { count: status.queued }) : ""}
+          </span>
+          <button
+            type="button"
+            data-testid="finish-live-print-reconnect"
+            onClick={() => void reconnect()}
+            className="h-9 whitespace-nowrap rounded-md bg-red-600 px-3 text-white"
+          >
+            {t("livePrintReconnect")}
+          </button>
+        </div>
+      ) : null}
+      {open ? (
+        <div
+          {...{ [FINISH_KEEP_FOCUS_ATTR]: "" }}
+          className="grid gap-2 rounded-md border border-race-line/60 bg-race-surface p-3"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2">
+              {t("livePrintTransport")}
+              <select
+                value={settings.transport}
+                onChange={(event) =>
+                  change({ transport: event.target.value as LivePrintTransport })
+                }
+                className="h-9 rounded-md border border-race-line/60 bg-race-deep px-2"
+              >
+                {TRANSPORTS.map((item) => (
+                  <option key={item} value={item}>
+                    {t(`livePrintTransports.${item}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {settings.transport === "serial" ? (
+              <label className="flex items-center gap-2">
+                {t("livePrintBaud")}
+                <select
+                  value={settings.baud}
+                  onChange={(event) =>
+                    change({ baud: Number(event.target.value) as LivePrintBaud })
+                  }
+                  className="h-9 rounded-md border border-race-line/60 bg-race-deep px-2"
+                >
+                  {LIVE_PRINT_BAUD_RATES.map((rate) => (
+                    <option key={rate} value={rate}>
+                      {rate}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label className="flex items-center gap-2">
+              {t("livePrintWidth")}
+              <select
+                value={settings.width}
+                onChange={(event) =>
+                  change({ width: Number(event.target.value) as ThermalWidthMm })
+                }
+                className="h-9 rounded-md border border-race-line/60 bg-race-deep px-2"
+              >
+                {THERMAL_WIDTHS.map((width) => (
+                  <option key={width} value={width}>
+                    {width} mm
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => void reconnect()}
+              className="h-9 whitespace-nowrap rounded-md border border-race-accent px-3 font-semibold text-race-accent"
+            >
+              {t("livePrintConnect")}
+            </button>
+          </div>
+          {settings.transport === "serial" ? (
+            <p className="text-race-muted" data-testid="finish-live-print-help">
+              {t("livePrintSerialHelp")}
+            </p>
+          ) : null}
+          <p className="text-race-muted">{t("livePrintHint")}</p>
+        </div>
+      ) : null}
+    </section>
+  );
+}

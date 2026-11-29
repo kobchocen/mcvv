@@ -41,8 +41,9 @@ describe("role permissions", () => {
         role,
       );
     }
-    assert.equal(adminAccess("resultboard"), "none");
-    assert.ok(!hasAdminHome("resultboard"));
+    // Pavel 29. 11.: Resultboard má rozcestník administrace (odkazy na TV), nic dalšího.
+    assert.equal(adminAccess("resultboard"), "tools");
+    assert.ok(hasAdminHome("resultboard"));
     assert.ok(!isStaffRole("resultboard"));
     assert.ok(!canViewSpeakerScreen("resultboard"));
     assert.ok(!canAccessScreens("resultboard"));
@@ -140,9 +141,9 @@ describe("role permissions", () => {
     assert.equal(canAccessScreens("timing"), true);
     assert.equal(canAccessScreens("registrar"), false);
   });
-  it("everybody except a runner and the resultboard role has the gear", () => {
+  it("everybody except a runner has the gear (Resultboard too, Pavel 29. 11.)", () => {
     for (const role of USER_ROLES) {
-      assert.equal(hasAdminHome(role), role !== "registrar" && role !== "resultboard", role);
+      assert.equal(hasAdminHome(role), role !== "registrar", role);
     }
   });
   it("organizer and admin keep full access including race day", () => {

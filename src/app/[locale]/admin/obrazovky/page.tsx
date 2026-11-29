@@ -5,6 +5,9 @@ import { Link, type Locale } from "@/i18n/routing";
 import { getAccess, requireSection, screenAllows } from "@/lib/admin/access";
 import type { SectionId } from "@/lib/admin/permissions";
 import type { AdminNavHref, AdminNavLabel } from "@/lib/admin/sections";
+import { finishStationAccess } from "@/lib/live/finish-access";
+import { finishStationHref, finishStationVisible } from "@/lib/live/finish-links";
+import type { StationKind } from "@/lib/live/finish-queue-core";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -12,13 +15,16 @@ type PageProps = Readonly<{
 
 const TILES: readonly {
   id: SectionId;
+  /** Stanice v cíli – každá má vlastní dlaždici podle role (Cíl – stopky / Cíl – čísla). */
+  station?: StationKind;
   href: AdminNavHref;
   label: AdminNavLabel;
   hint:
     | "screensStarterHint"
     | "screensPrestarterHint"
     | "screensSplitsHint"
-    | "screensFinishHint"
+    | "screensFinishWatchHint"
+    | "screensFinishBibsHint"
     | "screensSpeakerHint"
     | "screensResultboardHint";
 }[] = [
@@ -42,9 +48,17 @@ const TILES: readonly {
   },
   {
     id: "screens.finish",
+    station: "watch",
     href: "/cil",
-    label: "finishStations",
-    hint: "screensFinishHint",
+    label: "finishWatch",
+    hint: "screensFinishWatchHint",
+  },
+  {
+    id: "screens.finish",
+    station: "bibs",
+    href: "/cil",
+    label: "finishBibs",
+    hint: "screensFinishBibsHint",
   },
   {
     id: "screens.speaker",
@@ -71,13 +85,17 @@ export default async function AdminScreensPage({ params }: PageProps) {
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   await requireSection("screens", "read");
-  const allows = await screenAllows(await getAccess());
+  const access = await getAccess();
+  const allows = await screenAllows(access);
+  const finishStation = finishStationAccess(access.grants, allows("screens.finish", "read"));
   const copy = await getTranslations({ locale, namespace: "Admin" });
   const nav = await getTranslations({ locale, namespace: "AdminNav" });
 
   const cards = [];
   for (const tile of TILES) {
-    if (allows(tile.id, "read")) {
+    if (
+      tile.station ? finishStationVisible(finishStation, tile.station) : allows(tile.id, "read")
+    ) {
       cards.push(tile);
     }
   }
@@ -92,10 +110,10 @@ export default async function AdminScreensPage({ params }: PageProps) {
         <div className="mt-8 grid gap-4 sm:grid-cols-2" data-testid="admin-screens">
           {cards.map((card) => (
             <Link
-              key={card.href}
-              href={card.href}
+              key={`${card.href}-${card.station ?? ""}`}
+              href={card.station ? finishStationHref(card.station) : card.href}
               className="border border-race-line/55 bg-race-surface p-5 transition-colors hover:border-race-accent/50"
-              data-testid={`admin-screens-tile-${card.id}`}
+              data-testid={`admin-screens-tile-${card.station ? `${card.id}.${card.station}` : card.id}`}
             >
               <p className="font-display text-xl font-semibold text-foreground dark:text-white">
                 {nav(card.label)} ↗

@@ -12,6 +12,7 @@ import {
 } from "@/lib/admin/pins";
 import { ADMIN_SECTIONS } from "@/lib/admin/sections";
 import { STAFF_ROLES } from "@/lib/auth/staff-roles";
+import { isFinishNavId } from "@/lib/live/finish-links";
 
 describe("admin pins (P6)", () => {
   const navIds = new Set(
@@ -26,7 +27,7 @@ describe("admin pins (P6)", () => {
     for (const role of STAFF_ROLES) {
       assert.ok(DEFAULT_PINS[role].length > 0, role);
       for (const id of DEFAULT_PINS[role]) {
-        assert.ok(isSectionId(id), `${role} ${id}`);
+        assert.ok(isSectionId(id) || isFinishNavId(id), `${role} ${id}`);
         assert.ok(navIds.has(id), `${role} ${id} není v panelu`);
       }
     }

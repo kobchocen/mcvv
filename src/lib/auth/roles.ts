@@ -138,7 +138,8 @@ export type AdminAccess = "full" | "raceday" | "tools" | "none";
 export function adminAccess(role: UserRole): AdminAccess {
   if (isStaffRole(role)) return "full";
   if (canAccessRaceDay(role)) return "raceday";
-  if (role === "registrar" || role === "resultboard") return "none";
+  // Resultboard (Pavel 29. 11.): rozcestník administrace s odkazy na TV, žádná další práva.
+  if (role === "registrar") return "none";
   return "tools";
 }
 

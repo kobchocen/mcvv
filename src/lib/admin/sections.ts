@@ -25,6 +25,8 @@ import {
   isStaffRole,
   type UserRole,
 } from "@/lib/auth/roles";
+import { FINISH_NAV_IDS } from "@/lib/live/finish-links";
+import type { StationKind } from "@/lib/live/finish-queue-core";
 
 /** Klíče překladů v namespace `AdminNav`. */
 export type AdminNavLabel =
@@ -45,7 +47,8 @@ export type AdminNavLabel =
   | "testMode"
   | "manualTimes"
   | "finish"
-  | "finishStations"
+  | "finishWatch"
+  | "finishBibs"
   | "official"
   | "course"
   | "screens"
@@ -142,6 +145,10 @@ export type AdminSubsection = {
   href: AdminNavHref;
   /** Obrazovka mimo /admin (na celou obrazovku). */
   external?: boolean;
+  /** Query odkazu (např. `/cil?kind=watch`). */
+  query?: Record<string, string>;
+  /** Stanice v cíli: viditelnost podle `finishStationAccess` (layout), ne podle sekce. */
+  finishStation?: StationKind;
   allowed: (role: UserRole) => boolean;
 };
 
@@ -309,9 +316,21 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
             allowed: canAccessSplits,
           },
           {
-            id: "screens.finish",
-            label: "finishStations",
+            // Cíl je rozdělený na dvě stanice (Pavel 29. 11.): každá má vlastní odkaz.
+            id: FINISH_NAV_IDS.watch,
+            label: "finishWatch",
             href: "/cil",
+            query: { kind: "watch" },
+            finishStation: "watch",
+            external: true,
+            allowed: canAccessRaceDay,
+          },
+          {
+            id: FINISH_NAV_IDS.bibs,
+            label: "finishBibs",
+            href: "/cil",
+            query: { kind: "bibs" },
+            finishStation: "bibs",
             external: true,
             allowed: canAccessRaceDay,
           },
@@ -464,7 +483,11 @@ export function visibleSections(role: UserRole): AdminGroup[] {
  * Kapitola bez vlastní stránky (bez `href`) se ukáže jen kvůli povoleným podkapitolám.
  */
 export function visibleSectionsBy(
-  canRead: (item: { id: string; allowed?: (role: UserRole) => boolean }) => boolean,
+  canRead: (item: {
+    id: string;
+    allowed?: (role: UserRole) => boolean;
+    finishStation?: StationKind;
+  }) => boolean,
 ): AdminGroup[] {
   const groups: AdminGroup[] = [];
   for (const group of ADMIN_SECTIONS) {
@@ -570,6 +593,7 @@ export type AdminNavItem = {
   id: string;
   label: string;
   href: string;
+  query?: Record<string, string>;
   external?: boolean;
   icon?: AdminNavIcon;
   badge?: number;
@@ -598,6 +622,7 @@ export function navTree(
           id: child.id,
           label: t(child.label),
           href: child.href,
+          ...(child.query ? { query: child.query } : {}),
           external: child.external,
         })),
       })),

@@ -18,10 +18,19 @@ interface BluetoothRemoteGATTServer {
 }
 
 interface BluetoothDevice {
-  gatt?: { connect(): Promise<BluetoothRemoteGATTServer> };
+  id?: string;
+  name?: string;
+  gatt?: {
+    connected?: boolean;
+    connect(): Promise<BluetoothRemoteGATTServer>;
+    disconnect?(): void;
+  };
+  addEventListener?(type: "gattserverdisconnected", listener: () => void): void;
 }
 
 interface Bluetooth {
+  /** Chrome: dříve povolená zařízení (bez dialogu); jen s příznakem, proto volitelné. */
+  getDevices?(): Promise<BluetoothDevice[]>;
   requestDevice(options: {
     acceptAllDevices?: boolean;
     optionalServices?: string[];
@@ -47,6 +56,7 @@ interface USBConfiguration {
 }
 
 interface USBDevice {
+  productName?: string;
   configuration: USBConfiguration | null;
   open(): Promise<void>;
   close(): Promise<void>;
@@ -57,12 +67,36 @@ interface USBDevice {
 }
 
 interface USB {
+  getDevices?(): Promise<USBDevice[]>;
+  addEventListener?(type: "disconnect", listener: (event: { device: USBDevice }) => void): void;
   requestDevice(options: {
     filters: { vendorId: number; productId?: number }[];
   }): Promise<USBDevice>;
 }
 
+/** Web Serial (Chrome/Edge na PC): BT tiskárna na COM portu (SPP) i USB-serial. */
+interface SerialPortInfo {
+  usbVendorId?: number;
+  usbProductId?: number;
+  bluetoothServiceClassId?: number | string;
+}
+
+interface SerialPort {
+  readonly writable: WritableStream<Uint8Array> | null;
+  getInfo(): SerialPortInfo;
+  open(options: { baudRate: number }): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface Serial {
+  getPorts(): Promise<SerialPort[]>;
+  requestPort(options?: { filters?: SerialPortInfo[] }): Promise<SerialPort>;
+  addEventListener(type: "disconnect", listener: (event: { target: unknown }) => void): void;
+  removeEventListener(type: "disconnect", listener: (event: { target: unknown }) => void): void;
+}
+
 interface Navigator {
   bluetooth?: Bluetooth;
   usb?: USB;
+  serial?: Serial;
 }

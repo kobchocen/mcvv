@@ -37,10 +37,12 @@ export type CancelledEntryRefund = {
 
 /**
  * Přihlášky, kde je co vracet (odhláška bez běžců, zrušená s platbou, částečný přeplatek)
- * a ještě nejsou označené jako vrácené.
+ * a ještě nejsou označené jako vrácené. Jen zadaný ročník (aktuální ročník závodu;
+ * stínový 9026 sem nepatří — Platby / Fio se s ním nepárují).
  */
-export async function loadEntryRefunds(): Promise<EntryRefund[]> {
+export async function loadEntryRefunds(year: number): Promise<EntryRefund[]> {
   const payments = await prisma.payment.findMany({
+    where: { year },
     select: { year: true, registrationId: true, amount: true },
   });
   if (payments.length === 0) return [];
@@ -172,8 +174,8 @@ export function toRefundExportRows(
 }
 
 /** Zpětná kompatibilita: jen auto-storno s platbou, ještě nevrácené. */
-export async function loadCancelledEntryRefunds(): Promise<CancelledEntryRefund[]> {
-  const all = await loadEntryRefunds();
+export async function loadCancelledEntryRefunds(year: number): Promise<CancelledEntryRefund[]> {
+  const all = await loadEntryRefunds(year);
   return all
     .filter((row) => row.autoCancelled)
     .map((row) => ({

@@ -15,6 +15,7 @@ import {
   markRefunded,
   refundCancelledBankTx,
 } from "@/lib/payments/actions";
+import { currentRaceYear } from "@/lib/entries/year";
 import { latePaymentPending } from "@/lib/cron/cadence";
 import { nextBankCheck } from "@/lib/cron/cadence-core";
 import { fioMode, paymentsDryRun } from "@/lib/payments/job";
@@ -58,6 +59,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale as Locale);
   await requireSection("entries.payments", "read");
+  const { year } = await currentRaceYear();
   const [unmatchedAll, overpaid, recent, lastRuns, dryRunRows, entryRefunds] = await Promise.all([
     prisma.bankTx.findMany({ where: { status: "unmatched" }, orderBy: { date: "desc" } }),
     prisma.bankTx.findMany({
@@ -71,7 +73,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
     }),
     prisma.jobRun.findMany({ where: { job: "payments" }, orderBy: { id: "desc" }, take: 5 }),
     prisma.bankTx.count({ where: { status: "dry_run" } }),
-    loadEntryRefunds(),
+    loadEntryRefunds(year),
   ]);
   // Poslední / další kontrola banky (část 8): dotaz na Fio a adaptivní interval cronu (část 6).
   const now = new Date();
@@ -85,7 +87,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
   const lastRequest = stateDate(state.get("fio_last_request_at"));
   const next = nextBankCheck(now, stateDate(state.get("cron_slow_payments")), latePending);
   // Platby na zrušené přihlášky mají vlastní sekci (k vrácení); zrušenou přihlášku nelze obnovit.
-  const cancelledTx = unmatchedAll.filter((tx) => tx.reason === "cancelled");
+  const cancelledTx = unmatchedAll.filter((tx) => tx.reason === "cancelled" && tx.year === year);
   const unmatched = unmatchedAll.filter((tx) => tx.reason !== "cancelled");
   const entryRefundKeys = new Set(entryRefunds.map((row) => `${row.year}:${row.registrationId}`));
   // Přeplatek už uvedený u přihlášky v bloku „K vrácení“ se v „Přeplatcích“ neopakuje.

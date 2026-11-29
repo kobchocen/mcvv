@@ -62,9 +62,11 @@ describe("finish stations on a PC keyboard", () => {
       source,
       /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop \/>/,
     );
-    // Stopky na PC: velké tlačítko CÍL vedle počtu a posledních zápisů
-    assert.match(source, /grid-cols-\[minmax\(0,1fr\)_minmax\(22rem,34rem\)\]/);
-    assert.match(source, /text-\[10rem\]/);
+    // Stopky na PC: menší CÍL vlevo, fronta kliků bere zbytek šířky i výšky
+    assert.match(source, /grid-cols-\[auto_minmax\(0,1fr\)\]/);
+    assert.match(source, /h-40 w-52/);
+    assert.doesNotMatch(source, /text-\[10rem\]/);
+    assert.doesNotMatch(source, /h-\[62vh\]/);
   });
 
   it("phone stays the backup: on-screen keypad, compact queue above the list", () => {
@@ -90,17 +92,15 @@ describe("stable station header (does not jump with the clock)", () => {
     }
   });
 
-  it("header: no-wrap truncated title, fixed-width tabular clock, no-wrap print button", () => {
+  it("header: small title next to the back link, fixed-width tabular clock in a tile, no backup print", () => {
     assert.match(source, /data-testid="finish-header"/);
-    assert.match(source, /<h1\s+className=\{`min-w-0 truncate whitespace-nowrap/);
-    assert.match(source, /min-w-\[8\.5ch\] shrink-0 whitespace-nowrap[^`]*tabular-nums/);
+    assert.match(source, /← mcvv\.org/);
+    assert.match(source, /<h1 className="min-w-0 truncate whitespace-nowrap/);
+    assert.match(source, /min-w-\[8\.5ch\] whitespace-nowrap[^`]*tabular-nums/);
     assert.match(source, /formatFinishClock\(now \+ \(offset \?\? 0\)\)/);
     assert.doesNotMatch(source, /toLocaleTimeString/);
-    const print = readFileSync(
-      new URL("../../components/organisms/mcvv-thermal-print-button.tsx", import.meta.url),
-      "utf8",
-    );
-    assert.match(print, /h-9 whitespace-nowrap/);
+    assert.doesNotMatch(source, /McvvThermalPrintButton/);
+    assert.doesNotMatch(source, /role="radiogroup"/);
   });
 });
 

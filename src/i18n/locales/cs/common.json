@@ -4145,6 +4145,12 @@
     "livePrintWillCatchUp": "Zápisy se ukládají dál, {count} řádků se dotiskne po připojení.",
     "livePrintReconnect": "Připojit znovu",
     "livePrintConnect": "Připojit tiskárnu",
+    "livePrintSelectPort": "Vybrat port",
+    "livePrintSelectOtherPort": "Vybrat jiný port",
+    "livePrintForgetPort": "Zapomenout port",
+    "livePrintPortSelected": "Vybraný port: {label}",
+    "livePrintPortUnknown": "Vybraný COM port (prohlížeč číslo portu neukáže – vyber odchozí, např. COM6)",
+    "livePrintNoPort": "Žádný port není vybraný",
     "livePrintTransport": "Tiskárna",
     "livePrintBaud": "Rychlost (Bd)",
     "livePrintWidth": "Papír",
@@ -4153,8 +4159,8 @@
       "bluetooth": "Bluetooth BLE (Web Bluetooth)",
       "usb": "USB Epson 80 mm (WebUSB)"
     },
-    "livePrintSerialHelp": "Ve Windows najdeš port v Nastavení › Bluetooth a zařízení › Další možnosti Bluetooth › Porty COM. Vyber ODCHOZÍ port tiskárny – Cashino se hlásí jako PTP-II, odchozí je např. COM6 „PTP-II ’SPP1’“, ne příchozí COM5. Rychlost 9600 Bd.",
-    "livePrintHint": "Každý nový zápis této stanice se hned vytiskne jedním řádkem, i bez sítě. Smazání se vytiskne jako nový řádek. Celý seznam vytiskneš tlačítkem Záložní tisk.",
+    "livePrintSerialHelp": "Tlačítkem „Vybrat port“ vždy otevřeš dialog prohlížeče a vybereš ODCHOZÍ port tiskárny. Ve Windows je v Nastavení › Bluetooth a zařízení › Další možnosti Bluetooth › Porty COM. Cashino se hlásí jako PTP-II, odchozí je např. COM6 „PTP-II ’SPP1’“, ne příchozí COM5. Rychlost 9600 Bd. Prohlížeč číslo COM portu neukáže.",
+    "livePrintHint": "Každý nový zápis této stanice se hned vytiskne jedním řádkem, i bez sítě. Smazání se vytiskne jako nový řádek.",
     "livePrintError": {
       "serial-unsupported": "Prohlížeč neumí COM port (Web Serial) – použij Chrome nebo Edge na PC.",
       "serial-cancelled": "Nebyl vybrán žádný COM port.",

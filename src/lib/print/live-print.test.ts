@@ -12,7 +12,13 @@ import {
   type LivePrintRecord,
 } from "./live-print-core";
 import { LivePrintError, LivePrintRunner, type LivePrintConnection } from "./live-print-runner";
-import { connectSerial, pickSavedSerialPort } from "./live-printer";
+import {
+  connectSerial,
+  forgetSerialPort,
+  pickSavedSerialPort,
+  requestSerialPort,
+  serialPortLabel,
+} from "./live-printer";
 
 const clock = (ms: number) => `09:00:0${ms}.0`;
 const punch = (id: string, at: number, state = "applied"): LivePrintRecord => ({
@@ -297,6 +303,10 @@ function mockSerial(opts: { open?: () => Promise<void>; info?: SerialPortInfo } 
     close: async () => {
       port.writable = null;
     },
+    forget: async () => {
+      port.forgotten = true;
+    },
+    forgotten: false,
     baud: 0,
   };
   const serial = {
@@ -313,6 +323,7 @@ function mockSerial(opts: { open?: () => Promise<void>; info?: SerialPortInfo } 
   const storage = {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
   };
   return { port, serial, written, listeners, storage };
 }
@@ -383,6 +394,48 @@ describe("Web Serial (COM port, BT SPP) with a mock", () => {
     assert.equal(pickSavedSerialPort([a, b], { bluetoothServiceClassId: "b" }), b);
     assert.equal(pickSavedSerialPort([a], null), a);
     assert.equal(pickSavedSerialPort([a, b], null), null);
+  });
+
+  it("labels USB and Bluetooth ports; empty getInfo() has no number (Chrome hides COM)", () => {
+    assert.equal(serialPortLabel({ usbVendorId: 0x0483, usbProductId: 0x5740 }), "USB 0483:5740");
+    assert.equal(
+      serialPortLabel({ bluetoothServiceClassId: "00001101-0000-1000-8000-00805f9b34fb" }),
+      "Bluetooth SPP (00001101-0000-1000-8000-00805f9b34fb)",
+    );
+    assert.equal(serialPortLabel({}), null);
+    assert.equal(serialPortLabel(null), null);
+  });
+
+  it("requestSerialPort always opens the picker, even when a port is already granted", async () => {
+    const m = mockSerial();
+    const nav = { serial: m.serial as unknown as Serial };
+    await requestSerialPort(nav);
+    await requestSerialPort(nav);
+    assert.equal(m.serial.requests, 2);
+  });
+
+  it("uses a pre-selected port without a second picker or getPorts", async () => {
+    const m = mockSerial();
+    m.serial.getPorts = async () => {
+      throw new Error("getPorts must not run when the port was already chosen");
+    };
+    const nav = { serial: m.serial as unknown as Serial };
+    const chosen = (await m.serial.requestPort()) as unknown as SerialPort;
+    const connection = await connectSerial(nav, 9600, false, m.storage, chosen);
+    assert.equal(m.port.baud, 9600);
+    assert.equal(m.serial.requests, 1);
+    await connection.close();
+  });
+
+  it("forget closes the port, drops the permission and the saved info", async () => {
+    const m = mockSerial();
+    const nav = { serial: m.serial as unknown as Serial };
+    const connection = await connectSerial(nav, 9600, true, m.storage);
+    await connection.close();
+    assert.ok(m.storage.getItem("mcvv.finishPrint.serialPort"));
+    await forgetSerialPort(m.port as unknown as SerialPort, m.storage);
+    assert.equal(m.port.forgotten, true);
+    assert.equal(m.storage.getItem("mcvv.finishPrint.serialPort"), null);
   });
 });
 

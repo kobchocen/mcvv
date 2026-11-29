@@ -122,8 +122,16 @@ export const SECTION_RULES = {
 export type SectionId = keyof typeof SECTION_RULES;
 export const SECTION_IDS = Object.keys(SECTION_RULES) as SectionId[];
 
-/** Sekce, které jsou vždy jen pro admina a v editoru oprávnění se nedají povolit jiné roli. */
-export const SYSTEM_ONLY_SECTIONS: readonly SectionId[] = ["users", "settings", "permissions"];
+/**
+ * Sekce, které jsou vždy jen pro admina a v editoru oprávnění se nedají povolit jiné roli.
+ * Testovací režim spouští jen admin (Pavel 29. 11.), ani odchylka v DB ho jiné roli nepovolí.
+ */
+export const SYSTEM_ONLY_SECTIONS: readonly SectionId[] = [
+  "users",
+  "settings",
+  "permissions",
+  "raceControl.testRun",
+];
 
 export function isSectionId(value: unknown): value is SectionId {
   return typeof value === "string" && Object.hasOwn(SECTION_RULES, value);
@@ -204,7 +212,6 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     "raceControl.start": "write",
     "raceControl.live": "write",
     "raceControl.resultboard": "write",
-    "raceControl.testRun": "write",
     "raceControl.manual": "write",
     "raceControl.finish": "write",
     "raceControl.official": "write",

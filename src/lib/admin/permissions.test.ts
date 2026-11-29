@@ -151,6 +151,15 @@ describe("permissions engine – úpravy matice", () => {
     }
   });
 
+  it("Testovací režim jen admin: Měření ho nemá ani výchozí, ani odchylkou z DB", () => {
+    assert.equal(defaultLevel("timing_ops", "raceControl.testRun"), "none");
+    const overrides = new Map([
+      [overrideKey("timing_ops", "raceControl.testRun"), "write" as const],
+    ]);
+    assert.equal(v2Allows(["timing_ops"], "raceControl.testRun", "read", overrides), false);
+    assert.equal(v2Allows(["admin"], "raceControl.testRun", "write"), true);
+  });
+
   it("více rolí = maximum práv", () => {
     assert.equal(v2Allows(["speaker", "entries"], "entries.list", "write"), true);
     assert.equal(v2Allows(["speaker"], "entries.list", "write"), false);

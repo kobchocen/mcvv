@@ -132,7 +132,8 @@ describe("bib field keeps the focus on a PC (Pavel 20:36, PROD 1.21.0 had no fie
     assert.match(source, /document\.addEventListener\("focusout", later\)/);
     assert.match(source, /window\.addEventListener\("focus", later\)/);
     assert.match(source, /window\.setInterval\(refocus, 500\)/);
-    assert.match(source, /\[FINISH_KEEP_FOCUS_ATTR\]: ""/);
+    // Enter po kliku na tlačítko (tisk, průběžný tisk) zapisuje číslo, nepřepíná tlačítko
+    assert.doesNotMatch(source, /\[FINISH_KEEP_FOCUS_ATTR\]: ""/);
   });
 
   it("Stopky keyboard stays: Space and Enter punch (Pavel confirmed it works)", () => {

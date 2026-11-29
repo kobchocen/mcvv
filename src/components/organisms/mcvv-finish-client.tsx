@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
 import { Link } from "@/i18n/routing";
+import { McvvFinishLivePrint } from "@/components/organisms/mcvv-finish-live-print";
 import { McvvThermalPrintButton } from "@/components/organisms/mcvv-thermal-print-button";
 import type { FinishOpResult } from "@/lib/live/finish-core";
 import type { FinishPrintDocument } from "@/lib/print/escpos-core";
@@ -43,7 +44,6 @@ import type { FinishSummary } from "@/lib/live/finish-summary";
 import {
   DELETE_LAST_ARM_MS,
   FINISH_BIB_INPUT_ID,
-  FINISH_KEEP_FOCUS_ATTR,
   finishBibKeyAction,
   shouldRefocusBibInput,
   formatFinishClock,
@@ -716,7 +716,6 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           </h1>
           {/* mobil: tisk vpravo (menu se otevírá doleva), hodiny vlevo */}
           <div
-            {...{ [FINISH_KEEP_FOCUS_ATTR]: "" }}
             className={`shrink-0 whitespace-nowrap ${desktop ? "" : "order-last justify-self-end"}`}
           >
             <McvvThermalPrintButton doc={printDoc} />
@@ -768,6 +767,18 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {t(problem === "login" ? "problemLogin" : "problemForbidden")}
           </p>
+        ) : null}
+        {loaded ? (
+          <McvvFinishLivePrint
+            key={kind}
+            kind={kind}
+            year={year}
+            userId={userId}
+            userName={userName}
+            stationLabel={`${t("title", { year })} · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}`}
+            records={queue.records}
+            desktop={desktop}
+          />
         ) : null}
       </header>
 

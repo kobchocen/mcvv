@@ -24,11 +24,15 @@ export const SPEAKER_CACHE_MS = 3000;
  * s plánovaným startem každého čísla (stejné pravidlo a nula jako výpočet mezičasů, tedy
  * i zkušební nula testu #186) a zapsané časy M1 / M2 / Cíl. Nic, co závisí na „teď“.
  */
-export async function loadSpeakerSnapshot(now = new Date()): Promise<SpeakerSnapshot> {
+export async function loadSpeakerSnapshot(
+  now = new Date(),
+  /** Testovací náhled (`?test=1`): kontext testu B+ (ročník 9026) místo ostrého. */
+  previewCtx?: RaceContext,
+): Promise<SpeakerSnapshot> {
   const [ctx, stations, testRun] = await Promise.all([
-    getRaceContext(),
+    previewCtx ?? getRaceContext(),
     getPublicStations(),
-    getActiveTestRun(now),
+    previewCtx ? null : getActiveTestRun(now),
   ]);
   const { categories, runners, tr, clubs: clubOf, pts, pp } = await loadRaceRunners(ctx, stations);
   const { clubs, indexOf } = clubDictionary(runners.map((r) => clubOf.get(r.bib)));

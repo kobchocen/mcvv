@@ -20,6 +20,10 @@ import type { Locale } from "@/i18n/routing";
 import type { Prisma } from "@prisma/client";
 import { intlTag } from "@/lib/i18n/locale";
 import { isPublicYear } from "@/lib/testmode/public-year";
+import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
+import { getTestPreviewContext } from "@/lib/testmode/preview";
+import { testPreviewTitle } from "@/lib/testmode/preview-core";
+import { loadOfficialPreview } from "@/lib/race/official";
 import { formatWeatherLine, weatherView } from "@/lib/editions/weather";
 import { getYearTeamCompetition, teamStandingsCopy } from "@/lib/teams";
 import { announcementDiff } from "@/lib/teams/snapshot";
@@ -28,7 +32,49 @@ import { McvvTeamStandings } from "@/components/organisms/mcvv-team-standings";
 
 type PageProps = {
   params: Promise<{ locale: string; year: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+/** Testovací náhled oficiálních výsledků: jen `/results/9026?test=1` pro ověřeného během testu. */
+async function isTestPreview(year: number, test: string | string[] | undefined) {
+  return year === TEST_SHADOW_YEAR && (await getTestPreviewContext(test)) !== null;
+}
+
+/**
+ * Výsledky testu B+ ve tvaru řádků `mcvv_time`: náhled oficiálních výsledků z časů testu
+ * (stejný výpočet jako Oficiální výsledky). Do `mcvv_time` se v testu nikdy nezapisuje.
+ */
+async function testPreviewResults(year: number) {
+  const [preview, categories] = await Promise.all([
+    loadOfficialPreview(year),
+    prisma.category.findMany({ select: { id: true, name: true, sex: true } }),
+  ]);
+  const categoryOf = new Map(categories.map((c) => [c.id, { name: c.name, sex: c.sex }]));
+  return preview.rows
+    .filter((row) => categoryOf.has(row.categoryId))
+    .map((row) => ({
+      runnerId: row.runnerId,
+      year,
+      clubId: row.clubId,
+      categoryId: row.categoryId,
+      time: row.time,
+      runnerName: row.runnerName,
+      clubName: row.clubName,
+      category: categoryOf.get(row.categoryId)!,
+      club: { name: row.clubName },
+      runner: { name: row.runnerName },
+    }));
+}
+
+export async function generateMetadata({ params, searchParams }: PageProps) {
+  const [{ year: yearParam }, { test }] = await Promise.all([params, searchParams]);
+  const year = parseInt(yearParam, 10);
+  if (!(await isTestPreview(year, test))) return {};
+  return {
+    title: testPreviewTitle(`Výsledky ročníku ${year}`),
+    robots: { index: false, follow: false },
+  };
+}
 
 type ResultWithRels = Prisma.ResultGetPayload<{
   include: {
@@ -44,33 +90,40 @@ type ResultRow = ResultWithRels & {
   _catRank?: number;
 };
 
-export default async function ResultsYearPage({ params }: PageProps) {
-  const { locale: requestedLocale, year: yearParam } = await params;
+export default async function ResultsYearPage({ params, searchParams }: PageProps) {
+  const [{ locale: requestedLocale, year: yearParam }, { test }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
 
   const year = parseInt(yearParam, 10);
-  // Stínový ročník testovacího režimu (≥ 9000) nikdy veřejně.
-  if (!isPublicYear(year)) notFound();
+  // Stínový ročník testovacího režimu (≥ 9000) nikdy veřejně – jen testovací náhled (?test=1)
+  // pro přihlášeného s přístupem k Den závodu během běžícího testu.
+  const preview = await isTestPreview(year, test);
+  if (!isPublicYear(year) && !preview) notFound();
 
   // Check year exists
-  const hasData = await prisma.result.count({ where: { year } });
+  const hasData = preview ? 1 : await prisma.result.count({ where: { year } });
   if (hasData === 0) notFound();
 
   // Full results for the year
-  const rawResults = await prisma.result.findMany({
-    where: { year },
-    orderBy: { time: "asc" },
-    include: {
-      category: {
-        select: { name: true, sex: true },
-      },
-      club: {
-        select: { name: true },
-      },
-      runner: { select: { name: true } },
-    },
-  });
+  const rawResults = preview
+    ? await testPreviewResults(year)
+    : await prisma.result.findMany({
+        where: { year },
+        orderBy: { time: "asc" },
+        include: {
+          category: {
+            select: { name: true, sex: true },
+          },
+          club: {
+            select: { name: true },
+          },
+          runner: { select: { name: true } },
+        },
+      });
 
   // Club by id (#104): name of the edition; a merged id shows the main id's name.
   // cached club names ("stats" tag, the same index as /kluby), not all of cis_klub per view
@@ -199,7 +252,12 @@ export default async function ResultsYearPage({ params }: PageProps) {
                     ? "05 — Výsledky a historie"
                     : "05 — Results and history"}
               </p>
-              <h1 className="mt-2 font-display text-5xl font-bold">{title}</h1>
+              <h1
+                className={`mt-2 font-display text-5xl font-bold${preview ? " rounded bg-amber-400/40 shadow-[0_0_0_0.15em_rgb(251_191_36_/_0.4)]" : ""}`}
+                data-preview={preview || undefined}
+              >
+                {title}
+              </h1>
               <p className="mt-1 text-lg text-race-muted">{subtitle}</p>
               {editionInfo && (
                 <>

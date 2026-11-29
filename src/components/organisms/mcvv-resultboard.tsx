@@ -58,7 +58,10 @@ type Props = Readonly<{
   serverNowMs: number;
   initialInfo: ResultboardInfo;
   initialInfoEtag: string;
-  /** `?test=1` pro přihlášené – data včetně testu z `/api/live/resultboard/test`. */
+  /**
+   * Testovací náhled `?test=1` (ověřeno na serveru): data testu B+ z
+   * `/api/live/resultboard/test`; jediný znak testu je podbarvený nadpis (layout beze změny).
+   */
   test: boolean;
   /** QR kód na `/vysledky/online` (SVG vygenerované na serveru) a text pod ním. */
   qrSvg: string;
@@ -141,7 +144,7 @@ export function McvvResultboard(props: Props) {
   useAutoReload(info.build, props.initialInfo.build, stale);
 
   return (
-    <div className={cx(s.root, props.test && s.test)} data-testid="resultboard">
+    <div className={s.root} data-testid="resultboard">
       <header className={s.hdr}>
         <div className={s.brand}>
           <div className={s.mark}>{t("brandMark")}</div>
@@ -150,7 +153,10 @@ export function McvvResultboard(props: Props) {
             <span>{t("brandBottom")}</span>
           </div>
         </div>
-        <div className={s.title}>
+        <div
+          className={cx(s.title, props.test && s.testTitle)}
+          data-preview={props.test || undefined}
+        >
           {t("title")}
           <small>{t("subtitle")}</small>
         </div>
@@ -193,12 +199,6 @@ export function McvvResultboard(props: Props) {
           </span>
         </div>
         <div className={s.spacer} />
-        {props.test ? (
-          <div className={s.testbadge} data-testid="resultboard-test">
-            {t("testBadge")}
-            <small>{t("testNote")}</small>
-          </div>
-        ) : null}
         <div
           className={cx(s.upd, stale && s.stale)}
           aria-live="polite"

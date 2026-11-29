@@ -540,14 +540,14 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
 
 /**
  * Sekce „Resultboard – obrazovky v cíli“ (#188, Q143): odkazy na TV a nastavení. Počty
- * běžců bere ze stejného snímku jako obrazovky (vč. testovacího běhu, ať náhled sedí).
+ * běžců bere ze stejného snímku jako obrazovky (ostrý ročník).
  */
 async function ResultboardSection({ locale }: Readonly<{ locale: Locale }>) {
   const t = await getTranslations({ locale, namespace: "ResultboardSettings" });
   const [config, partners, snapshot] = await Promise.all([
     loadResultboardConfig(),
     loadBoardPartners(),
-    loadOnlineSnapshot(new Date(), { includeTest: true }),
+    loadOnlineSnapshot(new Date()),
   ]);
   const counts = new Map<string, number>();
   for (const r of snapshot.runners) counts.set(r.cat, (counts.get(r.cat) ?? 0) + 1);

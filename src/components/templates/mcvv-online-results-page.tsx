@@ -8,8 +8,11 @@ import { McvvPlaceholderPage } from "@/components/templates/mcvv-placeholder-pag
 import type { McvvHomepageContent } from "@/components/templates";
 import type { Locale } from "@/i18n/routing";
 import { onlineResultsCache } from "@/lib/live/online-results";
+import { testPreviewOnlineCache } from "@/lib/live/test-preview-caches";
 import { resultboardInfoCache, type ResultboardInfo } from "@/lib/live/resultboard";
 import { decodeOnline, findCategoryBySlug, type OnlineWire } from "@/lib/live/online-results-core";
+import { getTestPreviewContext } from "@/lib/testmode/preview";
+import { testPreviewTitle } from "@/lib/testmode/preview-core";
 
 // Písmo tabulek (úzké, jako speaker #188); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -29,25 +32,36 @@ async function partners() {
   }
 }
 
-async function snapshot() {
-  const cached = await onlineResultsCache.get();
-  const wire = JSON.parse(cached.body) as OnlineWire;
+/** Snímek: veřejný, nebo v testovacím náhledu (jen ověřený pořadatel během testu) testovací. */
+async function snapshot(preview = false) {
+  const cached = await (preview ? testPreviewOnlineCache : onlineResultsCache).get();
+  const wire = JSON.parse(cached.body) as OnlineWire | null;
+  if (wire === null) return null;
   return { wire, data: decodeOnline(wire), etag: cached.etag };
+}
+
+/** Náhled testu pro tento požadavek (`?test=1` + přihlášení + běžící test), jinak false. */
+export async function onlineResultsPreview(test: string | string[] | undefined) {
+  return (await getTestPreviewContext(test)) !== null;
 }
 
 export async function onlineResultsMetadata(
   locale: string,
   slug: string | null,
+  preview = false,
 ): Promise<Metadata> {
   const t = await getTranslations({ locale: locale as Locale, namespace: "OnlineResults" });
-  const { data } = await snapshot();
+  const snap = (await snapshot(preview)) ?? (await snapshot());
+  if (!snap) return {};
+  const { data } = snap;
   const cat = findCategoryBySlug(data.categories, slug);
-  const title = t("metaTitle", { year: data.year });
+  const base = t("metaTitle", { year: data.year });
+  const title = cat ? `${cat.name.charAt(0).toUpperCase()}${cat.name.slice(1)} – ${base}` : base;
   return {
-    title: cat ? `${cat.name.charAt(0).toUpperCase()}${cat.name.slice(1)} – ${title}` : title,
+    title: preview ? testPreviewTitle(title) : title,
     description: t("metaDescription"),
-    // průběžná data – do vyhledávačů patří oficiální výsledky
-    robots: { index: false, follow: true },
+    // průběžná data – do vyhledávačů patří oficiální výsledky; náhled testu vůbec ne
+    robots: preview ? { index: false, follow: false } : { index: false, follow: true },
   };
 }
 
@@ -58,12 +72,22 @@ export async function onlineResultsMetadata(
 export async function McvvOnlineResultsPage({
   locale,
   slug,
+  preview = false,
 }: {
   locale: string;
   slug: string | null;
+  /** Testovací náhled (ověřeno volajícím přes `onlineResultsPreview`). */
+  preview?: boolean;
 }) {
   setRequestLocale(locale as Locale);
-  const [{ wire, data, etag }, partnerList] = await Promise.all([snapshot(), partners()]);
+  const [previewSnap, partnerList] = await Promise.all([
+    preview ? snapshot(true) : null,
+    partners(),
+  ]);
+  const testPreview = previewSnap !== null;
+  const snap = previewSnap ?? (await snapshot());
+  if (!snap) notFound();
+  const { wire, data, etag } = snap;
   // Okno živých výsledků (#337): po zveřejnění oficiální výsledky, mimo okno jen hláška.
   if (data.window === "published" && data.officialUrl) redirect(`/${locale}${data.officialUrl}`);
   if (data.window === "before" || data.window === "closed") {
@@ -78,6 +102,7 @@ export async function McvvOnlineResultsPage({
         serverNowMs={new Date().getTime()}
         initialSlug={slug}
         partners={partnerList}
+        preview={testPreview}
       />
     </div>
   );

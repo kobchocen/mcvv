@@ -335,6 +335,15 @@ describe("public year guard", () => {
     for (const path of ["src/lib/live/online-results.ts", "src/lib/live/speaker.ts"]) {
       assert.doesNotMatch(read(path), /getLiveRaceContext/, path);
     }
+    // Veřejné API a cache nikdy nesahají na cache testovacího náhledu (?test=1).
+    for (const path of [
+      "src/app/api/live/results/route.ts",
+      "src/app/api/live/speaker/route.ts",
+      "src/lib/live/online-results.ts",
+      "src/lib/live/speaker.ts",
+    ]) {
+      assert.doesNotMatch(read(path), /test-preview-caches|testPreviewOnlineCache/, path);
+    }
   });
 });
 

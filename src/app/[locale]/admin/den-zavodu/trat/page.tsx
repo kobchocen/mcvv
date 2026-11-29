@@ -10,25 +10,34 @@ import { courseOverview } from "@/lib/live/course-core";
 import { getRaceContext, getStations } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
 import { loadRoster } from "@/lib/race/roster";
+import { getTestPreviewContext } from "@/lib/testmode/preview";
+import { testPreviewTitle } from "@/lib/testmode/preview-core";
 
-type PageProps = Readonly<{ params: Promise<{ locale: string }> }>;
+type PageProps = Readonly<{
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>;
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { locale } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
   const t = await getTranslations({ locale: locale as Locale, namespace: "CourseAdmin" });
-  return { title: t("title") };
+  const preview = (await getTestPreviewContext(query.test)) !== null;
+  return { title: preview ? testPreviewTitle(t("title")) : t("title") };
 }
 
 const box = "grid gap-4 border border-race-line/60 bg-race-surface/40 p-5";
 
 /** Přehled pro šéfa trati (#316): průchody kontrolami a vynechané kontroly. */
-export default async function CourseOverviewPage({ params }: PageProps) {
-  const { locale: requestedLocale } = await params;
+export default async function CourseOverviewPage({ params, searchParams }: PageProps) {
+  const [{ locale: requestedLocale }, query] = await Promise.all([params, searchParams]);
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   await requireSection("raceControl.course", "read");
   const t = await getTranslations({ locale, namespace: "CourseAdmin" });
-  const ctx = await getRaceContext();
+  // Testovací náhled (?test=1): během běžícího testu průchody testu (ročník 9026).
+  const previewCtx = await getTestPreviewContext(query.test);
+  const preview = previewCtx !== null;
+  const ctx = previewCtx ?? (await getRaceContext());
   const [stations, roster, splits, starts] = await Promise.all([
     getStations(),
     loadRoster(ctx.year),
@@ -65,7 +74,10 @@ export default async function CourseOverviewPage({ params }: PageProps) {
               ← {t("back")}
             </Link>
           </p>
-          <h1 className="font-display text-3xl font-bold text-foreground dark:text-white">
+          <h1
+            className={`font-display text-3xl font-bold text-foreground dark:text-white${preview ? " rounded bg-amber-400/40 shadow-[0_0_0_0.15em_rgb(251_191_36_/_0.4)]" : ""}`}
+            data-preview={preview || undefined}
+          >
             {t("heading", { year: ctx.year })}
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{t("intro")}</p>

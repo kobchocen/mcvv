@@ -4183,6 +4183,15 @@
       "cleanupAfterH": "Likvidace musí být nejdřív s koncem testu a nejvýš 24 hodin od nuly."
     },
     "enabled": "Spouštět testy automaticky v nastavených časech",
+    "previewTitle": "Náhled veřejných stránek s daty testu",
+    "previewHint": "Stejné stránky jako ostré, jen s daty testu (ročník {year}) a podbarveným nadpisem. Vidí je jen přihlášení s přístupem k Den závodu během testu; veřejnost dál ostrá data.",
+    "preview": {
+      "online": "Online výsledky",
+      "resultboard": "Resultboard",
+      "speaker": "Speaker",
+      "official": "Oficiální výsledky",
+      "course": "Přehled trati"
+    },
     "activeTitle": "Aktivní test",
     "noActive": "Žádný test neběží.",
     "startNow": "Spustit test teď (nula za 60 min)",

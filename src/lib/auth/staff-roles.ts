@@ -31,6 +31,10 @@ export const STAFF_ROLES = [
   "splitmaker",
   "race_office",
   "resultboard",
+  /** Cíl – stopky (MD-49 bod 23): jen /cil kind=watch, bez přepínače. */
+  "finish_watch",
+  /** Cíl – čísla (MD-49 bod 23): jen /cil kind=bibs, bez přepínače. */
+  "finish_bibs",
 ] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 

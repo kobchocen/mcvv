@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { can, getAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
 import { applyFinishOps } from "@/lib/live/finish";
+import { finishStationAccess, finishOpAllowed } from "@/lib/live/finish-access";
 import { finishBatchSchema } from "@/lib/live/finish-core";
 import { sameOrigin } from "@/lib/live/ingest-core";
 import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
@@ -30,7 +31,8 @@ export async function POST(request: NextRequest) {
   if (!session)
     return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: noStore });
   const access = await getAccess();
-  if (!can(access, "screens.finish", "write")) {
+  const station = finishStationAccess(access.grants, can(access, "screens.finish", "write"));
+  if (station === "none") {
     return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
   }
   if (!limiter.take(`u${session.id}`)) {
@@ -49,6 +51,10 @@ export async function POST(request: NextRequest) {
       { status: 422, headers: noStore },
     );
   }
+  const ops = parsed.data.ops.filter((op) => finishOpAllowed(station, op));
+  if (ops.length === 0) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
+  }
   try {
     const ctx = await getLiveRaceContext();
     enterLiveTestContext(ctx);
@@ -57,7 +63,7 @@ export async function POST(request: NextRequest) {
     if (ctx.liveLocked) {
       return NextResponse.json({ error: LIVE_LOCKED_ERROR }, { status: 422, headers: noStore });
     }
-    const results = await applyFinishOps(parsed.data.ops, ctx, session);
+    const results = await applyFinishOps(ops, ctx, session);
     return NextResponse.json(
       { ok: true, year: ctx.year, results, now: Date.now() },
       { headers: noStore },

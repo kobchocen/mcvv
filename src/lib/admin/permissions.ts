@@ -253,6 +253,16 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     // MD-49 A8: šéf trati speaker nevidí (jen trať a mezičasy).
     screens: "write",
   },
+  finish_watch: {
+    overview: "write",
+    screens: "write",
+    "screens.finish": "write",
+  },
+  finish_bibs: {
+    overview: "write",
+    screens: "write",
+    "screens.finish": "write",
+  },
 };
 
 /** Výchozí úroveň role v sekci (bez odchylek z DB). Admin má vždy úpravy. */

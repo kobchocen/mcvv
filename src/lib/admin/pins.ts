@@ -28,6 +28,8 @@ export const DEFAULT_PINS: Record<StaffRole, readonly SectionId[]> = {
   splitmaker: ["screens.splits"],
   race_office: ["raceOffice.cash", "raceOffice.sales"],
   resultboard: ["screens.resultboard"],
+  finish_watch: ["screens.finish"],
+  finish_bibs: ["screens.finish"],
 };
 
 /** Výchozí připnutí pro sadu rolí (pořadí rolí, bez duplicit, nejvýš 6). */

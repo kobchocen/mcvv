@@ -49,6 +49,11 @@ type Props = Readonly<{
   /** Nastavení upozornění „nový lídr“ (sdílené s resultboardem, obnovuje se po 30 s). */
   initialInfo: ResultboardInfo;
   initialInfoEtag: string;
+  /**
+   * Testovací náhled `?test=1` (ověřeno na serveru): data testu B+ z `/api/live/speaker/test`;
+   * jediný znak testu je podbarvený nadpis (layout beze změny).
+   */
+  preview?: boolean;
 }>;
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
@@ -65,10 +70,11 @@ export function McvvSpeakerScreen({
   serverNowMs,
   initialInfo,
   initialInfoEtag,
+  preview = false,
 }: Props) {
   const t = useTranslations("Speaker");
   const { snapshot, nowMs, updatedMs, stale } = useLiveSnapshot(
-    "/api/live/speaker",
+    preview ? "/api/live/speaker/test" : "/api/live/speaker",
     initial,
     initialEtag,
     serverNowMs,
@@ -377,7 +383,9 @@ export function McvvSpeakerScreen({
             <span>{t("brandBottom")}</span>
           </div>
         </div>
-        <h1 className={s.title}>{t("title")}</h1>
+        <h1 className={cx(s.title, preview && s.testTitle)} data-preview={preview || undefined}>
+          {t("title")}
+        </h1>
         <div className={s.legend}>
           <span>
             <i className={s.lgNew} />

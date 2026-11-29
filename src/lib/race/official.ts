@@ -81,6 +81,14 @@ async function previewFor(db: Db, year: number): Promise<OfficialPreview> {
   );
 }
 
+/**
+ * Náhled oficiálních výsledků z aktuálních časů ročníku (stejný výpočet jako stránka
+ * Oficiální výsledky) – pro testovací náhled `/results/9026?test=1`, kde se nic nezveřejňuje.
+ */
+export async function loadOfficialPreview(year: number): Promise<OfficialPreview> {
+  return previewFor(prisma, year);
+}
+
 async function stamps(db: Db, year: number) {
   const rows = await db.setting.findMany({
     where: { key: { in: [officialCheckKey(year), officialPublishedKey(year)] } },

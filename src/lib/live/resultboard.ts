@@ -2,8 +2,6 @@ import { getBuildInfo } from "@/lib/build-info";
 import { prisma } from "@/lib/db/client";
 import { partnerHref, partnerLogo } from "@/lib/partners/logos";
 
-import { encodeOnline } from "./online-results-core";
-import { ONLINE_RESULTS_CACHE_MS, loadOnlineSnapshot } from "./online-results";
 import {
   RESULTBOARD_CONFIG_KEY,
   RESULTBOARD_CONFIG_POLL_MS,
@@ -86,9 +84,3 @@ export const resultboardInfoCache = createBodyCache(
 
 /** HTTP cache jen pro přihlášené obrazovky; dřív bylo public kvůli Q134. */
 export const RESULTBOARD_INFO_CACHE_CONTROL = "private, no-cache";
-
-/** Snímek pro `?test=1` (jen přihlášení pořadatelé): jako ostrý, ale včetně testu. */
-export const resultboardTestCache = createBodyCache(
-  async () => encodeOnline(await loadOnlineSnapshot(new Date(), { includeTest: true })),
-  ONLINE_RESULTS_CACHE_MS,
-);

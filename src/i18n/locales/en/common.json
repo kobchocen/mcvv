@@ -4183,6 +4183,15 @@
       "cleanupAfterH": "Cleanup must be no earlier than the test end and at most 24 hours after zero."
     },
     "enabled": "Start tests automatically at the configured times",
+    "previewTitle": "Preview public pages with test data",
+    "previewHint": "The same pages as live, only with test data (year {year}) and a tinted heading. Only signed-in users with race-day access see them while the test runs; the public keeps seeing live data.",
+    "preview": {
+      "online": "Online results",
+      "resultboard": "Resultboard",
+      "speaker": "Speaker",
+      "official": "Official results",
+      "course": "Course overview"
+    },
     "activeTitle": "Active test",
     "noActive": "No test is running.",
     "startNow": "Start a test now (zero in 60 min)",

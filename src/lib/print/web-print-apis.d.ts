@@ -86,6 +86,8 @@ interface SerialPort {
   getInfo(): SerialPortInfo;
   open(options: { baudRate: number }): Promise<void>;
   close(): Promise<void>;
+  /** Chrome 103+: odejme oprávnění k portu, aby šel znovu vybrat v dialogu. */
+  forget?(): Promise<void>;
 }
 
 interface Serial {

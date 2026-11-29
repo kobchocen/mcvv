@@ -125,7 +125,8 @@ export async function GET() {
     const operators = await loadPunchOperators(
       state.pairs.flatMap((pair) => (pair.punch ? [pair.punch.entryKey] : [])),
     );
-    const rows = pairingRows(state.pairs, operators);
+    const names = new Map(roster.map((row) => [row.bib, row.runnerName]));
+    const rows = pairingRows(state.pairs, operators, names);
     // stejný výpočet jako Přehled trati (odstartoval / v cíli)
     const overview = courseOverview(
       stations,

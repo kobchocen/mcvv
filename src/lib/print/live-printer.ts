@@ -14,9 +14,9 @@ function errorName(cause: unknown): string {
   return cause && typeof cause === "object" && "name" in cause ? String(cause.name) : "";
 }
 
-const SERIAL_INFO_KEY = "mcvv.finishPrint.serialPort";
+export const SERIAL_INFO_KEY = "mcvv.finishPrint.serialPort";
 
-type Store = Pick<Storage, "getItem" | "setItem">;
+type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
 function sameInfo(a: SerialPortInfo, b: SerialPortInfo): boolean {
   return (
@@ -39,32 +39,76 @@ export function pickSavedSerialPort(
   return ports.length === 1 ? ports[0] : null;
 }
 
+/** Popis z getInfo(): USB vid:pid, Bluetooth SPP, nebo null, když prohlížeč nic neřekne. */
+export function serialPortLabel(info: SerialPortInfo | null | undefined): string | null {
+  if (!info) return null;
+  if (info.usbVendorId != null || info.usbProductId != null) {
+    const hex = (n: number | undefined) =>
+      n == null ? "????" : n.toString(16).toUpperCase().padStart(4, "0");
+    return `USB ${hex(info.usbVendorId)}:${hex(info.usbProductId)}`;
+  }
+  if (info.bluetoothServiceClassId != null && String(info.bluetoothServiceClassId) !== "") {
+    return `Bluetooth SPP (${info.bluetoothServiceClassId})`;
+  }
+  return null;
+}
+
+export function readSavedSerialInfo(store: Store | null): SerialPortInfo | null {
+  try {
+    return JSON.parse(store?.getItem(SERIAL_INFO_KEY) ?? "null") as SerialPortInfo | null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Vždy otevře systémový výběr portu (`requestPort`). Musí se volat jako první await
+ * z kliknutí obsluhy – jinak Chrome dialog neukáže (user gesture).
+ */
+export async function requestSerialPort(nav: Nav): Promise<SerialPort> {
+  const serial = nav.serial;
+  if (!serial) throw new LivePrintError("serial-unsupported");
+  try {
+    return await serial.requestPort();
+  } catch (cause) {
+    throw new LivePrintError(
+      errorName(cause) === "NotFoundError" ? "serial-cancelled" : "serial-open",
+    );
+  }
+}
+
+/** Zavře port a odejme oprávnění (`forget`), ať ho obsluha může vybrat znovu. */
+export async function forgetSerialPort(port: SerialPort, store: Store | null): Promise<void> {
+  try {
+    await port.close();
+  } catch {
+    /* už zavřený */
+  }
+  if (typeof port.forget === "function") await port.forget();
+  try {
+    store?.removeItem?.(SERIAL_INFO_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function connectSerial(
   nav: Nav,
   baud: LivePrintBaud,
   prompt: boolean,
   store: Store | null,
+  chosen: SerialPort | null = null,
 ): Promise<LivePrintConnection> {
   const serial = nav.serial;
   if (!serial) throw new LivePrintError("serial-unsupported");
-  let port: SerialPort | null;
-  if (prompt) {
-    try {
-      port = await serial.requestPort();
-    } catch (cause) {
-      throw new LivePrintError(
-        errorName(cause) === "NotFoundError" ? "serial-cancelled" : "serial-open",
-      );
+  let port: SerialPort | null = chosen;
+  if (!port) {
+    if (prompt) {
+      port = await requestSerialPort(nav);
+    } else {
+      port = pickSavedSerialPort(await serial.getPorts(), readSavedSerialInfo(store));
+      if (!port) throw new LivePrintError("no-saved-device");
     }
-  } else {
-    let saved: SerialPortInfo | null = null;
-    try {
-      saved = JSON.parse(store?.getItem(SERIAL_INFO_KEY) ?? "null") as SerialPortInfo | null;
-    } catch {
-      saved = null;
-    }
-    port = pickSavedSerialPort(await serial.getPorts(), saved);
-    if (!port) throw new LivePrintError("no-saved-device");
   }
   try {
     await port.open({ baudRate: baud });
@@ -88,7 +132,10 @@ export async function connectSerial(
   };
   serial.addEventListener("disconnect", onDisconnect);
   return {
-    label: `COM ${baud} Bd`,
+    label: (() => {
+      const detail = serialPortLabel(opened.getInfo());
+      return detail ? `COM ${baud} Bd · ${detail}` : `COM ${baud} Bd`;
+    })(),
     write: async (bytes) => {
       await writer.ready;
       await writer.write(bytes);
@@ -219,8 +266,9 @@ export function connectLivePrinter(
   baud: LivePrintBaud,
   prompt: boolean,
   store: Store | null,
+  chosenSerial: SerialPort | null = null,
 ): Promise<LivePrintConnection> {
-  if (transport === "serial") return connectSerial(nav, baud, prompt, store);
+  if (transport === "serial") return connectSerial(nav, baud, prompt, store, chosenSerial);
   if (transport === "bluetooth") return connectBluetooth(nav, prompt);
   return connectUsb(nav, prompt);
 }

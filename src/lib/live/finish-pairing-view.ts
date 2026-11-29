@@ -23,6 +23,10 @@ export type PairingRow = {
   operator?: string | null;
   /** Klik jiné stanice do `DOUBLE_PUNCH_MS` od předchozího – možná dvojí klik (záloha). */
   maybeDouble?: boolean;
+  /** Jméno ze startovky (null = číslo zatím není, nebo v ní není). */
+  runnerName?: string | null;
+  /** Čistý čas v sekundách (null = ještě nespárováno / nelze spočítat). */
+  time?: number | null;
 };
 
 /** Řádek pro obrazovku: navíc číslo, které zařízení ještě neodeslalo, a „příští“. */
@@ -59,10 +63,11 @@ export function stationOfKey(key: string | null | undefined): string | null {
   return match ? match[1]! : null;
 }
 
-/** Páry ze serveru → řádky fronty (jen co stanice potřebují: čas, číslo, stanice kliku). */
+/** Páry ze serveru → řádky fronty (čas, číslo, stanice kliku, jméno a čistý čas). */
 export function pairingRows(
   pairs: readonly FinishPair[],
   operators: ReadonlyMap<string, string> = new Map(),
+  names: ReadonlyMap<number, string> = new Map(),
 ): PairingRow[] {
   let previous: { at: number; ident: string | null } | null = null;
   return pairs.map((pair) => {
@@ -80,15 +85,18 @@ export function pairingRows(
       previous.ident !== null &&
       ident !== previous.ident;
     if (at !== null) previous = { at, ident };
+    const bib = pair.bib?.bib ?? null;
     return {
       position: pair.position,
       punchedAt: at,
-      bib: pair.bib?.bib ?? null,
+      bib,
       issues: pair.issues.filter((issue) => issue !== "missing-bib" && issue !== "missing-punch"),
       punchKey: key,
       station,
       operator,
       maybeDouble,
+      runnerName: bib !== null ? (names.get(bib) ?? null) : null,
+      time: pair.time,
     };
   });
 }
@@ -108,6 +116,10 @@ export type WatchQueueRow = {
   /** Ještě neodeslaný klik z tohoto zařízení. */
   pending: boolean;
   maybeDouble: boolean;
+  /** Jméno napárovaného závodníka (null = klik bez čísla). */
+  runnerName: string | null;
+  /** Čistý čas v sekundách (null = klik bez čísla / bez startu). */
+  time: number | null;
 };
 
 /**
@@ -137,6 +149,8 @@ export function watchQueue(
       operator: row.operator ?? null,
       pending: false,
       maybeDouble: Boolean(row.maybeDouble),
+      runnerName: row.runnerName ?? null,
+      time: row.time ?? null,
     });
   }
   for (const record of localById.values()) {
@@ -151,6 +165,8 @@ export function watchQueue(
       operator: null,
       pending: true,
       maybeDouble: false,
+      runnerName: null,
+      time: null,
     });
   }
   rows.sort((a, b) => a.at - b.at);

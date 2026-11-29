@@ -128,12 +128,20 @@ const fake = {
           ...reg,
           lines: lines
             .filter((line) => line.registrationId === reg.id)
-            .map((line) => ({ entryFee: line.entryFee, category: { entryFee: 300 } })),
+            .map((line) => ({
+              runnerId: line.runnerId,
+              entryFee: line.entryFee,
+              created: null,
+              category: { entryFee: 300 },
+            })),
         })),
   },
   payment: {
     findMany: async ({ where }: { where: { year: number } }) =>
       payments.filter((payment) => payment.year === where.year),
+  },
+  registrationMeta: {
+    findMany: async () => [],
   },
 } as unknown as Db;
 
@@ -146,6 +154,11 @@ describe("startovka = jen zaplacené přihlášky s číslem", () => {
     );
     assert.equal(roster[0]!.runnerName, "Běžec 1");
     assert.equal(roster[0]!.clubName, "Testovací klub");
+  });
+
+  it("keeps a confirmed entry without a payment on the start list", async () => {
+    const roster = await loadRoster(YEAR, { db: fake });
+    assert.ok(roster.some((entry) => entry.bib === 14));
   });
 
   it("loadRoster filters a bib range (start corridor)", async () => {

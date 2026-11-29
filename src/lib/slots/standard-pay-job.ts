@@ -4,8 +4,7 @@ import { paymentRegistrationId } from "@/lib/admin/parse";
 import { systemAuditMeta } from "@/lib/audit/log";
 import { prisma } from "@/lib/db/client";
 import { freeConfirmRedirected } from "@/lib/entries/auto-confirm";
-import { cancellationDetail } from "@/lib/entries/cancel-core";
-import { entryTarget } from "@/lib/entries/changes-core";
+import { applyAutoCancel } from "@/lib/slots/auto-cancel-apply";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 import { currentRaceYear } from "@/lib/entries/year";
 import { env } from "@/lib/env";
@@ -28,6 +27,7 @@ import {
 import {
   renderAutoCancelMail,
   renderStandardPayMail,
+  renderUnpaidDroppedMail,
   type StandardPayMailInput,
 } from "./standard-pay-render";
 
@@ -94,12 +94,13 @@ export async function runStandardPayment(options: {
 
   const [regs, payments, metas] = await Promise.all([
     prisma.registration.findMany({
-      where: { year, status: ENTRY_STATUS.unpaid },
+      where: { year, status: { in: [ENTRY_STATUS.unpaid, ENTRY_STATUS.partial] } },
       include: {
         lines: {
           select: {
             runnerId: true,
             entryFee: true,
+            created: true,
             runner: { select: { name: true } },
             category: { select: { name: true } },
           },
@@ -203,13 +204,7 @@ export async function runStandardPayment(options: {
       result.cancelled += 1;
       continue;
     }
-    const cancelled = await prisma.$transaction(async (tx) => {
-      // Zabrat: jen když je přihláška pořád nezaplacená (platba mezitím → stav 3, nerušit).
-      const claimed = await tx.registration.updateMany({
-        where: { year, id: reg.id, status: ENTRY_STATUS.unpaid },
-        data: { status: ENTRY_STATUS.cancelled },
-      });
-      if (claimed.count !== 1) return false;
+    const outcome = await prisma.$transaction(async (tx) => {
       const paidNow = (
         await tx.payment.findMany({
           where: { year },
@@ -218,36 +213,42 @@ export async function runStandardPayment(options: {
       )
         .filter((payment) => paymentRegistrationId(payment.registrationId) === reg.id)
         .reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
-      await tx.registrationLine.deleteMany({ where: { year, registrationId: reg.id } });
-      await tx.registrationMeta.upsert({
-        where: { year_id: { year, id: reg.id } },
-        create: { year, id: reg.id, autoCancelledAt: now },
-        update: { autoCancelledAt: now },
+      return applyAutoCancel(tx, {
+        year,
+        id: reg.id,
+        name: reg.name,
+        lines: reg.lines,
+        paid: paidNow,
+        now,
+        actor: SYSTEM_ACTOR,
+        meta: systemAuditMeta(
+          "standard-pay-job",
+          "entry.cancelled",
+          `registration:${year}/${reg.id}`,
+        ),
+        auto: "unpaid_standard",
+        wasConfirmed: meta?.confirmedAt != null || reg.status === ENTRY_STATUS.confirmed,
+        confirmedAt: meta?.confirmedAt ?? null,
+        setAutoCancelledAt: true,
       });
-      await tx.auditLog.create({
-        data: {
-          ...SYSTEM_ACTOR,
-          action: "entry.cancelled",
-          target: entryTarget(year, reg.id),
-          meta: systemAuditMeta("standard-pay-job", "entry.cancelled", entryTarget(year, reg.id)),
-          detail: {
-            ...cancellationDetail({
-              year,
-              registrationId: reg.id,
-              registrationName: reg.name,
-              lines: reg.lines,
-              paid: paidNow,
-            }),
-            auto: "unpaid_standard",
-          },
-        },
-      });
-      return true;
     });
-    if (!cancelled) continue;
+    if (!outcome) continue;
     result.cancelled += 1;
     if (hasMailAddress(reg.email)) {
-      const mail = renderAutoCancelMail(mailInput);
+      const droppedInput = {
+        ...mailInput,
+        lines: outcome.dropped.map((line) => ({
+          runner: line.runner?.name ?? "",
+          fee: line.entryFee ?? 0,
+        })),
+      };
+      const mail =
+        outcome.plan === "drop_unpaid"
+          ? renderUnpaidDroppedMail({
+              ...droppedInput,
+              kept: outcome.kept.map((line) => ({ runner: line.runner?.name ?? "" })),
+            })
+          : renderAutoCancelMail(droppedInput);
       await enqueueMail({
         ...mail,
         subject: subjectFor(reg.email, mail.subject),

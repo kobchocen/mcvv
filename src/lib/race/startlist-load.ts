@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
-import { ENTRY_STATUS, validRegistrationIds } from "@/lib/entries/status";
+import { ENTRY_STATUS, paidRunnerIds } from "@/lib/entries/status";
 
 import { loadRoster } from "./roster";
 import type { SpecialStartSpec } from "./special-start";
@@ -166,7 +166,7 @@ export async function registrationMessageThreads(year: number): Promise<Map<numb
 }
 
 export async function loadAdminStartRows(year: number): Promise<AdminStartRow[]> {
-  const [lines, validIds, metas, specials, threads] = await Promise.all([
+  const [lines, paidIds, metas, specials, threads] = await Promise.all([
     prisma.registrationLine.findMany({
       where: { year },
       include: {
@@ -176,7 +176,7 @@ export async function loadAdminStartRows(year: number): Promise<AdminStartRow[]>
         registration: { select: { status: true, note: true } },
       },
     }),
-    validRegistrationIds(year),
+    paidRunnerIds(year),
     prisma.startLineMeta.findMany({ where: { year } }),
     loadSpecialStarts(year),
     registrationMessageThreads(year),
@@ -219,7 +219,7 @@ export async function loadAdminStartRows(year: number): Promise<AdminStartRow[]>
       categoryName: line.category.name,
       registrationId: line.registrationId,
       status: line.registration.status,
-      valid: validIds.has(line.registrationId),
+      valid: paidIds.has(line.runnerId),
       cancelled: line.registration.status === ENTRY_STATUS.cancelled,
       bib: line.bib && line.bib > 0 ? line.bib : null,
       locked: meta?.locked ?? false,

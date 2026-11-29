@@ -775,6 +775,8 @@
     "runnerName": "Ім’я та прізвище",
     "category": "Категорія",
     "fee": "Внесок",
+    "runnerPaid": "Сплачено",
+    "runnerUnpaid": "Не сплачено",
     "remove": "Видалити",
     "quickAddTitle": "{name}, {year} р. н.",
     "quickAdd": "Швидкий вибір",

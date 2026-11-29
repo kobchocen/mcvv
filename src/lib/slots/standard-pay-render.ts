@@ -100,6 +100,39 @@ export function renderStandardPayMail(input: StandardPayMailInput) {
   return { subject, ...renderBrandedEmail({ subject, site: input.site, htmlBlocks, text }) };
 }
 
+/** Nezaplacení běžci byli odhlášeni, zaplacení na přihlášce zůstávají. */
+export function renderUnpaidDroppedMail(
+  input: StandardPayMailInput & { kept: { runner: string }[] },
+) {
+  const subject = `MCVV ${input.year} – z přihlášky č. ${input.id} byli odhlášeni nezaplacení závodníci`;
+  const intro = `Dobrý den, u přihlášky č. ${input.id} jsme po lhůtě na zaplacení odhlásili nezaplacené závodníky. Zaplacení na přihlášce zůstávají.`;
+  const kept = input.kept.length
+    ? `Zůstávají: ${input.kept.map((row) => row.runner).join(", ")}.`
+    : "";
+  const refund = "Případný přeplatek vám vrátíme na účet, ze kterého platba přišla.";
+  const htmlBlocks = [
+    h2("Nezaplacení závodníci byli odhlášeni"),
+    p(escapeHtml(intro)),
+    p(`<strong>Odhlášení:</strong> ${escapeHtml(runnersText(input.lines))}`),
+    ...(kept ? [p(escapeHtml(kept))] : []),
+    p(escapeHtml(refund)),
+    p(escapeHtml(STANDARD_PAY_SIGNATURE)),
+  ];
+  const text = [
+    "Nezaplacení závodníci byli odhlášeni",
+    "",
+    intro,
+    "",
+    `Odhlášení: ${runnersText(input.lines)}`,
+    ...(kept ? ["", kept] : []),
+    "",
+    refund,
+    "",
+    STANDARD_PAY_SIGNATURE,
+  ].join("\n");
+  return { subject, ...renderBrandedEmail({ subject, site: input.site, htmlBlocks, text }) };
+}
+
 /** Oznámení o automatickém zrušení nezaplacené přihlášky po lhůtě. */
 export function renderAutoCancelMail(input: StandardPayMailInput) {
   const subject = `MCVV ${input.year} – přihláška č. ${input.id} byla zrušena (nezaplaceno)`;

@@ -7,11 +7,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ENTRY_STATUS } from "./status-codes";
-import { nextStatus } from "./status";
+import { nextStatus, nextStatusFromAllocation } from "./status";
+import { allocatePayments } from "./line-payment";
 
-test("potvrzená + přidaný běžec → nedoplaceno (i když byla potvrzená)", () => {
-  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, true), ENTRY_STATUS.unpaid);
-  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, false), ENTRY_STATUS.unpaid);
+test("potvrzená + přidaný běžec → částečně zaplacená (zaplacení běžci zůstávají)", () => {
+  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, true), ENTRY_STATUS.partial);
+  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, false), ENTRY_STATUS.partial);
+  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 0, true), ENTRY_STATUS.unpaid);
+  assert.equal(nextStatus(ENTRY_STATUS.unpaid, 2, 500, 250), ENTRY_STATUS.partial);
 });
 
 test("dřív potvrzená po doplacení → zase Potvrzená (5), ne Zaplacená", () => {
@@ -34,4 +37,35 @@ test("potvrzená s odebraným běžcem (zaplaceno víc než startovné) zůstáv
 test("zrušená a prázdná přihláška se příznakem potvrzení nemění", () => {
   assert.equal(nextStatus(ENTRY_STATUS.cancelled, 2, 500, 500, true), ENTRY_STATUS.cancelled);
   assert.equal(nextStatus(ENTRY_STATUS.unpaid, 0, 0, 500, true), ENTRY_STATUS.empty);
+});
+
+test("potvrzená bez platby zůstává potvrzená; dohlášený běžec ji nechá částečnou", () => {
+  const before = new Date("2026-11-01T10:00:00Z");
+  const confirmedAt = new Date("2026-11-10T12:00:00Z");
+  const after = new Date("2026-11-20T10:00:00Z");
+  const confirm = { confirmed: true, confirmedAt };
+  const onlyConfirmed = allocatePayments(
+    [
+      { runnerId: "a", fee: 250, created: before },
+      { runnerId: "b", fee: 250, created: before },
+    ],
+    0,
+    confirm,
+  );
+  assert.equal(
+    nextStatusFromAllocation(ENTRY_STATUS.confirmed, 500, 0, onlyConfirmed, true),
+    ENTRY_STATUS.confirmed,
+  );
+  const withAdded = allocatePayments(
+    [
+      { runnerId: "a", fee: 250, created: before },
+      { runnerId: "b", fee: 250, created: after },
+    ],
+    0,
+    confirm,
+  );
+  assert.equal(
+    nextStatusFromAllocation(ENTRY_STATUS.confirmed, 500, 0, withAdded, true),
+    ENTRY_STATUS.partial,
+  );
 });

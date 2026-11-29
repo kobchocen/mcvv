@@ -49,6 +49,8 @@ import { loadClubOptions } from "@/lib/entries/club";
 import { clubOptionValue } from "@/lib/entries/club-options";
 import { createLineFeeResolver } from "@/lib/entries/fee";
 import { registrationFee, sumPayments } from "@/lib/entries/fee-total";
+import { allocatePayments, paidRunnerIdSet } from "@/lib/entries/line-payment";
+import { confirmCoverage } from "@/lib/entries/status";
 import { loadMyEntry } from "@/lib/entries/load";
 import { isNewbie } from "@/lib/entries/newbie";
 import { loadAccountPromotionOptOut } from "@/lib/entries/account-promotion";
@@ -160,8 +162,18 @@ async function EntryBody({
     loadClubOptions(),
     getMessageSettings(),
   ]);
-  const { year, open, deadline, registration, cancelled, past, quick, quickHidden, payments } =
-    entry;
+  const {
+    year,
+    open,
+    deadline,
+    registration,
+    confirmedAt,
+    cancelled,
+    past,
+    quick,
+    quickHidden,
+    payments,
+  } = entry;
   const { slot, writable, entries, locked, slots, awaiting } = entry;
   // Q346: formuláře jen u přihlášky, kterou lze měnit (běžící termín); jinak jen čtení.
   const editable = open && writable;
@@ -237,6 +249,20 @@ async function EntryBody({
   }
   const fee = registration ? registrationFee(registration.lines) : 0;
   const paid = sumPayments(payments);
+  const paidIds = registration
+    ? paidRunnerIdSet(
+        allocatePayments(
+          registration.lines.map((line) => ({
+            runnerId: line.runnerId,
+            fee: line.entryFee ?? 0,
+            created: line.created,
+          })),
+          paid,
+          confirmCoverage(registration.status, confirmedAt),
+        ),
+      )
+    : new Set<string>();
+
   const due = fee - paid;
   const receiptReady =
     !!registration &&
@@ -634,6 +660,15 @@ async function EntryBody({
                             {feeReasons.get(line.runnerId)}
                           </span>
                         ) : null}
+                        <span
+                          className={
+                            paidIds.has(line.runnerId)
+                              ? "ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                              : "ml-2 text-xs font-medium text-red-700 dark:text-red-300"
+                          }
+                        >
+                          {paidIds.has(line.runnerId) ? copy("runnerPaid") : copy("runnerUnpaid")}
+                        </span>
                       </span>
                     </td>
                     <td className="col-start-2 row-start-1 -mr-2 -mt-2 md:m-0 md:table-cell md:py-2.5">

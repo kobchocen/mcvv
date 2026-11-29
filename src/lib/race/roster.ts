@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db/client";
-import { validRegistrationIds } from "@/lib/entries/status";
+import { paidRunnerIds } from "@/lib/entries/status";
 import { isShadowYear } from "@/lib/testmode/config-core";
 import { loadTestRoster } from "@/lib/testmode/roster";
 
@@ -38,7 +38,7 @@ export async function loadRoster(
   // Stínový ročník testovacího režimu (B+): startovka z `mcvv_test_start`, ostrá data se nečtou.
   if (isShadowYear(year)) return loadTestRoster(null, options.bib);
   const db = options.db ?? prisma;
-  const [lines, valid] = await Promise.all([
+  const [lines, paid] = await Promise.all([
     db.registrationLine.findMany({
       where: { year, bib: { gt: 0, ...options.bib } },
       select: {
@@ -52,10 +52,10 @@ export async function loadRoster(
       },
       orderBy: [{ bib: "asc" }, { runnerId: "asc" }],
     }),
-    validRegistrationIds(year, db),
+    paidRunnerIds(year, db),
   ]);
   return lines
-    .filter((line) => valid.has(line.registrationId))
+    .filter((line) => paid.has(line.runnerId))
     .map((line) => ({
       bib: line.bib!,
       runnerId: line.runnerId,
@@ -78,12 +78,12 @@ export async function rosterHasBib(db: Db, year: number, bib: number): Promise<b
   if (isShadowYear(year)) return (await loadTestRoster(null, { in: [bib] })).length > 0;
   const lines = await db.registrationLine.findMany({
     where: { year, bib },
-    select: { registrationId: true },
+    select: { registrationId: true, runnerId: true },
   });
   if (lines.length === 0) return false;
   const ids = [...new Set(lines.map((line) => line.registrationId))];
-  const valid = await validRegistrationIds(year, db, ids);
-  return ids.some((id) => valid.has(id));
+  const paid = await paidRunnerIds(year, db, ids);
+  return lines.some((line) => paid.has(line.runnerId));
 }
 
 /**

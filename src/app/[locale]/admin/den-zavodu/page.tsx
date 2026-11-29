@@ -8,7 +8,7 @@ import { finishStationHref, visibleFinishStations } from "@/lib/live/finish-link
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
 import { openableSplitStations } from "@/lib/live/station-links";
-import { TEST_PREVIEW_QUERY } from "@/lib/testmode/preview-core";
+import { TEST_PREVIEW_QUERY, testPreviewHref } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 import { Link, type Locale } from "@/i18n/routing";
 
@@ -244,6 +244,16 @@ export default async function RaceDayPage({ params }: PageProps) {
               >
                 {copy("speakerOpen")}
               </Link>
+              {/* živé výsledky (ne archivní /results); za testu náhled testu */}
+              <a
+                className={buttonClass}
+                href={`/${locale}${testRunning ? testPreviewHref("/vysledky/online") : "/vysledky/online"}`}
+                target="_blank"
+                rel="noopener"
+                data-testid="live-results-link"
+              >
+                {copy(testRunning ? "liveResultsOpenTest" : "liveResultsOpen")}
+              </a>
             </div>
           </section>
         ) : null}

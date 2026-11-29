@@ -2388,6 +2388,7 @@
     "colAuthor": "Author",
     "onlineLink": "“Online results” link on the website",
     "onlineLinkOwn": "own online results",
+    "onlineLinkTest": "live results of the test",
     "onlineLinkOverride": "emergency URL from Settings overrides the own online results",
     "setupTitle": "Stations and rehearsal",
     "stations": "Split stations",
@@ -2945,6 +2946,8 @@
     "speakerTitle": "Speaker screen",
     "speakerIntro": "Full-screen live results of all 13 categories (top 10, M1 / M2 / Finish), latest passages and runner search by bib or name. Built for 4K and 1080p TVs, refreshes by itself.",
     "speakerOpen": "Open the speaker screen",
+    "liveResultsOpen": "Live results",
+    "liveResultsOpenTest": "Live results of the test",
     "resultboardTitle": "Resultboard – finish area screens",
     "resultboardIntro": "Live results on the TVs at the finish (replaces the OFB board). Public addresses without login; category split and other settings in Live results.",
     "resultboardOpen": "Open resultboard",
@@ -4175,6 +4178,7 @@
     "restore": "Restore"
   },
   "OfficialAdmin": {
+    "testNote": "A test is running: this page works with the test data (edition {year}). The check and publication apply only to this test run – nothing is written to the real results. The test's official results appear only after publishing here.",
     "title": "Official results",
     "heading": "Official results {year}",
     "intro": "Results come from the finish times (net time from the start-list slot, late starts are not corrected). The chief referee checks and confirms the preview; publishing writes the year's results, recalculates records and closes the public live results.",
@@ -4308,13 +4312,13 @@
     },
     "enabled": "Start tests automatically at the configured times",
     "previewTitle": "Preview public pages with test data",
-    "previewHint": "The same pages as live, only with test data (year {year}) and a tinted heading. Only signed-in users with race-day access see them while the test runs; the public keeps seeing live data.",
+    "previewHint": "The same pages as live, only with test data (year {year}) and a tinted heading. Only signed-in users with race-day access see them while the test runs; the public keeps seeing live data. The test's official results appear only after the chief referee's check and publication in Race day › Official results (same as live).",
     "startlistPdf": "Test start list (PDF)",
     "preview": {
-      "online": "Online results",
+      "online": "Live results (online)",
       "resultboard": "Resultboard",
       "speaker": "Speaker",
-      "official": "Official results",
+      "official": "Official results (archive, only after publishing)",
       "course": "Course overview"
     },
     "activeTitle": "Active test",

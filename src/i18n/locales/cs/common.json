@@ -2388,6 +2388,7 @@
     "colAuthor": "Autor",
     "onlineLink": "Odkaz „Online výsledky“ na webu",
     "onlineLinkOwn": "vlastní online výsledky",
+    "onlineLinkTest": "živé výsledky testu",
     "onlineLinkOverride": "nouzová URL z Nastavení přebíjí vlastní online výsledky",
     "setupTitle": "Stanoviště a zkouška nanečisto",
     "stations": "Stanoviště splitmakerů",
@@ -2945,6 +2946,8 @@
     "speakerTitle": "Obrazovka pro speakera",
     "speakerIntro": "Celoobrazovkové průběžné výsledky všech 13 kategorií (top 10, M1 / M2 / Cíl), poslední průchody a vyhledání běžce podle čísla nebo jména. Pro televizi 4K i 1080p, obnovuje se sama.",
     "speakerOpen": "Otevřít obrazovku speakera",
+    "liveResultsOpen": "Živé výsledky",
+    "liveResultsOpenTest": "Živé výsledky testu",
     "resultboardTitle": "Resultboard – obrazovky v cíli",
     "resultboardIntro": "Průběžné výsledky na televizích v cíli (náhrada tabule OFB). Veřejné adresy bez přihlášení; rozdělení kategorií a další nastavení v Živých výsledcích.",
     "resultboardOpen": "Otevřít resultboard",
@@ -4175,6 +4178,7 @@
     "restore": "Obnovit"
   },
   "OfficialAdmin": {
+    "testNote": "Běží test: stránka pracuje s daty testu (ročník {year}). Kontrola a zveřejnění platí jen pro tento běh testu – do ostrých výsledků se nic nezapíše. Oficiální výsledky testu se ukážou až po zveřejnění tady.",
     "title": "Oficiální výsledky",
     "heading": "Oficiální výsledky {year}",
     "intro": "Výsledky se berou z cílových časů (čistý čas od startu podle startovky, pozdní start se neopravuje). Hlavní rozhodčí zkontroluje náhled a potvrdí ho; zveřejnění zapíše výsledky ročníku, přepočítá rekordy a zavře veřejné živé výsledky.",
@@ -4308,13 +4312,13 @@
     },
     "enabled": "Spouštět testy automaticky v nastavených časech",
     "previewTitle": "Náhled veřejných stránek s daty testu",
-    "previewHint": "Stejné stránky jako ostré, jen s daty testu (ročník {year}) a podbarveným nadpisem. Vidí je jen přihlášení s přístupem k Den závodu během testu; veřejnost dál ostrá data.",
+    "previewHint": "Stejné stránky jako ostré, jen s daty testu (ročník {year}) a podbarveným nadpisem. Vidí je jen přihlášení s přístupem k Den závodu během testu; veřejnost dál ostrá data. Oficiální výsledky testu se ukážou až po kontrole hlavním rozhodčím a zveřejnění v Den závodu › Oficiální výsledky (stejně jako ostře).",
     "startlistPdf": "Startovka testu (PDF)",
     "preview": {
-      "online": "Online výsledky",
+      "online": "Živé výsledky (online)",
       "resultboard": "Resultboard",
       "speaker": "Speaker",
-      "official": "Oficiální výsledky",
+      "official": "Oficiální výsledky (archiv, až po zveřejnění)",
       "course": "Přehled trati"
     },
     "activeTitle": "Aktivní test",

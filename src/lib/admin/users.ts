@@ -8,7 +8,12 @@ import { notifyRoleChange } from "@/lib/admin/role-change-notify";
 import type { RoleChange, RoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { setUserGrants, syncLegacyRoleGrants } from "@/lib/admin/role-grants";
 import { writeAudit } from "@/lib/audit/log";
-import { isUserRole, validateRoleChange, type RoleChangeError } from "@/lib/auth/roles";
+import {
+  isUserRole,
+  simpleRoleChangeError,
+  validateRoleChange,
+  type RoleChangeError,
+} from "@/lib/auth/roles";
 import { isStaffRoleCode, validateGrantsChange } from "@/lib/auth/staff-roles";
 import { prisma } from "@/lib/db/client";
 import { hasStartCorridorRole } from "@/lib/live/prestarter-core";
@@ -32,9 +37,14 @@ export async function changeUserRole(formData: FormData): Promise<void> {
   const userId = Number.parseInt(String(formData.get("userId") ?? ""), 10);
   const newRole = String(formData.get("role") ?? "");
   const back = String(formData.get("back") ?? "");
+  const access = await getAccess();
 
   let outcome: Outcome = { ok: false, error: "not_found" };
-  if (Number.isSafeInteger(userId) && userId > 0) {
+  const blocked = simpleRoleChangeError({ v2: access.v2, newRole });
+  if (blocked) {
+    // Ve v2, nebo při prázdné / neplatné roli, nic nezapisuj.
+    outcome = { ok: false, error: blocked };
+  } else if (Number.isSafeInteger(userId) && userId > 0) {
     outcome = await prisma.$transaction(async (tx): Promise<Outcome> => {
       // Zamknout adminy (a cílový účet), ať je počet adminů platný až do commitu.
       await tx.$queryRaw`SELECT id FROM mcvv_user WHERE role = 'admin' OR id = ${userId} FOR UPDATE`;

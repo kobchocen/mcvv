@@ -3,6 +3,7 @@
 import { ConfirmSubmitButton } from "@/components/molecules/confirm-dialog";
 import { changeUserRole } from "@/lib/admin/users";
 import { fillTemplate } from "@/lib/format/template";
+import { selectedRoleValue, shouldSubmitRoleChange } from "./mcvv-admin-role-form-core";
 
 export type McvvAdminRoleFormProps = {
   userId: number;
@@ -17,6 +18,8 @@ export type McvvAdminRoleFormProps = {
   confirmButton: string;
   submitLabel: string;
   selectLabel: string;
+  /** Popisek prázdné volby, když aktuální role není mezi možnostmi. */
+  emptyLabel: string;
   /** Aktuální filtry (query string), aby se po uložení vrátily. */
   back: string;
   disabled?: boolean;
@@ -32,13 +35,16 @@ export function McvvAdminRoleForm({
   confirmButton,
   submitLabel,
   selectLabel,
+  emptyLabel,
   back,
   disabled,
 }: McvvAdminRoleFormProps) {
-  /** Text dialogu podle vybrané role; beze změny role se nic neodesílá (null). */
+  const selected = selectedRoleValue(currentRole, roles);
+
+  /** Text dialogu podle vybrané role; prázdná hodnota nebo beze změny se neodesílá (null). */
   const describe = (form: HTMLFormElement) => {
     const role = new FormData(form).get("role");
-    if (role === currentRole) return null;
+    if (!shouldSubmitRoleChange(role, currentRole)) return null;
     const label = roles.find((item) => item.value === role)?.label ?? String(role);
     return fillTemplate(confirmTemplate, { name: userName, role: label });
   };
@@ -49,11 +55,12 @@ export function McvvAdminRoleForm({
       <input type="hidden" name="back" value={back} />
       <select
         name="role"
-        defaultValue={currentRole}
+        defaultValue={selected}
         aria-label={selectLabel}
         disabled={disabled}
         className="h-9 border border-race-line bg-race-surface px-2 text-sm"
       >
+        {selected === "" ? <option value="">{emptyLabel}</option> : null}
         {roles.map((role) => (
           <option key={role.value} value={role.value}>
             {role.label}

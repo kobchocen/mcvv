@@ -2782,6 +2782,7 @@
     "colCreated": "Založen",
     "colRegistrations": "Přihlášek",
     "colRole": "Role",
+    "roleNone": "— bez role —",
     "change": "Změnit",
     "confirm": "Opravdu změnit roli uživatele {name} na „{role}“? Uživatel o změně dostane e-mail.",
     "you": "vy",

@@ -74,6 +74,8 @@ export const SECTION_RULES = {
   "entries.payments": { read: "staff", write: "staff" },
   "startlist.list": { read: "staff", write: "staff" },
   "startlist.print": { read: "staff", write: "staff" },
+  /** Tisky pro závodní kancelář a finanční odměny (MD-47): výchozí jen admin. */
+  prints: { read: "admin", write: "admin" },
   "raceControl.overview": { read: "raceday", write: "raceday" },
   "raceControl.start": { read: "staff", write: "admin" },
   "raceControl.live": { read: "staff", write: "admin" },

@@ -32,8 +32,6 @@ test("classifySplitWarning flags a runner already in the finish at a mid-course 
 test("classifySplitWarning flags a roster bib without a start mark, including DNS", () => {
   assert.equal(classifySplitWarning(104, "1", { ...field, finished: new Set() }), "not-started");
   assert.equal(classifySplitWarning(104, "3", { ...field, finished: new Set() }), "not-started");
-  // Na startu je zápis právě evidencí startu.
-  assert.equal(classifySplitWarning(104, "0", { ...field, finished: new Set() }), null);
 });
 
 test("classifySplitWarning is silent for a normal punch", () => {
@@ -108,15 +106,6 @@ test("webSplitNote composes the journal note after the planned start", () => {
       existingTime: 12,
     }),
     "unknown-bib;existing=12",
-  );
-  assert.equal(
-    webSplitNote({
-      knownBib: true,
-      hadStart: false,
-      alreadyFinished: false,
-      station: "0",
-    }),
-    null,
   );
 });
 

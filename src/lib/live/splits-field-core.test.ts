@@ -57,21 +57,3 @@ test("fieldCounts for the second split requires a punch at the previous one", ()
     finished: 1,
   });
 });
-
-test("fieldCounts at Start: previous segment is empty, passedHere is start checks", () => {
-  const counts = fieldCounts({
-    station: "0",
-    stations,
-    rosterBibs: [1, 2, 3],
-    startedBibs: new Set([1, 2]),
-    splits: [{ bib: 3, split: "1" }],
-  });
-  // 3 odstartoval podle mezičasu, ale startér ho neoznačil → v „prošlo u mě“ na Startu není.
-  assert.deepEqual(counts, {
-    waitingStart: 0,
-    started: 3,
-    previousSegment: 0,
-    passedHere: 2,
-    finished: 0,
-  });
-});

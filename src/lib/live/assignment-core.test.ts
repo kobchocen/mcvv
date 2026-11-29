@@ -18,8 +18,9 @@ const stations = [
 test("parseAssignment keeps valid station codes only (never the finish)", () => {
   assert.deepEqual(parseAssignment("31"), ["1", "3"]);
   assert.deepEqual(parseAssignment("19X%"), ["1"]);
-  // "0" = start (#203)
-  assert.deepEqual(parseAssignment("10"), ["0", "1"]);
+  // "0" = dřívější stanoviště Start (#203) – už se ignoruje (MD-49 bod 26)
+  assert.deepEqual(parseAssignment("10"), ["1"]);
+  assert.deepEqual(parseAssignment("0"), []);
   assert.deepEqual(parseAssignment(null), []);
   assert.deepEqual(parseAssignment(""), []);
 });
@@ -43,19 +44,14 @@ test("allowedStationsFor: staff all, splitmaker only assigned, others none", () 
   assert.deepEqual(allowedStationsFor("registrar", "1", stations), []);
 });
 
-test("start station is assignable like other stations (#203)", () => {
-  const withStartStations = [{ code: "0", label: "Start" }, ...stations];
-  assert.equal(assignmentFromForm(["0", "3"], withStartStations), "03");
-  // bez startu v nabídce se start nepřiřadí
+test("legacy start station 0 is never assignable (MD-49 bod 26)", () => {
+  assert.equal(assignmentFromForm(["0", "3"], stations), "3");
   assert.equal(assignmentFromForm(["0"], stations), null);
-  assert.deepEqual(allowedStationsFor("splitmaker", "0", withStartStations), [
-    withStartStations[0],
-  ]);
-  assert.deepEqual(allowedStationsFor("admin", null, withStartStations), withStartStations);
+  assert.deepEqual(allowedStationsFor("splitmaker", "0", stations), []);
+  assert.deepEqual(allowedStationsFor("splitmaker", "03", stations), [stations[1]]);
 });
 
-const withStart = [
-  { code: "0", label: "Start" },
+const all = [
   { code: "1", label: "1,3 km" },
   { code: "3", label: "2,7 km" },
 ];
@@ -63,7 +59,7 @@ const withStart = [
 test("resolveSplitStation: splitmaker is locked to the assigned split", () => {
   assert.equal(
     resolveSplitStation({
-      allowed: [withStart[1]],
+      allowed: [all[0]],
       allStations: false,
       urlCode: "3",
       savedCode: "0",
@@ -72,7 +68,7 @@ test("resolveSplitStation: splitmaker is locked to the assigned split", () => {
   );
   assert.equal(
     resolveSplitStation({
-      allowed: [withStart[1], withStart[2]],
+      allowed: [all[0], all[1]],
       allStations: false,
       urlCode: "3",
       savedCode: "1",
@@ -81,7 +77,7 @@ test("resolveSplitStation: splitmaker is locked to the assigned split", () => {
   );
   assert.equal(
     resolveSplitStation({
-      allowed: [withStart[1], withStart[2]],
+      allowed: [all[0], all[1]],
       allStations: false,
       urlCode: "0",
       savedCode: "3",
@@ -91,17 +87,18 @@ test("resolveSplitStation: splitmaker is locked to the assigned split", () => {
 });
 
 test("resolveSplitStation: admin uses URL, then saved, then the first allowed", () => {
+  // Šéf trati / admin bez ?split= začíná na prvním mezičase, ne na Startu (MD-49 bod 26)
   assert.equal(
-    resolveSplitStation({ allowed: withStart, allStations: true, urlCode: "3", savedCode: "1" }),
+    resolveSplitStation({ allowed: all, allStations: true, urlCode: "3", savedCode: "1" }),
     "3",
   );
   assert.equal(
-    resolveSplitStation({ allowed: withStart, allStations: true, urlCode: "x", savedCode: "1" }),
+    resolveSplitStation({ allowed: all, allStations: true, urlCode: "x", savedCode: "1" }),
     "1",
   );
   assert.equal(
-    resolveSplitStation({ allowed: withStart, allStations: true, urlCode: null, savedCode: null }),
-    "0",
+    resolveSplitStation({ allowed: all, allStations: true, urlCode: null, savedCode: null }),
+    "1",
   );
 });
 

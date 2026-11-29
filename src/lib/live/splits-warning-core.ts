@@ -2,7 +2,7 @@
  * Varování u zápisu mezičasu po plánovaném startu: číslo přijmeme, ale obsluhu upozorníme.
  * Před startem zůstává odmítnutí beze změny (řeší `checkPunch`).
  */
-import { FINISH_SPLIT, isStartStation } from "./stations";
+import { FINISH_SPLIT } from "./stations";
 
 export const SPLIT_WARNINGS = ["unknown-bib", "already-finished", "not-started"] as const;
 export type SplitWarning = (typeof SPLIT_WARNINGS)[number];
@@ -35,7 +35,7 @@ export function classifySplitWarning(
 ): SplitWarning | null {
   if (!field.roster.has(bib)) return "unknown-bib";
   if (station !== FINISH_SPLIT && field.finished.has(bib)) return "already-finished";
-  if (!isStartStation(station) && !field.started.has(bib)) return "not-started";
+  if (!field.started.has(bib)) return "not-started";
   return null;
 }
 

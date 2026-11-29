@@ -1,18 +1,19 @@
 import { isStaffRole, type UserRole } from "@/lib/auth/roles";
 import type { StaffRole } from "@/lib/auth/staff-roles";
 
-import { FINISH_SPLIT, isStationCode, type Station } from "./stations";
+import { FINISH_SPLIT, isSplitCode, type Station } from "./stations";
 
 /**
  * Přiřazení splitmakera ke stanovišti (čisté funkce). Uloženo v `mcvv_user.split_stations`
- * jako řetězec kódů ("1", "13", "0" = start). Admin a organizer smí na všechna stanoviště, splitmaker
- * jen na přiřazená (a jen ta, která jsou v `live_stations`), ostatní role nikam.
+ * jako řetězec kódů ("1", "13"); starý kód "0" (stanoviště Start) se ignoruje. Admin
+ * a organizer smí na všechna stanoviště, splitmaker jen na přiřazená (a jen ta, která jsou
+ * v `live_stations`), ostatní role nikam.
  */
 
-/** Kódy z uloženého řetězce: platné kódy stanovišť a start (bez cíle 9), bez duplicit, seřazené. */
+/** Kódy z uloženého řetězce: platné kódy mezičasů (bez cíle 9 a bez starého startu 0), seřazené. */
 export function parseAssignment(raw: string | null | undefined): string[] {
   return [...new Set((raw ?? "").split(""))]
-    .filter((code) => isStationCode(code) && code !== FINISH_SPLIT)
+    .filter((code) => isSplitCode(code) && code !== FINISH_SPLIT)
     .sort();
 }
 

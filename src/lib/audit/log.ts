@@ -59,6 +59,7 @@ export type AuditAction =
   | "sale.created"
   | "sale.paid_cash"
   | "sale.paid_bank_manual"
+  | "sale.paid_qr_manual"
   | "sale.cancelled"
   // E-mailová účtenka k prodejce (#223).
   | "sale.receipt_sent"

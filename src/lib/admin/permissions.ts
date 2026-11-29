@@ -250,7 +250,7 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     "raceControl.course": "read",
     "raceControl.live": "read",
     "screens.splits": "write",
-    "screens.speaker": "read",
+    // MD-49 A8: šéf trati speaker nevidí (jen trať a mezičasy).
     screens: "write",
   },
 };

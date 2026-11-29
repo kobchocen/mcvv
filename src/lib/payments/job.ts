@@ -154,7 +154,7 @@ async function processSaleTransaction(
   if (number === null || !(tx.amount > 0)) return null;
   const found: SaleSnapshot = await prisma.sale.findUnique({
     where: { year_number: { year, number } },
-    select: { id: true, total: true, status: true },
+    select: { id: true, total: true, status: true, bankTxId: true },
   });
   const decision = matchSaleTransaction(tx, year, () => found);
   if (decision.kind === "not_sale") return null;
@@ -168,7 +168,12 @@ async function processSaleTransaction(
       where: { id: bankTxId },
       data: {
         status: "dry_run",
-        reason: decision.kind === "unmatched" ? decision.reason : "would_match_sale",
+        reason:
+          decision.kind === "unmatched"
+            ? decision.reason
+            : decision.kind === "reconciled"
+              ? "would_reconcile_sale"
+              : "would_match_sale",
         note,
       },
     });
@@ -180,6 +185,22 @@ async function processSaleTransaction(
       data: { status: "unmatched", reason: decision.reason, note },
     });
     return "unmatched";
+  }
+  if (decision.kind === "reconciled") {
+    // A7: prodejka už je ručně potvrzená (QR viděné u zákazníka) – jen k ní připojit pohyb.
+    // Platba přihlášky vznikla už při ručním potvrzení, druhou nezakládáme.
+    const linked = await prisma.sale.updateMany({
+      where: { id: decision.saleId, status: "paid_bank", bankTxId: null },
+      data: { bankTxId },
+    });
+    const ok = linked.count === 1;
+    await prisma.bankTx.update({
+      where: { id: bankTxId },
+      data: ok
+        ? { status: "matched", reason: "sale_manual", note }
+        : { status: "unmatched", reason: "sale_paid", note },
+    });
+    return ok ? "matched" : "unmatched";
   }
   // Podmíněný zápis: mezitím mohla kancelář označit „zaplaceno hotově“ nebo stornovat.
   const outcome = await prisma.$transaction(async (db) => {

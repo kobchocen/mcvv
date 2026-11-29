@@ -2,7 +2,7 @@
  * Počty pro informační boxy na obrazovce Mezičasy: kdo čeká, kdo už běžel, kdo je
  * na předchozím úseku, kdo prošel touto kontrolou a kdo je v cíli.
  */
-import { byPosition, FINISH_SPLIT, isStartStation, type Station } from "./stations";
+import { byPosition, FINISH_SPLIT, type Station } from "./stations";
 
 export type FieldCounts = {
   waitingStart: number;
@@ -49,36 +49,25 @@ export function fieldCounts(input: {
     if (seen.get(bib)?.has(FINISH_SPLIT)) finished += 1;
   }
 
-  const course = byPosition(input.stations.filter((station) => !isStartStation(station.code)));
+  const course = byPosition(input.stations);
   const codes = course.map((station) => station.code);
-  const atStart = isStartStation(input.station);
 
-  let passedHere = 0;
-  if (atStart) {
-    for (const bib of roster) {
-      if (input.startedBibs.has(bib)) passedHere += 1;
-    }
-  } else {
-    const punched = new Set(
-      input.splits
-        .filter((row) => row.split === input.station && roster.has(row.bib))
-        .map((row) => row.bib),
-    );
-    passedHere = punched.size;
-  }
+  const passedHere = new Set(
+    input.splits
+      .filter((row) => row.split === input.station && roster.has(row.bib))
+      .map((row) => row.bib),
+  ).size;
 
   let previousSegment = 0;
-  if (!atStart) {
-    const index = codes.indexOf(input.station);
-    const later = index >= 0 ? [...codes.slice(index + 1), FINISH_SPLIT] : [FINISH_SPLIT];
-    const previous = index > 0 ? codes[index - 1] : null;
-    for (const bib of roster) {
-      if (!hasStarted(bib)) continue;
-      const got = seen.get(bib) ?? new Set<string>();
-      if (got.has(input.station)) continue;
-      if (later.some((code) => got.has(code))) continue;
-      if (previous === null || got.has(previous)) previousSegment += 1;
-    }
+  const index = codes.indexOf(input.station);
+  const later = index >= 0 ? [...codes.slice(index + 1), FINISH_SPLIT] : [FINISH_SPLIT];
+  const previous = index > 0 ? codes[index - 1] : null;
+  for (const bib of roster) {
+    if (!hasStarted(bib)) continue;
+    const got = seen.get(bib) ?? new Set<string>();
+    if (got.has(input.station)) continue;
+    if (later.some((code) => got.has(code))) continue;
+    if (previous === null || got.has(previous)) previousSegment += 1;
   }
 
   return {

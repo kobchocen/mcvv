@@ -7,6 +7,7 @@ import { Link, type Locale } from "@/i18n/routing";
 import { requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { courseOverview } from "@/lib/live/course-core";
+import { openableSplitStations } from "@/lib/live/station-links";
 import { getRaceContext, getStations } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
 import { loadRoster } from "@/lib/race/roster";
@@ -38,11 +39,12 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
   const previewCtx = await getTestPreviewContext(query.test);
   const preview = previewCtx !== null;
   const ctx = previewCtx ?? (await getRaceContext());
-  const [stations, roster, splits, starts] = await Promise.all([
+  const [stations, roster, splits, starts, splitLinks] = await Promise.all([
     getStations(),
     loadRoster(ctx.year),
     prisma.split.findMany({ where: { year: ctx.year }, select: { bib: true, split: true } }),
     prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
+    openableSplitStations(),
   ]);
   const overview = courseOverview(
     stations,
@@ -81,6 +83,23 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
             {t("heading", { year: ctx.year })}
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{t("intro")}</p>
+          {splitLinks.length > 0 ? (
+            <p
+              className="mt-3 flex flex-wrap items-center gap-3 text-sm"
+              data-testid="course-splits"
+            >
+              <span className="text-race-muted">{t("splitsOpen")}</span>
+              {splitLinks.map((station) => (
+                <Link
+                  key={station.code}
+                  href={{ pathname: "/mezicasy", query: { split: station.code } }}
+                  className="font-medium text-race-accent hover:underline"
+                >
+                  {station.label}
+                </Link>
+              ))}
+            </p>
+          ) : null}
         </div>
 
         <section className={box} data-testid="course-stats">

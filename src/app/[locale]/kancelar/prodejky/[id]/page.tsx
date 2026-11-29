@@ -13,6 +13,7 @@ import { canAccess } from "@/lib/admin/access";
 import { BANK_ACCOUNT, BANK_IBAN, spdPaymentQrSvg } from "@/lib/entries/spd";
 import {
   cancelSale,
+  confirmSaleQrPaidAction,
   markSalePaidBank,
   markSalePaidCash,
   reopenCartAction,
@@ -20,7 +21,7 @@ import {
 } from "@/lib/sales/actions";
 import { cartTotals, isSaleAwaitingPayment, isSaleOpen } from "@/lib/sales/cart-core";
 import { RECEIPT_LOCALES } from "@/lib/sales/receipt-mail";
-import { saleQrMessage } from "@/lib/sales/core";
+import { isSaleManualBankPaid, saleQrMessage } from "@/lib/sales/core";
 import { deskOwnsSale, getDeskMode } from "@/lib/sales/desk-mode";
 import { cashDeskPageSession } from "@/lib/sales/guard";
 import { getSale } from "@/lib/sales/sales";
@@ -42,7 +43,7 @@ const when = (d: Date | null) =>
   d ? d.toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }) : "–";
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-const FLASH_OK = new Set(["paid_cash", "paid_bank", "cancelled", "receipt"]);
+const FLASH_OK = new Set(["paid_cash", "paid_bank", "paid_qr", "cancelled", "receipt"]);
 const FLASH_ERR = new Set([
   "forbidden",
   "locked",
@@ -51,6 +52,7 @@ const FLASH_ERR = new Set([
   "not_closed",
   "invalid_email",
   "no_email",
+  "qr_confirm",
 ]);
 
 /**
@@ -83,6 +85,8 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
     ? await spdPaymentQrSvg({ amount: sale.total, vs: sale.vs, message: saleQrMessage(sale.vs) })
     : null;
   const btn = "h-14 w-full font-display text-lg font-bold";
+  // A7: ruční potvrzení QR smí každý, kdo v pokladně zapisuje (na rozdíl od admin-only převodu).
+  const canConfirmQr = awaiting && unpaid && (await canAccess("raceOffice.cash", "write"));
 
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
@@ -181,6 +185,14 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
                   <dd data-testid="sale-paid">
                     {sale.paidByName === "fio" ? t("paidByFio") : sale.paidByName},{" "}
                     {when(sale.paidAt)}
+                    {isSaleManualBankPaid(sale) ? (
+                      <span
+                        className="block text-xs text-race-muted"
+                        data-testid="sale-paid-manual"
+                      >
+                        {t("paidManualPendingBank")}
+                      </span>
+                    ) : null}
                   </dd>
                 </>
               ) : null}
@@ -299,6 +311,34 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
                   data-testid="mark-cash"
                 >
                   {t("markCash")}
+                </button>
+              </form>
+            ) : null}
+            {canConfirmQr ? (
+              <form
+                action={confirmSaleQrPaidAction}
+                className="grid gap-2 border border-emerald-600/50 p-3"
+                data-testid="mark-qr-form"
+              >
+                <input type="hidden" name="id" value={sale.id} />
+                <p className="text-xs text-race-muted">{t("markQrHint")}</p>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="confirm"
+                    value="1"
+                    required
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                    data-testid="mark-qr-confirm"
+                  />
+                  {t("markQrConfirm", { amount: czk(sale.total), vs: sale.vs })}
+                </label>
+                <button
+                  type="submit"
+                  className="h-12 w-full border border-emerald-700 bg-emerald-700/10 font-display text-base font-bold text-emerald-800 hover:bg-emerald-700/20 dark:text-emerald-300"
+                  data-testid="mark-qr"
+                >
+                  {t("markQr")}
                 </button>
               </form>
             ) : null}

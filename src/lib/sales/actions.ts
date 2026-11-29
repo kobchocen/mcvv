@@ -35,6 +35,7 @@ import {
 import type { OnsiteRunnerHit, OnsiteRunnerMatch } from "./onsite-runner-core";
 import {
   changeSaleStatus,
+  confirmSaleQrPaid,
   createSaleItem,
   getSale,
   sendSaleReceipt,
@@ -265,21 +266,28 @@ async function toSale(id: number, query: Record<string, string>): Promise<never>
   throw new Error("redirect");
 }
 
-async function changeStatus(formData: FormData, to: "paid_cash" | "paid_bank" | "cancelled") {
-  const session = await cashDeskActionSession(saleStatusSection(to));
+async function changeStatus(
+  formData: FormData,
+  to: "paid_cash" | "paid_bank" | "cancelled",
+  options: { qrManual?: boolean } = {},
+) {
+  const session = await cashDeskActionSession(
+    options.qrManual ? "raceOffice.cash" : saleStatusSection(to),
+  );
   const id = formInt(formData, "id");
   if (!id) return;
   if (!session) return toSale(id, { chyba: "forbidden" });
+  // A7: ruční potvrzení QR jen se zaškrtnutým potvrzením (i při přímém POSTu).
+  if (options.qrManual && formString(formData, "confirm") !== "1") {
+    return toSale(id, { chyba: "qr_confirm" });
+  }
   const sale = await getSale(id);
   if (!sale) return toSale(id, { chyba: "not_found" });
   // Vyřízení ostré prodejky jde kdykoli (platby převodem, storno chyb); testovací jen v testu.
   const outcome = await runForSaleYear(sale.year, async () => {
-    const result = await changeSaleStatus(
-      session,
-      id,
-      to,
-      formString(formData, "note") ?? undefined,
-    );
+    const result = options.qrManual
+      ? await confirmSaleQrPaid(session, id)
+      : await changeSaleStatus(session, id, to, formString(formData, "note") ?? undefined);
     // Účtenka (#223): po zaplacení ji pošleme automaticky, pokud prodejka má e-mail.
     const receipt =
       result === "ok" && to !== "cancelled" ? await sendSaleReceipt(session, id) : null;
@@ -290,8 +298,9 @@ async function changeStatus(formData: FormData, to: "paid_cash" | "paid_bank" | 
   const { result, receipt } = outcome;
   if (result === "ok" && !isShadowYear(sale.year)) revalidateEntries();
   if (result !== "ok") return toSale(id, { chyba: result });
-  if (receipt === "ok") return toSale(id, { ok: to, uctenka: "1" });
-  return toSale(id, { ok: to });
+  const flash = options.qrManual ? "paid_qr" : to;
+  if (receipt === "ok") return toSale(id, { ok: flash, uctenka: "1" });
+  return toSale(id, { ok: flash });
 }
 
 export async function markSalePaidCash(formData: FormData): Promise<void> {
@@ -300,6 +309,15 @@ export async function markSalePaidCash(formData: FormData): Promise<void> {
 
 export async function markSalePaidBank(formData: FormData): Promise<void> {
   await changeStatus(formData, "paid_bank");
+}
+
+/**
+ * A7: „Zaplaceno QR“ – obsluha viděla odeslanou platbu v bankovní aplikaci zákazníka.
+ * Každý s pokladnou, vyžaduje zaškrtnuté potvrzení; zámky jako ostatní vyřízení (testovací
+ * prodejka jen během testu).
+ */
+export async function confirmSaleQrPaidAction(formData: FormData): Promise<void> {
+  await changeStatus(formData, "paid_bank", { qrManual: true });
 }
 
 export async function cancelSale(formData: FormData): Promise<void> {

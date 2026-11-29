@@ -98,6 +98,8 @@ export type BankTxReason =
   | "already_confirmed"
   // Prodejky závodní kanceláře (#207): `sale` = spárováno na prodejku, ostatní k ruční kontrole.
   | "sale"
+  // A7: platba dorazila k prodejce, kterou kancelář už ručně potvrdila (QR u zákazníka).
+  | "sale_manual"
   | SaleMatchReason;
 
 export const REASON_LABELS: Record<BankTxReason, string> = {
@@ -113,6 +115,7 @@ export const REASON_LABELS: Record<BankTxReason, string> = {
   late: "platba po lhůtě – potvrdit ručně",
   already_confirmed: "už potvrzená přihláška (možný duplikát)",
   sale: "prodejka závodní kanceláře",
+  sale_manual: "prodejka potvrzená ručně v kanceláři (QR), platba dopárována",
   sale_not_found: "prodejka neexistuje",
   sale_amount: "jiná částka než na prodejce",
   sale_cancelled: "prodejka je stornovaná",

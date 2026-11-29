@@ -7,6 +7,7 @@ import {
   buildSaleLines,
   cartTotal,
   dailySummary,
+  isSaleManualBankPaid,
   matchSaleTransaction,
   parseSaleFilter,
   parseSaleItemInput,
@@ -159,6 +160,52 @@ describe("matchSaleTransaction", () => {
     });
     assert.deepEqual(un(550, "paid_cash"), { kind: "unmatched", reason: "sale_paid", saleId: 5 });
     assert.deepEqual(un(550, "paid_bank"), { kind: "unmatched", reason: "sale_paid", saleId: 5 });
+  });
+  it("A7: exact payment on a manually confirmed QR sale is reconciled, not a duplicate", () => {
+    const paid = (bankTxId: number | null, amount = 550) =>
+      matchSaleTransaction(tx(amount, "2026900001"), Y, () => ({
+        id: 5,
+        total: 550,
+        status: "paid_bank",
+        bankTxId,
+      }));
+    assert.deepEqual(paid(null), { kind: "reconciled", saleId: 5, amount: 550 });
+    // už spárovaná z Fio → druhá platba je možný duplikát
+    assert.deepEqual(paid(77), { kind: "unmatched", reason: "sale_paid", saleId: 5 });
+    // jiná částka → ruční kontrola
+    assert.deepEqual(paid(null, 500), { kind: "unmatched", reason: "sale_paid", saleId: 5 });
+    // hotovost se nikdy nedopárovává
+    assert.deepEqual(
+      matchSaleTransaction(tx(550, "2026900001"), Y, () => ({
+        id: 5,
+        total: 550,
+        status: "paid_cash",
+        bankTxId: null,
+      })),
+      { kind: "unmatched", reason: "sale_paid", saleId: 5 },
+    );
+    // testovací prodejky (9026) se s Fio nepárují vůbec
+    assert.deepEqual(
+      matchSaleTransaction(tx(550, "9026900001"), 9026, () => null),
+      {
+        kind: "not_sale",
+      },
+    );
+  });
+  it("A7: isSaleManualBankPaid", () => {
+    assert.equal(
+      isSaleManualBankPaid({ status: "paid_bank", bankTxId: null, paidByName: "Eva" }),
+      true,
+    );
+    assert.equal(
+      isSaleManualBankPaid({ status: "paid_bank", bankTxId: 3, paidByName: "fio" }),
+      false,
+    );
+    assert.equal(
+      isSaleManualBankPaid({ status: "paid_cash", bankTxId: null, paidByName: "Eva" }),
+      false,
+    );
+    assert.equal(isSaleManualBankPaid({ status: "unpaid", bankTxId: null }), false);
   });
   it("unknown sale number goes to manual review", () => {
     assert.deepEqual(

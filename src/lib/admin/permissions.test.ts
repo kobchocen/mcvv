@@ -249,6 +249,13 @@ describe("course_chief default split write on all stations", () => {
     assert.equal(defaultLevel("course_chief", "raceControl.live"), "read");
   });
 
+  it("MD-49 A8: Šéf trati nevidí speakera ani výsledkovou tabuli", () => {
+    assert.equal(defaultLevel("course_chief", "screens.speaker"), "none");
+    assert.equal(defaultLevel("course_chief", "screens.resultboard"), "none");
+    const allows = splitAllowsFor({ v2: true, role: "registrar", grants: ["course_chief"] });
+    assert.equal(allows("screens.speaker", "read"), false);
+  });
+
   it("v2: Šéf trati zapisuje na všechna stanoviště bez přiřazení", () => {
     const allows = splitAllowsFor({ v2: true, role: "registrar", grants: ["course_chief"] });
     assert.equal(allows("screens.splits", "write"), true);

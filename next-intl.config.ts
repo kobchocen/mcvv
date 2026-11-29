@@ -62,6 +62,7 @@ export default defineRouting({
     "/admin/newsletter/[id]": "/admin/newsletter/[id]",
     "/admin/platby": "/admin/platby",
     "/admin/tisk": "/admin/tisk",
+    "/admin/tisky": "/admin/tisky",
     "/admin/zpravy": "/admin/zpravy",
     "/admin/zpravy/[id]": "/admin/zpravy/[id]",
     "/admin/zpravy/dotazy": "/admin/zpravy/dotazy",

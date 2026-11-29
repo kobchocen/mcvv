@@ -4312,7 +4312,14 @@
     "finish": "Finish",
     "skipsTitle": "Skipped checkpoints ({count})",
     "skipsNone": "Nobody skipped a checkpoint.",
-    "skipRow": "{bib} {name} ({category}) – at “{at}” without: {missing}"
+    "skipRow": "{bib} {name} ({category}) – at “{at}” without: {missing}",
+    "passagesTitle": "Passages: {label} ({count})",
+    "passagesEmpty": "No records at this checkpoint yet.",
+    "passagesClose": "Close the list",
+    "colBib": "Number",
+    "colName": "Name",
+    "colTime": "Time",
+    "unknownName": "unknown number"
   },
   "TestMode": {
     "title": "Test mode – settings",

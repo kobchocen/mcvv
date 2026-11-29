@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { courseOverview } from "./course-core";
+import { courseOverview, coursePointPassages, parseCoursePoint } from "./course-core";
 import type { Station } from "./stations";
 
 const stations: Station[] = [
@@ -49,5 +49,41 @@ describe("course overview (#316)", () => {
   it("first checkpoint alone is never a skip", () => {
     const o = courseOverview(stations, [runner(1)], [{ bib: 1, split: "1" }], new Set());
     assert.deepEqual(o.skips, []);
+  });
+  it("parseCoursePoint accepts only known checkpoint codes", () => {
+    const allowed = new Set(["1", "a", "9"]);
+    assert.equal(parseCoursePoint("1", allowed), "1");
+    assert.equal(parseCoursePoint(["a", "1"], allowed), "a");
+    assert.equal(parseCoursePoint("3", allowed), null);
+    assert.equal(parseCoursePoint("", allowed), null);
+    assert.equal(parseCoursePoint(undefined, allowed), null);
+  });
+  it("lists passages at a checkpoint from newest to oldest, with name and time", () => {
+    const runners = [1, 2, 3].map(runner);
+    const t = (iso: string) => new Date(iso);
+    const splits = [
+      { bib: 1, split: "1", time: 410, created: t("2026-11-29T09:02:00Z") },
+      { bib: 2, split: "1", time: 390, created: t("2026-11-29T09:05:00Z") },
+      { bib: 3, split: "1", time: 500, created: t("2026-11-29T09:04:00Z") },
+      { bib: 1, split: "3", time: 900, created: t("2026-11-29T09:10:00Z") },
+      { bib: 99, split: "1", time: 450, created: t("2026-11-29T09:06:00Z") },
+      { bib: 4, split: "1", time: 800, created: null },
+    ];
+    const rows = coursePointPassages(runners, splits, "1");
+    assert.deepEqual(
+      rows.map((r) => [r.bib, r.name, r.time, r.categoryId]),
+      [
+        [99, "", 450, null],
+        [2, "B2", 390, "A"],
+        [3, "B3", 500, "A"],
+        [1, "B1", 410, "A"],
+        [4, "", 800, null],
+      ],
+    );
+    assert.deepEqual(
+      coursePointPassages(runners, splits, "3").map((r) => r.bib),
+      [1],
+    );
+    assert.deepEqual(coursePointPassages(runners, splits, "a"), []);
   });
 });

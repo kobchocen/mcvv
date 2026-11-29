@@ -4312,7 +4312,14 @@
     "finish": "Cíl",
     "skipsTitle": "Vynechané kontroly ({count})",
     "skipsNone": "Nikdo nevynechal kontrolu.",
-    "skipRow": "{bib} {name} ({category}) – na „{at}“ bez: {missing}"
+    "skipRow": "{bib} {name} ({category}) – na „{at}“ bez: {missing}",
+    "passagesTitle": "Průchody: {label} ({count})",
+    "passagesEmpty": "Zatím žádný záznam na této kontrole.",
+    "passagesClose": "Zavřít seznam",
+    "colBib": "Číslo",
+    "colName": "Jméno",
+    "colTime": "Čas",
+    "unknownName": "neznámé číslo"
   },
   "TestMode": {
     "title": "Testovací režim – nastavení",

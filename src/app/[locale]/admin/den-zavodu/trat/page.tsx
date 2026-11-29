@@ -6,10 +6,11 @@ import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { Link, type Locale } from "@/i18n/routing";
 import { requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
-import { courseOverview } from "@/lib/live/course-core";
+import { courseOverview, coursePointPassages, parseCoursePoint } from "@/lib/live/course-core";
 import { openableSplitStations } from "@/lib/live/station-links";
 import { getStations } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
+import { formatRaceTime } from "@/lib/live/start-time";
 import { loadRoster } from "@/lib/race/roster";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 const box = "grid gap-4 border border-race-line/60 bg-race-surface/40 p-5";
 
 /** Přehled pro šéfa trati (#316): průchody kontrolami a vynechané kontroly. */
-export default async function CourseOverviewPage({ params }: PageProps) {
+export default async function CourseOverviewPage({ params, searchParams }: PageProps) {
   const { locale: requestedLocale } = await params;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
@@ -39,19 +40,22 @@ export default async function CourseOverviewPage({ params }: PageProps) {
   // jako stanice, Start a cíl – bez `?test=1` (ten dál funguje, jen nic nemění).
   const ctx = await getLiveRaceContext();
   const preview = ctx.testRunId != null;
+  const sp = await searchParams;
   const [stations, roster, splits, starts, splitLinks] = await Promise.all([
     getStations(),
     loadRoster(ctx.year),
-    prisma.split.findMany({ where: { year: ctx.year }, select: { bib: true, split: true } }),
+    prisma.split.findMany({
+      where: { year: ctx.year },
+      select: { bib: true, split: true, time: true, created: true },
+    }),
     prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
     openableSplitStations(),
   ]);
-  const overview = courseOverview(
-    stations,
-    roster.map((r) => ({ bib: r.bib, name: r.runnerName, categoryId: r.categoryId })),
-    splits,
-    new Set(starts.map((s) => s.bib)),
-  );
+  const runners = roster.map((r) => ({ bib: r.bib, name: r.runnerName, categoryId: r.categoryId }));
+  const overview = courseOverview(stations, runners, splits, new Set(starts.map((s) => s.bib)));
+  const allowed = new Set([...overview.points.map((point) => point.code), FINISH_SPLIT]);
+  const selected = parseCoursePoint(sp.split, allowed);
+  const passages = selected ? coursePointPassages(runners, splits, selected) : [];
   const label = (code: string) =>
     code === FINISH_SPLIT ? t("finish") : (stations.find((s) => s.code === code)?.label ?? code);
   const km = (position: number | null) =>
@@ -64,6 +68,10 @@ export default async function CourseOverviewPage({ params }: PageProps) {
     [t("anyCheckpoint"), overview.anyCheckpoint],
     [t("finished"), overview.finished],
   ] as const;
+  const pointHref = (code: string) =>
+    selected === code
+      ? { pathname: "/admin/den-zavodu/trat" as const }
+      : { pathname: "/admin/den-zavodu/trat" as const, query: { split: code }, hash: "pruchody" };
 
   return (
     <main className="px-4 py-12 sm:px-6 lg:px-8">
@@ -126,9 +134,19 @@ export default async function CourseOverviewPage({ params }: PageProps) {
             </thead>
             <tbody>
               {overview.points.map((point) => (
-                <tr key={point.code} className="border-t border-race-line/40">
+                <tr
+                  key={point.code}
+                  className={`border-t border-race-line/40${selected === point.code ? " bg-race-accent/10" : ""}`}
+                >
                   <td className="py-1 pr-3">
-                    {point.label} <span className="text-race-muted">({point.code})</span>
+                    <Link
+                      href={pointHref(point.code)}
+                      className="font-medium text-race-accent hover:underline"
+                      data-testid={`course-point-${point.code}`}
+                      aria-current={selected === point.code ? "page" : undefined}
+                    >
+                      {point.label} <span className="text-race-muted">({point.code})</span>
+                    </Link>
                   </td>
                   <td className="py-1 pr-3">{km(point.position)}</td>
                   <td className="py-1 pr-3 font-semibold">{point.passed}</td>
@@ -139,8 +157,19 @@ export default async function CourseOverviewPage({ params }: PageProps) {
                   </td>
                 </tr>
               ))}
-              <tr className="border-t border-race-line/40">
-                <td className="py-1 pr-3">{t("finish")}</td>
+              <tr
+                className={`border-t border-race-line/40${selected === FINISH_SPLIT ? " bg-race-accent/10" : ""}`}
+              >
+                <td className="py-1 pr-3">
+                  <Link
+                    href={pointHref(FINISH_SPLIT)}
+                    className="font-medium text-race-accent hover:underline"
+                    data-testid={`course-point-${FINISH_SPLIT}`}
+                    aria-current={selected === FINISH_SPLIT ? "page" : undefined}
+                  >
+                    {t("finish")}
+                  </Link>
+                </td>
                 <td className="py-1 pr-3">–</td>
                 <td className="py-1 pr-3 font-semibold">{overview.finished}</td>
                 <td className="py-1">{t("public")}</td>
@@ -148,6 +177,44 @@ export default async function CourseOverviewPage({ params }: PageProps) {
             </tbody>
           </table>
         </section>
+
+        {selected ? (
+          <section className={box} id="pruchody" data-testid="course-point-passages">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="font-display text-xl font-semibold">
+                {t("passagesTitle", { label: label(selected), count: passages.length })}
+              </h2>
+              <Link
+                href="/admin/den-zavodu/trat"
+                className="text-sm text-race-accent hover:underline"
+              >
+                {t("passagesClose")}
+              </Link>
+            </div>
+            {passages.length === 0 ? (
+              <p className="text-sm text-race-muted">{t("passagesEmpty")}</p>
+            ) : (
+              <table className="w-full text-sm tabular-nums">
+                <thead>
+                  <tr className="text-left text-race-muted">
+                    <th className="py-1 pr-3">{t("colBib")}</th>
+                    <th className="py-1 pr-3">{t("colName")}</th>
+                    <th className="py-1">{t("colTime")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {passages.map((row) => (
+                    <tr key={row.bib} className="border-t border-race-line/40">
+                      <td className="py-1 pr-3 font-semibold">{row.bib}</td>
+                      <td className="py-1 pr-3">{row.name || t("unknownName")}</td>
+                      <td className="py-1">{formatRaceTime(row.time)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        ) : null}
 
         <section
           className={

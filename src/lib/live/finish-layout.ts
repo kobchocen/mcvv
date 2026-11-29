@@ -49,3 +49,35 @@ export function sanitizeFinishBibInput(value: string, key: string): string {
 export function typedFinishBib(raw: string): string {
   return raw.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3);
 }
+
+/** Znaky kódu stanice (bez 0/O a 1/I, ať se na obrazovce nepletou). */
+const STATION_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Náhodný 4znakový kód stanice (záložky) Stopek / Čísel. */
+export function stationCode(random: () => number = Math.random): string {
+  let out = "";
+  for (let i = 0; i < 4; i += 1) {
+    out +=
+      STATION_ALPHABET[Math.floor(random() * STATION_ALPHABET.length) % STATION_ALPHABET.length];
+  }
+  return out;
+}
+
+const CLOCK = new Intl.DateTimeFormat("cs-CZ", {
+  timeZone: "Europe/Prague",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * hh:mm:ss (Europe/Prague) vždy se dvěma číslicemi hodin – hlavička stanice nesmí měnit
+ * šířku podle času (dřív „9:05:03.“ ráno vs. „10:05:03“). `tenths` přidá desetiny.
+ */
+export function formatFinishClock(ms: number, tenths = false): string {
+  const parts = CLOCK.formatToParts(new Date(ms));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const base = `${get("hour").padStart(2, "0")}:${get("minute")}:${get("second")}`;
+  return tenths ? `${base}.${Math.floor((((ms % 1000) + 1000) % 1000) / 100)}` : base;
+}

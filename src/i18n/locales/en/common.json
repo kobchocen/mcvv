@@ -4105,7 +4105,18 @@
       "too-fast": "too fast",
       "too-long": "too long",
       "manual-kept": "manual time"
-    }
+    },
+    "countPunchesAll": "Taps from all stations",
+    "countOwn": "{count} from this station",
+    "stationCode": "station {code}",
+    "sumFinished": "Finished",
+    "sumUnpaired": "Times without bib",
+    "sumOnCourse": "On course",
+    "sumAtStart": "At the start",
+    "watchQueueTitle": "Shared tap queue",
+    "stationThis": "this station",
+    "stationOther": "other station",
+    "maybeDouble": "double tap?"
   },
   "FinishAdmin": {
     "title": "Finish – pairing",

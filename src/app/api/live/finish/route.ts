@@ -2,8 +2,18 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { can, getAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
-import { applyFinishOps, loadFinishDeleteTargets, loadFinishState } from "@/lib/live/finish";
+import { prisma } from "@/lib/db/client";
+import { courseOverview } from "@/lib/live/course-core";
+import {
+  applyFinishOps,
+  loadFinishDeleteTargets,
+  loadFinishState,
+  loadPunchOperators,
+} from "@/lib/live/finish";
 import { pairingRows } from "@/lib/live/finish-pairing-view";
+import { finishSummary } from "@/lib/live/finish-summary";
+import { getStations } from "@/lib/live/race-context";
+import { loadRoster } from "@/lib/race/roster";
 import {
   finishDeletesForbidden,
   finishOpAllowed,
@@ -89,7 +99,9 @@ export async function POST(request: NextRequest) {
 /**
  * Fronta časů ze Stopek pro stanici Čísla (Pavel 29. 11.): páry ze stávajícího párování
  * pořadím (`loadFinishState`, beze změny), za testu z kontextu testu (9026). Jen čtení, jen
- * s přístupem ke stanici v cíli. Klient se ptá každé ~3 s.
+ * s přístupem ke stanici v cíli. Klient se ptá každé ~3 s. Vrací i souhrn (v cíli, časy bez
+ * čísla, na trati, na startu) ze stejného výpočtu jako Přehled trati. Kliky všech stanic
+ * Stopek, takže každá stanice vidí společnou frontu.
  */
 export async function GET() {
   const session = await getSession();
@@ -103,9 +115,26 @@ export async function GET() {
   try {
     const ctx = await getLiveRaceContext();
     enterLiveTestContext(ctx);
-    const state = await loadFinishState(ctx);
+    const [state, stations, roster, splits, starts] = await Promise.all([
+      loadFinishState(ctx),
+      getStations(),
+      loadRoster(ctx.year),
+      prisma.split.findMany({ where: { year: ctx.year }, select: { bib: true, split: true } }),
+      prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
+    ]);
+    const operators = await loadPunchOperators(
+      state.pairs.flatMap((pair) => (pair.punch ? [pair.punch.entryKey] : [])),
+    );
+    const rows = pairingRows(state.pairs, operators);
+    // stejný výpočet jako Přehled trati (odstartoval / v cíli)
+    const overview = courseOverview(
+      stations,
+      roster.map((r) => ({ bib: r.bib, name: r.runnerName, categoryId: r.categoryId })),
+      splits,
+      new Set(starts.map((s) => s.bib)),
+    );
     return NextResponse.json(
-      { ok: true, year: ctx.year, rows: pairingRows(state.pairs), now: Date.now() },
+      { ok: true, year: ctx.year, rows, summary: finishSummary(overview, rows), now: Date.now() },
       { headers: noStore },
     );
   } catch (error) {

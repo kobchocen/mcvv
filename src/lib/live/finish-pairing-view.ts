@@ -15,6 +15,14 @@ export type PairingRow = {
   /** Napárované číslo ze serveru, null = klik zatím bez čísla. */
   bib: number | null;
   issues: FinishIssue[];
+  /** Id zápisu kliku (UUID z fronty stanice) – stanice podle něj pozná své kliky. */
+  punchKey?: string | null;
+  /** Kód stanice (záložky) Stopek, ze které klik přišel; null = starší klik / ruční. */
+  station?: string | null;
+  /** Obsluha, která klikla (jméno účtu). */
+  operator?: string | null;
+  /** Klik jiné stanice do `DOUBLE_PUNCH_MS` od předchozího – možná dvojí klik (záloha). */
+  maybeDouble?: boolean;
 };
 
 /** Řádek pro obrazovku: navíc číslo, které zařízení ještě neodeslalo, a „příští“. */
@@ -35,14 +43,118 @@ export type PairingView = {
   unpairedPunches: number;
 };
 
-/** Páry ze serveru → řádky fronty (beze jmen, jen co stanice potřebuje). */
-export function pairingRows(pairs: readonly FinishPair[]): PairingRow[] {
-  return pairs.map((pair) => ({
-    position: pair.position,
-    punchedAt: pair.punch?.punchedAt ?? null,
-    bib: pair.bib?.bib ?? null,
-    issues: pair.issues.filter((issue) => issue !== "missing-bib" && issue !== "missing-punch"),
-  }));
+/**
+ * Dva kliky z různých stanic Stopek blíž než tohle jsou nejspíš jeden běžec (záloha klikla
+ * taky). Jen upozornění na obrazovce – párování je dál počítá jako dva kliky.
+ */
+export const DOUBLE_PUNCH_MS = 1000;
+
+/** Oddělovač kódu stanice v id zápisu (`A7K2~<uuid>`). */
+export const STATION_KEY_SEPARATOR = "~";
+
+/** Kód stanice z id zápisu, nebo null (starší zápis bez kódu, ruční klik). */
+export function stationOfKey(key: string | null | undefined): string | null {
+  if (!key) return null;
+  const match = /^([A-Z0-9]{4})~/.exec(key);
+  return match ? match[1]! : null;
+}
+
+/** Páry ze serveru → řádky fronty (jen co stanice potřebují: čas, číslo, stanice kliku). */
+export function pairingRows(
+  pairs: readonly FinishPair[],
+  operators: ReadonlyMap<string, string> = new Map(),
+): PairingRow[] {
+  let previous: { at: number; ident: string | null } | null = null;
+  return pairs.map((pair) => {
+    const key = pair.punch?.entryKey ?? null;
+    const station = stationOfKey(key);
+    const at = pair.punch?.punchedAt ?? null;
+    const operator = key ? (operators.get(key) ?? null) : null;
+    // stanice = kód záložky, u starších zápisů aspoň obsluha; bez obojího nelze poznat
+    const ident = station ?? operator;
+    const maybeDouble =
+      at !== null &&
+      previous !== null &&
+      at - previous.at < DOUBLE_PUNCH_MS &&
+      ident !== null &&
+      previous.ident !== null &&
+      ident !== previous.ident;
+    if (at !== null) previous = { at, ident };
+    return {
+      position: pair.position,
+      punchedAt: at,
+      bib: pair.bib?.bib ?? null,
+      issues: pair.issues.filter((issue) => issue !== "missing-bib" && issue !== "missing-punch"),
+      punchKey: key,
+      station,
+      operator,
+      maybeDouble,
+    };
+  });
+}
+
+/** Řádek fronty na stanici Stopky: globální pořadí kliků ze všech stanic + napárované číslo. */
+export type WatchQueueRow = {
+  /** Globální pořadí kliku (podle času), u neodeslaného kliku odhad. */
+  position: number;
+  at: number;
+  bib: number | null;
+  /** Klik z této stanice (záložky) – jen ten jde smazat. */
+  own: boolean;
+  /** Id místního záznamu (pro smazání), jen u vlastních. */
+  recordId: string | null;
+  station: string | null;
+  operator: string | null;
+  /** Ještě neodeslaný klik z tohoto zařízení. */
+  pending: boolean;
+  maybeDouble: boolean;
+};
+
+/**
+ * Společná fronta Stopek: kliky všech stanic ze serveru (párování pořadím, beze změny)
+ * a k nim místní neodeslané kliky, vše seřazené podle času a očíslované globálně.
+ */
+export function watchQueue(
+  serverRows: readonly PairingRow[],
+  local: readonly StationRecord[],
+  ownStation: string | null,
+): WatchQueueRow[] {
+  const localById = new Map(local.filter((r) => r.kind === "punch").map((r) => [r.id, r]));
+  const seen = new Set<string>();
+  const rows: Omit<WatchQueueRow, "position">[] = [];
+  for (const row of serverRows) {
+    if (row.punchedAt === null) continue;
+    const key = row.punchKey ?? null;
+    if (key) seen.add(key);
+    const record = key ? localById.get(key) : undefined;
+    if (record && (record.state === "deleted" || record.state === "rejected")) continue;
+    rows.push({
+      at: row.punchedAt,
+      bib: row.bib,
+      own: Boolean(record) || (ownStation !== null && row.station === ownStation),
+      recordId: record?.id ?? null,
+      station: row.station ?? null,
+      operator: row.operator ?? null,
+      pending: false,
+      maybeDouble: Boolean(row.maybeDouble),
+    });
+  }
+  for (const record of localById.values()) {
+    if (seen.has(record.id)) continue;
+    if (record.state !== "pending") continue;
+    rows.push({
+      at: record.at,
+      bib: null,
+      own: true,
+      recordId: record.id,
+      station: ownStation,
+      operator: null,
+      pending: true,
+      maybeDouble: false,
+    });
+  }
+  rows.sort((a, b) => a.at - b.at);
+  return rows.map((row, index) => ({ ...row, position: index + 1 }));
 }
 
 /** Neodeslaná čísla tohoto zařízení v pořadí opsání. */

@@ -34,10 +34,16 @@ import {
   type PairingRow,
   type PairingView,
   type PairingViewRow,
+  STATION_KEY_SEPARATOR,
+  watchQueue,
+  type WatchQueueRow,
 } from "@/lib/live/finish-pairing-view";
+import { stationCode } from "@/lib/live/finish-layout";
+import type { FinishSummary } from "@/lib/live/finish-summary";
 import {
   FINISH_BIB_INPUT_ID,
   finishBibKeyAction,
+  formatFinishClock,
   sanitizeFinishBibInput,
   typedFinishBib,
 } from "@/lib/live/finish-layout";
@@ -74,8 +80,7 @@ function stampNow(offset: number): number {
 
 /** hh:mm:ss.d v Europe/Prague (desetiny kvůli dvojicím ve stejné sekundě). */
 function clockTenths(ms: number): string {
-  const base = new Date(ms).toLocaleTimeString("cs-CZ", { timeZone: "Europe/Prague" });
-  return `${base}.${Math.floor((ms % 1000) / 100)}`;
+  return formatFinishClock(ms, true);
 }
 
 /**
@@ -109,7 +114,18 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
   const inputRef = useRef<HTMLInputElement>(null);
   /** Fronta časů ze Stopek (párování pořadím ze serveru) pro stanici Čísla. */
   const [pairing, setPairing] = useState<PairingRow[] | null>(null);
+  const [summary, setSummary] = useState<FinishSummary | null>(null);
   const reloadPairing = useRef<() => void>(() => undefined);
+  /**
+   * Kód této stanice (záložky): víc obrazovek Stopek najednou se v jedné frontě rozliší.
+   * Drží se v sessionStorage (přežije obnovení stránky, nová záložka = nová stanice).
+   */
+  const [station, setStation] = useState<string | null>(null);
+  const stationRef = useRef<string | null>(null);
+  const newRecordId = useCallback(
+    () => (stationRef.current ? `${stationRef.current}${STATION_KEY_SEPARATOR}${uuid()}` : uuid()),
+    [],
+  );
 
   const setQueue = useCallback(
     (station: StationKind, update: (state: FinishQueue) => FinishQueue) => {
@@ -124,6 +140,27 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
   useEffect(() => {
     kindRef.current = kind;
   }, [kind]);
+
+  useEffect(() => {
+    void (async () => {
+      let code: string | null = null;
+      try {
+        code = window.sessionStorage.getItem("mcvvFinishStation");
+      } catch {
+        code = null;
+      }
+      if (!code || !/^[A-Z0-9]{4}$/.test(code)) {
+        code = stationCode(Math.random);
+        try {
+          window.sessionStorage.setItem("mcvvFinishStation", code);
+        } catch {
+          // bez sessionStorage platí kód do zavření stránky
+        }
+      }
+      stationRef.current = code;
+      setStation(code);
+    })();
+  }, []);
 
   // uložená stanice a offset hodin
   useEffect(() => {
@@ -253,7 +290,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
         if (response.ok) {
           const body = (await response.json()) as { results: FinishOpResult[] };
           setQueue(station, (s) => applyFinishAck(s, body.results));
-          if (station === "bibs") reloadPairing.current();
+          reloadPairing.current();
           setOnline(true);
           setProblem(null);
           setLastSyncAt(Date.now());
@@ -320,9 +357,9 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
 
   const punch = useCallback(() => {
     const at = stampNow(offsetRef.current);
-    setQueue("watch", (s) => addFinishPunch(s, at, uuid));
+    setQueue("watch", (s) => addFinishPunch(s, at, newRecordId));
     navigator.vibrate?.(25);
-  }, [setQueue]);
+  }, [setQueue, newRecordId]);
 
   const submitBib = () => {
     const at = stampNow(offsetRef.current);
@@ -330,7 +367,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     setInput("");
     inputRef.current?.focus();
     if (!Number.isInteger(bib) || bib < 1 || bib > 999) return;
-    setQueue("bibs", (s) => addFinishBib(s, bib, at, uuid));
+    setQueue("bibs", (s) => addFinishBib(s, bib, at, newRecordId));
     navigator.vibrate?.(25);
     show(t("bibSaved", { bib }));
   };
@@ -368,9 +405,8 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     return () => window.removeEventListener("keydown", onKey);
   }, [kind]);
 
-  // fronta časů ze Stopek (jen stanice Čísla): každé 3 s a hned po odeslání čísla
+  // společná fronta kliků všech stanic + párování + souhrn: každé 3 s a hned po odeslání
   useEffect(() => {
-    if (kind !== "bibs") return;
     let cancelled = false;
     let timer: number | undefined;
     const load = async () => {
@@ -381,8 +417,15 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           credentials: "same-origin",
         });
         if (response.ok) {
-          const body = (await response.json()) as { year: number; rows: PairingRow[] };
-          if (!cancelled && body.year === year) setPairing(body.rows);
+          const body = (await response.json()) as {
+            year: number;
+            rows: PairingRow[];
+            summary?: FinishSummary;
+          };
+          if (!cancelled && body.year === year) {
+            setPairing(body.rows);
+            setSummary(body.summary ?? null);
+          }
         }
       } catch {
         // offline – zůstává poslední známá fronta
@@ -396,7 +439,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
       window.clearTimeout(timer);
       reloadPairing.current = () => undefined;
     };
-  }, [kind, year]);
+  }, [year]);
 
   const press = (key: string) => {
     if (key === "C") setInput("");
@@ -417,7 +460,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
       return;
     }
     setQueue(record.kind === "punch" ? "watch" : "bibs", (s) =>
-      deleteFinishRecord(s, record.id, uuid, inFlight.current),
+      deleteFinishRecord(s, record.id, newRecordId, inFlight.current),
     );
     setConfirmDelete(null);
   };
@@ -460,6 +503,8 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           : "border-red-500/60 text-red-600 dark:text-red-400";
 
   const pairingView = projectPairing(pairing ?? [], pendingBibsOf(queues.bibs.records));
+  const sharedWatch = watchQueue(pairing ?? [], queues.watch.records, station);
+  const summaryTiles = <SummaryTiles summary={summary} desktop={desktop} />;
   const recentRows = rows.slice(0, RECENT);
   const syncBadge = (
     <span
@@ -492,12 +537,13 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           : "border border-race-line/50 bg-race-surface px-3 py-2 text-sm"
       }
     >
-      {t(kind === "watch" ? "countPunches" : "countBibs")}:{" "}
+      {t(kind === "watch" ? "countPunchesAll" : "countBibs")}:{" "}
       <strong
         className={`font-display tabular-nums ${desktop ? "text-5xl leading-none" : "text-lg"}`}
       >
-        {counts.total}
+        {kind === "watch" ? sharedWatch.length : counts.total}
       </strong>
+      {kind === "watch" ? ` · ${t("countOwn", { count: counts.total })}` : ""}
       {counts.pending > 0 ? ` · ${t("countPending", { count: counts.pending })}` : ""}
       {counts.rejected > 0 ? ` · ${t("countRejected", { count: counts.rejected })}` : ""}
     </p>
@@ -585,28 +631,40 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           </Link>
           {syncBadge}
         </div>
-        <div className="flex items-end justify-between gap-2">
+        {/* Hlavička se nesmí měnit podle času: hodiny mají pevnou šířku, titulek se nezalamuje.
+            Na mobilu je titulek na vlastním řádku, tisk a hodiny pod ním. */}
+        <div
+          data-testid="finish-header"
+          className={
+            desktop
+              ? "flex items-center gap-4"
+              : "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5"
+          }
+        >
           <h1
-            className={`font-display font-bold text-foreground dark:text-white ${
-              desktop ? "text-4xl" : "text-2xl"
+            className={`min-w-0 truncate whitespace-nowrap font-display font-bold text-foreground dark:text-white ${
+              desktop ? "flex-1 text-4xl" : "col-span-2 text-xl sm:text-2xl"
             }`}
           >
             {t("title", { year })}
             {!canSwitch ? ` · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}` : ""}
           </h1>
-          <div className="flex items-center gap-2">
+          {/* mobil: tisk vpravo (menu se otevírá doleva), hodiny vlevo */}
+          <div
+            className={`shrink-0 whitespace-nowrap ${desktop ? "" : "order-last justify-self-end"}`}
+          >
             <McvvThermalPrintButton doc={printDoc} />
-            <p
-              data-testid="finish-clock"
-              className={`font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
-                desktop ? "text-6xl" : "text-3xl"
-              }`}
-            >
-              <time suppressHydrationWarning>
-                {now === null ? "--:--:--" : clockTenths(now + (offset ?? 0)).slice(0, 8)}
-              </time>
-            </p>
           </div>
+          <p
+            data-testid="finish-clock"
+            className={`min-w-[8.5ch] shrink-0 whitespace-nowrap font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
+              desktop ? "text-right text-6xl" : "text-left text-3xl"
+            }`}
+          >
+            <time suppressHydrationWarning>
+              {now === null ? "--:--:--" : formatFinishClock(now + (offset ?? 0))}
+            </time>
+          </p>
         </div>
         {canSwitch ? (
           <div
@@ -632,9 +690,11 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
             ))}
           </div>
         ) : null}
+        {summaryTiles}
         {desktop ? null : countsBox}
         <p className="text-xs text-race-muted">
-          {t("operator", { name: userName })} ·{" "}
+          {t("operator", { name: userName })}
+          {station ? ` · ${t("stationCode", { code: station })}` : ""} ·{" "}
           {offset === null ? t("clockUnknown") : t("clockOffset", { ms: offset })}
           {lastSyncAt ? ` · ${t("lastSync", { time: clockTenths(lastSyncAt).slice(0, 8) })}` : ""}
         </p>
@@ -682,12 +742,30 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
             <div className="flex min-h-0 min-w-0 flex-col gap-4">
               {countsBox}
               {flashLine}
-              {recentList}
+              <WatchQueueList
+                rows={sharedWatch}
+                loaded={pairing !== null}
+                desktop
+                confirmDelete={confirmDelete}
+                onDelete={(id) => {
+                  const record = queues.watch.records.find((r) => r.id === id);
+                  if (record) remove(record);
+                }}
+              />
             </div>
           ) : (
             <>
               {flashLine}
-              {recentList}
+              <WatchQueueList
+                rows={sharedWatch}
+                loaded={pairing !== null}
+                desktop={false}
+                confirmDelete={confirmDelete}
+                onDelete={(id) => {
+                  const record = queues.watch.records.find((r) => r.id === id);
+                  if (record) remove(record);
+                }}
+              />
             </>
           )}
         </div>
@@ -919,6 +997,137 @@ function PairingQueue({
       ) : loaded ? (
         <p className="text-sm text-race-muted">{t("pairingEmpty")}</p>
       ) : null}
+    </section>
+  );
+}
+
+/** Souhrn nahoře: v cíli, časy bez čísla, na trati, na startu (živě ze serveru). */
+function SummaryTiles({ summary, desktop }: { summary: FinishSummary | null; desktop: boolean }) {
+  const t = useTranslations("Finish");
+  const tiles = [
+    { key: "finished", label: t("sumFinished"), value: summary?.finished },
+    { key: "unpaired", label: t("sumUnpaired"), value: summary?.unpairedPunches },
+    { key: "onCourse", label: t("sumOnCourse"), value: summary?.onCourse },
+    { key: "atStart", label: t("sumAtStart"), value: summary?.atStart },
+  ] as const;
+  return (
+    <dl
+      data-testid="finish-summary"
+      className={desktop ? "grid grid-cols-4 gap-4" : "grid grid-cols-4 gap-1.5"}
+    >
+      {tiles.map((tile) => (
+        <div
+          key={tile.key}
+          data-testid={`finish-summary-${tile.key}`}
+          className={`flex flex-col border bg-race-surface ${
+            desktop ? "gap-1 rounded-lg px-5 py-3" : "rounded-md px-2 py-1.5"
+          } ${
+            tile.key === "unpaired" && (tile.value ?? 0) > 0
+              ? "border-amber-500/70"
+              : "border-race-line/50"
+          }`}
+        >
+          <dt
+            className={`text-race-muted ${desktop ? "text-sm font-semibold" : "text-[10px] leading-tight"}`}
+          >
+            {tile.label}
+          </dt>
+          <dd
+            className={`font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
+              desktop ? "text-5xl" : "text-2xl"
+            }`}
+          >
+            {tile.value ?? "–"}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Společná fronta Stopek: kliky všech stanic (globální pořadí podle času), u každého
+ * napárované číslo ze stanice Čísla, ze které stanice klik přišel; smazat jde jen vlastní.
+ */
+function WatchQueueList({
+  rows,
+  loaded,
+  desktop,
+  confirmDelete,
+  onDelete,
+}: {
+  rows: readonly WatchQueueRow[];
+  loaded: boolean;
+  desktop: boolean;
+  confirmDelete: string | null;
+  onDelete: (recordId: string) => void;
+}) {
+  const t = useTranslations("Finish");
+  const shown = [...rows].reverse().slice(0, desktop ? 200 : RECENT);
+  return (
+    <section
+      aria-label={t("watchQueueTitle")}
+      data-testid="watch-queue"
+      className={desktop ? "flex min-h-0 min-w-0 flex-col" : undefined}
+    >
+      <h2 className={`mb-2 font-display font-semibold ${desktop ? "text-2xl" : "text-lg"}`}>
+        {t("watchQueueTitle")}
+      </h2>
+      {!loaded && rows.length === 0 ? (
+        <p className="text-sm text-race-muted">{t("pairingLoading")}</p>
+      ) : null}
+      <ol
+        className={
+          desktop ? "flex max-h-[62vh] flex-col gap-1 overflow-y-auto pr-1" : "flex flex-col gap-1"
+        }
+      >
+        {shown.map((row) => (
+          <li
+            key={row.recordId ?? `${row.position}-${row.at}`}
+            data-testid="watch-queue-row"
+            className={`grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 border px-3 ${
+              desktop ? "py-2 text-base" : "py-1.5 text-sm"
+            } ${row.own ? "border-race-line/60 bg-race-surface" : "border-race-line/40 bg-race-surface/60"}`}
+          >
+            <span className="tabular-nums text-race-muted">{row.position}.</span>
+            <span className="flex flex-col">
+              <span className="tabular-nums">{clockTenths(row.at)}</span>
+              <span className="text-[11px] text-race-muted">
+                {row.own
+                  ? t("stationThis")
+                  : [row.station ? t("stationCode", { code: row.station }) : null, row.operator]
+                      .filter(Boolean)
+                      .join(" · ") || t("stationOther")}
+                {row.pending ? ` · ${t("state.pending")}` : ""}
+              </span>
+            </span>
+            <span className="flex items-center gap-2">
+              {row.maybeDouble ? (
+                <span className="rounded-full border border-amber-500/70 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  {t("maybeDouble")}
+                </span>
+              ) : null}
+              <strong
+                className={`font-display tabular-nums ${desktop ? "w-16 text-2xl" : "w-12 text-lg"} text-right ${
+                  row.bib === null ? "text-race-muted" : "text-foreground dark:text-white"
+                }`}
+                data-testid="watch-queue-bib"
+              >
+                {row.bib ?? "–"}
+              </strong>
+              {row.own && row.recordId ? (
+                <button
+                  type="button"
+                  onClick={() => onDelete(row.recordId!)}
+                  className="h-9 rounded-md border border-red-500/60 px-2 text-xs font-semibold text-red-600 dark:text-red-400"
+                >
+                  {confirmDelete === row.recordId ? t("deleteConfirm") : t("delete")}
+                </button>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

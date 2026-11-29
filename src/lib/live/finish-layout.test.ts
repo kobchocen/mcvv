@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import {
   FINISH_BIB_INPUT_ID,
   finishBibKeyAction,
+  formatFinishClock,
   sanitizeFinishBibInput,
   typedFinishBib,
 } from "./finish-layout";
@@ -70,5 +71,32 @@ describe("finish stations on a PC keyboard", () => {
       /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop=\{false\} \/>\s*\{recentList\}/,
     );
     assert.match(source, /h-\[42vh\] min-h-56/);
+  });
+});
+
+describe("stable station header (does not jump with the clock)", () => {
+  it("clock always has two-digit hours and fixed length", () => {
+    const morning = Date.UTC(2026, 11, 6, 8, 5, 3, 400); // 9:05:03.4 v Praze
+    const noon = Date.UTC(2026, 11, 6, 11, 0, 0, 0);
+    assert.equal(formatFinishClock(morning), "09:05:03");
+    assert.equal(formatFinishClock(morning, true), "09:05:03.4");
+    assert.equal(formatFinishClock(noon), "12:00:00");
+    assert.equal(formatFinishClock(Date.UTC(2026, 11, 6, 23, 0, 0)), "00:00:00");
+    for (let h = 0; h < 24; h += 1) {
+      assert.equal(formatFinishClock(Date.UTC(2026, 11, 6, h, 7, 9)).length, 8);
+    }
+  });
+
+  it("header: no-wrap truncated title, fixed-width tabular clock, no-wrap print button", () => {
+    assert.match(source, /data-testid="finish-header"/);
+    assert.match(source, /<h1\s+className=\{`min-w-0 truncate whitespace-nowrap/);
+    assert.match(source, /min-w-\[8\.5ch\] shrink-0 whitespace-nowrap[^`]*tabular-nums/);
+    assert.match(source, /formatFinishClock\(now \+ \(offset \?\? 0\)\)/);
+    assert.doesNotMatch(source, /toLocaleTimeString/);
+    const print = readFileSync(
+      new URL("../../components/organisms/mcvv-thermal-print-button.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(print, /h-9 whitespace-nowrap/);
   });
 });

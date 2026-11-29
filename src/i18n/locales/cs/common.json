@@ -4105,7 +4105,18 @@
       "too-fast": "moc rychlý",
       "too-long": "moc dlouhý",
       "manual-kept": "ruční čas"
-    }
+    },
+    "countPunchesAll": "Kliků všech stanic",
+    "countOwn": "{count} z této stanice",
+    "stationCode": "stanice {code}",
+    "sumFinished": "V cíli",
+    "sumUnpaired": "Časy bez čísla",
+    "sumOnCourse": "Na trati",
+    "sumAtStart": "Na startu",
+    "watchQueueTitle": "Společná fronta kliků",
+    "stationThis": "tato stanice",
+    "stationOther": "jiná stanice",
+    "maybeDouble": "2× klik?"
   },
   "FinishAdmin": {
     "title": "Cíl – párování",

@@ -44,7 +44,7 @@ import {
 import type { FieldCounts } from "@/lib/live/splits-field-core";
 import {
   classifySplitWarning,
-  primarySplitWarning,
+  recordSplitWarning,
   splitWarningStateKey,
   warningFieldFromBibs,
   type FieldBibs,
@@ -501,15 +501,7 @@ export function McvvSplitsClient({
     return r.state === "rejected" && r.note?.startsWith("too-long") ? null : t("outsideRace");
   };
 
-  const warningOf = (r: SplitRecord): SplitWarning | null => {
-    const fromNote = primarySplitWarning(r.note);
-    if (fromNote) return fromNote;
-    if (r.bib === null) return null;
-    if (r.state !== "pending" && r.state !== "applied") return null;
-    // Po potvrzení serveru platí jen poznámka z deníku (auto-start už by jinak varování shodil).
-    if (r.state === "applied") return null;
-    return classifySplitWarning(r.bib, r.split, warningField);
-  };
+  const warningOf = (r: SplitRecord): SplitWarning | null => recordSplitWarning(r, warningField);
   const stateLabel = (r: SplitRecord) => {
     const punchWarning = warningOf(r);
     if (punchWarning) return t(`state.${splitWarningStateKey(punchWarning)}`);
@@ -710,7 +702,7 @@ export function McvvSplitsClient({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2" data-testid="bib-keypad">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3" data-testid="bib-keypad">
                 {BIB_KEYPAD_KEYS.map((key) => {
                   const submitKey = isBibSubmitKey(key);
                   const backspaceKey = isBibBackspaceKey(key);
@@ -728,8 +720,8 @@ export function McvvSplitsClient({
                       onClick={submitKey ? undefined : () => press(key)}
                       className={
                         submitKey
-                          ? "h-11 bg-race-accent-solid font-display text-lg font-bold text-white hover:bg-race-accent-solid-hover sm:h-14 sm:text-xl"
-                          : "h-11 border border-race-line/60 bg-race-surface font-display text-2xl font-semibold text-foreground active:bg-race-accent/20 dark:text-white sm:h-14 sm:text-3xl"
+                          ? "h-[3.4375rem] rounded-lg bg-race-accent-solid font-display text-lg font-bold text-white hover:bg-race-accent-solid-hover sm:h-[4.375rem] sm:text-xl"
+                          : "h-[3.4375rem] rounded-lg border border-race-line/60 bg-race-surface font-display text-2xl font-semibold text-foreground active:bg-race-accent/20 dark:text-white sm:h-[4.375rem] sm:text-3xl"
                       }
                     >
                       {submitKey ? t("submit") : backspaceKey ? "⌫" : key}

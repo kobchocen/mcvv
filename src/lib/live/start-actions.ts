@@ -45,6 +45,8 @@ async function startForm(formData: FormData) {
 /** Ruční zápis / oprava času startu jednoho čísla (denní čas hh:mm:ss v den závodu). */
 export async function setStartAction(formData: FormData): Promise<void> {
   const { session, ctx, bib, edit, expected, reason } = await startForm(formData);
+  // `enterWith` z `startForm` neplatí po návratu do volajícího – testovací kontext znovu tady.
+  enterLiveTestContext(ctx);
   const day = isoWithOffset(ctx.zero).slice(0, 10);
   const startedAt = parseStartClock(String(formData.get("value") ?? ""), day);
   if (!startedAt) await back({ edit, error: "time" });
@@ -63,6 +65,8 @@ export async function setStartAction(formData: FormData): Promise<void> {
 /** Ruční smazání záznamu startu (důvod povinný). */
 export async function deleteStartAction(formData: FormData): Promise<void> {
   const { session, ctx, bib, edit, expected, reason } = await startForm(formData);
+  // `enterWith` z `startForm` neplatí po návratu do volajícího – testovací kontext znovu tady.
+  enterLiveTestContext(ctx);
   const result = await deleteManualStart({ ctx, bib, expected, reason, actor: session });
   if (!result.ok) await back({ edit, error: result.reason });
   await back({ saved: "delete" });

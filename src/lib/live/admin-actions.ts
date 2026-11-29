@@ -29,7 +29,6 @@ import {
 } from "./clear-core";
 import { dismissConflict, resolveConflict } from "./ingest";
 import {
-  getRaceContext,
   getStations,
   LIVE_DNS_GRACE_FALLBACK_KEY,
   LIVE_DNS_GRACE_KEY,
@@ -130,6 +129,8 @@ export async function saveRaceSetupAction(formData: FormData): Promise<void> {
 
 export async function resolveConflictAction(formData: FormData): Promise<void> {
   const session = await requireSection("raceControl.live", "write");
+  // Za běžícího testu jen v testovacím kontextu (brána pustí jen konflikty stínového ročníku).
+  enterLiveTestContext(await getLiveRaceContext());
   const id = Number(formData.get("id"));
   const decision = String(formData.get("decision") ?? "");
   let result: string = "missing";
@@ -143,12 +144,14 @@ export async function resolveConflictAction(formData: FormData): Promise<void> {
 
 /**
  * Hromadné vyčištění mezičasů aktuálního ročníku (Q31: jen admin; Q32: zakázané od skutečné
- * nuly ročníku). Potvrzení = opsaný ročník. Maže mcvv_split i deník včetně konfliktů,
+ * nuly ročníku). Za běžícího testu čistí stínový ročník testu (nula = nula testu) v testovacím
+ * kontextu; zkušební nulu ostrého ročníku test nemaže. Potvrzení = opsaný ročník. Maže mcvv_split i deník včetně konfliktů,
  * s cílem a zdrojem „vše“ i záznamy stanic v cíli (#366).
  */
 export async function clearSplitsAction(formData: FormData): Promise<void> {
   const session = await requireSection("raceControl.live", "write");
-  const [ctx, stations] = await Promise.all([getRaceContext(), getStations()]);
+  const [ctx, stations] = await Promise.all([getLiveRaceContext(), getStations()]);
+  enterLiveTestContext(ctx);
   const filter = parseClearFilter(
     {
       splits: formData.getAll("splits").map(String),
@@ -169,7 +172,7 @@ export async function clearSplitsAction(formData: FormData): Promise<void> {
     ctx.year,
     filter!,
     {
-      clearZeroOverride: formData.get("clearZeroOverride") === "on",
+      clearZeroOverride: ctx.testRunId == null && formData.get("clearZeroOverride") === "on",
     },
     session,
   );

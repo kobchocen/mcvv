@@ -4116,7 +4116,11 @@
     "watchQueueTitle": "Společná fronta kliků",
     "stationThis": "tato stanice",
     "stationOther": "jiná stanice",
-    "maybeDouble": "2× klik?"
+    "maybeDouble": "2× klik?",
+    "bibDuplicate": "Pozor: číslo {bib} už je zapsané – zkontroluj (2× číslo)",
+    "deleteLastArm": "Smazat poslední číslo {bib}? Stiskni Delete znovu",
+    "deleteLastDone": "Číslo {bib} smazáno",
+    "shortcutDeleteLast": "smaže poslední číslo"
   },
   "FinishAdmin": {
     "title": "Cíl – párování",

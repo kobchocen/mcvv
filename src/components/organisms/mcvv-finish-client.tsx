@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { useDesktopSplitsLayout } from "@/hooks/use-desktop-splits";
+import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
 import { Link } from "@/i18n/routing";
 import { McvvThermalPrintButton } from "@/components/organisms/mcvv-thermal-print-button";
 import type { FinishOpResult } from "@/lib/live/finish-core";
@@ -41,8 +41,11 @@ import {
 import { stationCode } from "@/lib/live/finish-layout";
 import type { FinishSummary } from "@/lib/live/finish-summary";
 import {
+  DELETE_LAST_ARM_MS,
   FINISH_BIB_INPUT_ID,
+  FINISH_KEEP_FOCUS_ATTR,
   finishBibKeyAction,
+  shouldRefocusBibInput,
   formatFinishClock,
   sanitizeFinishBibInput,
   typedFinishBib,
@@ -109,11 +112,12 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
   const [flash, setFlash] = useState<string | null>(null);
   const inFlight = useRef<Set<string>>(new Set());
   const sending = useRef(false);
-  /** PC (≥ 1200 px, myš): široké rozložení a ovládání fyzickou klávesnicí. */
-  const desktop = useDesktopSplitsLayout();
+  /** PC (≥ 1024 px, myš/trackpad): široké rozložení, pole čísla a fyzická klávesnice. */
+  const desktop = useFinishDesktopLayout();
   const inputRef = useRef<HTMLInputElement>(null);
   /** Fronta časů ze Stopek (párování pořadím ze serveru) pro stanici Čísla. */
   const [pairing, setPairing] = useState<PairingRow[] | null>(null);
+  const pairingRef = useRef<PairingRow[] | null>(null);
   const [summary, setSummary] = useState<FinishSummary | null>(null);
   const reloadPairing = useRef<() => void>(() => undefined);
   /**
@@ -350,9 +354,9 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     };
   }, [flush, loaded, setQueue]);
 
-  const show = (message: string) => {
+  const show = (message: string, ms = 1500) => {
     setFlash(message);
-    window.setTimeout(() => setFlash((current) => (current === message ? null : current)), 1500);
+    window.setTimeout(() => setFlash((current) => (current === message ? null : current)), ms);
   };
 
   const punch = useCallback(() => {
@@ -367,13 +371,55 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     setInput("");
     inputRef.current?.focus();
     if (!Number.isInteger(bib) || bib < 1 || bib > 999) return;
+    // jen upozornění – zapíše se i tak (párování pořadím se nemění, 2× číslo řeší Měření)
+    const twice =
+      queuesRef.current.bibs.records.some(
+        (r) => r.kind === "bib" && r.bib === bib && r.state !== "deleted" && r.state !== "rejected",
+      ) || (pairingRef.current ?? []).some((row) => row.bib === bib);
     setQueue("bibs", (s) => addFinishBib(s, bib, at, newRecordId));
-    navigator.vibrate?.(25);
-    show(t("bibSaved", { bib }));
+    navigator.vibrate?.(twice ? [40, 60, 40] : 25);
+    if (twice) show(t("bibDuplicate", { bib }), 4000);
+    else show(t("bibSaved", { bib }));
+  };
+  const remove = (record: StationRecord) => {
+    if (confirmDelete !== record.id) {
+      setConfirmDelete(record.id);
+      return;
+    }
+    setQueue(record.kind === "punch" ? "watch" : "bibs", (s) =>
+      deleteFinishRecord(s, record.id, newRecordId, inFlight.current),
+    );
+    setConfirmDelete(null);
+  };
+
+  /**
+   * Oprava překlepu z klávesnice: Delete v prázdném poli označí poslední zapsané číslo,
+   * druhý Delete (do 4 s) ho smaže – stejné dvoukrokové mazání jako tlačítkem.
+   */
+  const deleteLastBib = () => {
+    const last = [...queuesRef.current.bibs.records]
+      .filter((r) => r.kind === "bib" && r.state !== "deleted" && r.state !== "rejected")
+      .sort((a, b) => b.at - a.at)[0];
+    if (!last) return;
+    const armed = confirmDelete === last.id;
+    remove(last);
+    if (armed) {
+      show(t("deleteLastDone", { bib: last.bib ?? "" }), 2500);
+      return;
+    }
+    show(t("deleteLastArm", { bib: last.bib ?? "" }), DELETE_LAST_ARM_MS);
+    window.setTimeout(
+      () => setConfirmDelete((current) => (current === last.id ? null : current)),
+      DELETE_LAST_ARM_MS,
+    );
   };
   const submitRef = useRef(submitBib);
+  const deleteLastRef = useRef(deleteLastBib);
+  const inputValueRef = useRef(input);
   useEffect(() => {
     submitRef.current = submitBib;
+    deleteLastRef.current = deleteLastBib;
+    inputValueRef.current = input;
   });
 
   // klávesnice: mezerník / Enter = klik (Stopky)
@@ -398,12 +444,41 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
       if (action === "ignore") return;
       event.preventDefault();
       if (action === "submit") submitRef.current();
+      else if (event.key === "Delete" && inputValueRef.current === "") deleteLastRef.current();
       else setInput((value) => sanitizeFinishBibInput(value, event.key));
       inputRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [kind]);
+
+  // PC Čísla: fokus trvale v poli čísla – po načtení, po kliku jinam, po návratu do okna
+  // i po zavření menu/dialogu (fokus spadne na body). Mobil pole nemá (žádná systémová
+  // klávesnice), klávesy z případné fyzické klávesnice obslouží handler výše.
+  useEffect(() => {
+    if (kind !== "bibs" || !desktop) return;
+    const refocus = () => {
+      const el = inputRef.current;
+      if (!el || document.activeElement === el) return;
+      if (shouldRefocusBibInput(document.activeElement as HTMLElement | null)) {
+        el.focus({ preventScroll: true });
+      }
+    };
+    const later = () => window.setTimeout(refocus, 0);
+    refocus();
+    document.addEventListener("pointerup", later);
+    document.addEventListener("focusout", later);
+    window.addEventListener("focus", later);
+    document.addEventListener("visibilitychange", later);
+    const guard = window.setInterval(refocus, 500);
+    return () => {
+      document.removeEventListener("pointerup", later);
+      document.removeEventListener("focusout", later);
+      window.removeEventListener("focus", later);
+      document.removeEventListener("visibilitychange", later);
+      window.clearInterval(guard);
+    };
+  }, [kind, desktop, loaded]);
 
   // společná fronta kliků všech stanic + párování + souhrn: každé 3 s a hned po odeslání
   useEffect(() => {
@@ -424,6 +499,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           };
           if (!cancelled && body.year === year) {
             setPairing(body.rows);
+            pairingRef.current = body.rows;
             setSummary(body.summary ?? null);
           }
         }
@@ -452,17 +528,6 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     if (!canSwitch) return;
     setChosenKind(next);
     void saveValue("finishStation", next);
-  };
-
-  const remove = (record: StationRecord) => {
-    if (confirmDelete !== record.id) {
-      setConfirmDelete(record.id);
-      return;
-    }
-    setQueue(record.kind === "punch" ? "watch" : "bibs", (s) =>
-      deleteFinishRecord(s, record.id, newRecordId, inFlight.current),
-    );
-    setConfirmDelete(null);
   };
 
   const recordKind = kind === "watch" ? "punch" : "bib";
@@ -651,6 +716,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           </h1>
           {/* mobil: tisk vpravo (menu se otevírá doleva), hodiny vlevo */}
           <div
+            {...{ [FINISH_KEEP_FOCUS_ATTR]: "" }}
             className={`shrink-0 whitespace-nowrap ${desktop ? "" : "order-last justify-self-end"}`}
           >
             <McvvThermalPrintButton doc={printDoc} />
@@ -802,6 +868,9 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
                   if (event.key === "Escape") {
                     event.preventDefault();
                     setInput("");
+                  } else if (event.key === "Delete" && input === "") {
+                    event.preventDefault();
+                    deleteLastBib();
                   }
                 }}
                 placeholder="–"
@@ -832,7 +901,8 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
             {countsBox}
             <p className="text-sm text-race-muted" data-testid="finish-shortcuts">
               <Kbd>0–9</Kbd> {t("shortcutDigits")} · <Kbd>Enter</Kbd> {t("shortcutSubmit")} ·{" "}
-              <Kbd>Backspace</Kbd> {t("shortcutBackspace")} · <Kbd>Esc</Kbd> {t("shortcutClear")}
+              <Kbd>Backspace</Kbd> {t("shortcutBackspace")} · <Kbd>Esc</Kbd> {t("shortcutClear")} ·{" "}
+              <Kbd>Delete</Kbd> 2× {t("shortcutDeleteLast")}
             </p>
             <p className="text-sm text-race-muted">{t("bibsHint")}</p>
           </section>

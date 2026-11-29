@@ -5,6 +5,15 @@
  */
 import { applyBibKey } from "./splits-input";
 
+/**
+ * PC rozložení cílových stanic: jemný pointer a šířka od 1024 px (notebook 1366 px se
+ * 125% zvětšením má jen ~1093 px, proto ne 1200 px jako Mezičasy). Hrubý pointer
+ * (mobil, tablet) = mobilní rozložení s klávesnicí na displeji a bez pole (žádná
+ * systémová klávesnice).
+ */
+export const FINISH_DESKTOP_MIN_WIDTH_PX = 1024;
+export const FINISH_DESKTOP_QUERY = `(min-width: ${FINISH_DESKTOP_MIN_WIDTH_PX}px) and (pointer: fine)`;
+
 /** Id pole čísla na stanici Čísla (pole si klávesy zpracuje samo). */
 export const FINISH_BIB_INPUT_ID = "finish-bib";
 
@@ -81,3 +90,32 @@ export function formatFinishClock(ms: number, tenths = false): string {
   const base = `${get("hour").padStart(2, "0")}:${get("minute")}:${get("second")}`;
   return tenths ? `${base}.${Math.floor((((ms % 1000) + 1000) % 1000) / 100)}` : base;
 }
+
+type FocusTarget = {
+  tagName?: string;
+  isContentEditable?: boolean;
+  closest?: (selector: string) => unknown;
+} | null;
+
+/** Oblast, ze které se fokus do pole čísla nevrací (menu záložního tisku apod.). */
+export const FINISH_KEEP_FOCUS_ATTR = "data-finish-keep-focus";
+
+/**
+ * Má se fokus vrátit do pole čísla (PC, Čísla)? Ano, když fokus nikde není (body,
+ * zavřené menu/dialog), nebo je na tlačítku/odkazu mimo chráněnou oblast. Ne, když je
+ * v jiném textovém poli nebo v oblasti s `data-finish-keep-focus`.
+ */
+export function shouldRefocusBibInput(active: FocusTarget): boolean {
+  if (!active || typeof active !== "object") return true;
+  const tag = active.tagName ? String(active.tagName).toUpperCase() : "";
+  if (tag === "BODY" || tag === "HTML" || tag === "") return true;
+  if (active.isContentEditable) return false;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return false;
+  if (typeof active.closest === "function" && active.closest(`[${FINISH_KEEP_FOCUS_ATTR}]`)) {
+    return false;
+  }
+  return true;
+}
+
+/** Jak dlouho platí první stisk Delete (smazání posledního čísla z klávesnice). */
+export const DELETE_LAST_ARM_MS = 4000;

@@ -4116,7 +4116,11 @@
     "watchQueueTitle": "Shared tap queue",
     "stationThis": "this station",
     "stationOther": "other station",
-    "maybeDouble": "double tap?"
+    "maybeDouble": "double tap?",
+    "bibDuplicate": "Warning: bib {bib} is already recorded – check it (bib twice)",
+    "deleteLastArm": "Delete the last bib {bib}? Press Delete again",
+    "deleteLastDone": "Bib {bib} deleted",
+    "shortcutDeleteLast": "deletes the last bib"
   },
   "FinishAdmin": {
     "title": "Finish – pairing",

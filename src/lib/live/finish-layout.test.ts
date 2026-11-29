@@ -4,6 +4,9 @@ import { describe, it } from "node:test";
 
 import {
   FINISH_BIB_INPUT_ID,
+  FINISH_DESKTOP_QUERY,
+  FINISH_KEEP_FOCUS_ATTR,
+  shouldRefocusBibInput,
   finishBibKeyAction,
   formatFinishClock,
   sanitizeFinishBibInput,
@@ -51,7 +54,7 @@ describe("finish stations on a PC keyboard", () => {
   });
 
   it("PC layout: autofocused big bib field, stopwatch queue and recent list side by side", () => {
-    assert.match(source, /useDesktopSplitsLayout\(\)/);
+    assert.match(source, /useFinishDesktopLayout\(\)/);
     assert.match(source, /data-layout=\{desktop \? "desktop" : "phone"\}/);
     assert.match(source, /id=\{FINISH_BIB_INPUT_ID\}[\s\S]{0,400}autoFocus/);
     assert.match(source, /grid-cols-\[minmax\(20rem,28rem\)_minmax\(0,1fr\)_minmax\(0,1fr\)\]/);
@@ -98,5 +101,44 @@ describe("stable station header (does not jump with the clock)", () => {
       "utf8",
     );
     assert.match(print, /h-9 whitespace-nowrap/);
+  });
+});
+
+describe("bib field keeps the focus on a PC (Pavel 20:36, PROD 1.21.0 had no field at all)", () => {
+  it("PC vs phone is decided by pointer and width, never by readOnly", () => {
+    assert.equal(FINISH_DESKTOP_QUERY, "(min-width: 1024px) and (pointer: fine)");
+    assert.doesNotMatch(source, /readOnly/);
+    assert.doesNotMatch(source, /inputMode="none"/);
+  });
+
+  it("focus returns from body, buttons and closed dialogs, not from other fields or the print menu", () => {
+    assert.equal(shouldRefocusBibInput(null), true);
+    assert.equal(shouldRefocusBibInput({ tagName: "BODY" }), true);
+    assert.equal(shouldRefocusBibInput({ tagName: "BUTTON", closest: () => null }), true);
+    assert.equal(shouldRefocusBibInput({ tagName: "INPUT" }), false);
+    assert.equal(shouldRefocusBibInput({ tagName: "TEXTAREA" }), false);
+    assert.equal(shouldRefocusBibInput({ tagName: "DIV", isContentEditable: true }), false);
+    assert.equal(
+      shouldRefocusBibInput({
+        tagName: "BUTTON",
+        closest: (sel: string) => (sel.includes(FINISH_KEEP_FOCUS_ATTR) ? {} : null),
+      }),
+      false,
+    );
+  });
+
+  it("client refocuses after load, click elsewhere, window focus and dialog close", () => {
+    assert.match(source, /document\.addEventListener\("pointerup", later\)/);
+    assert.match(source, /document\.addEventListener\("focusout", later\)/);
+    assert.match(source, /window\.addEventListener\("focus", later\)/);
+    assert.match(source, /window\.setInterval\(refocus, 500\)/);
+    assert.match(source, /\[FINISH_KEEP_FOCUS_ATTR\]: ""/);
+  });
+
+  it("Stopky keyboard stays: Space and Enter punch (Pavel confirmed it works)", () => {
+    assert.match(
+      source,
+      /kind === "watch" && \(event\.code === "Space" \|\| event\.key === "Enter"\)[\s\S]{0,80}punch\(\)/,
+    );
   });
 });

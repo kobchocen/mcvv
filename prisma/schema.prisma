@@ -813,6 +813,9 @@ model RegistrationMeta {
   submittedAt       DateTime?             @map("odeslano_at")
   /// Lhůta na zaplacení odeslané pozdní přihlášky (odeslání + 60 min); po ní auto-zrušení.
   payUntil          DateTime?             @map("platba_do")
+  /// Přihláška už byla potvrzená (stav 5, potvrzovací e-mail). Po úpravě a opětovném plném
+  /// zaplacení se vrací rovnou do stavu Potvrzená bez druhého potvrzovacího e-mailu (A4).
+  confirmedAt       DateTime?             @map("potvrzeno_at")
 
   @@id([year, id])
   @@map("mcvv_prihlaska_meta")
@@ -922,7 +925,8 @@ model TestModeStart {
   @@map("mcvv_test_start")
 }
 
-/// Testovací dohláška na místě – žádná přihláška, běžec, prodejka ani platba; platba jen simulovaná.
+/// Testovací dohláška na místě – žádná ostrá přihláška, běžec ani klub. Z Pokladny v testu (MD-50)
+/// je řádkem testovací prodejky stínového ročníku (`saleId`, `saleLineId`); platba = stav prodejky.
 model TestModeOnsite {
   id         Int      @id @default(autoincrement())
   testRunId  Int      @map("test_run_id")
@@ -932,14 +936,19 @@ model TestModeOnsite {
   sex        String?  @map("pohlavi") @db.VarChar(1)
   categoryId String   @map("kategorie") @db.Char(1)
   club       String?  @map("klub") @db.VarChar(80)
-  /// sim_cash | sim_qr
+  /// unpaid | paid_cash | paid_bank (Pokladna v testu); starší sim_cash | sim_qr
   payment    String   @default("sim_cash") @map("platba") @db.VarChar(10)
   createdBy  String   @map("zalozil") @db.VarChar(80)
   createdAt  DateTime @default(now()) @map("created_at")
+  /// Testovací prodejka (mcvv_sale.id, rok 9026), do které dohláška patří.
+  saleId     Int?     @map("prodejka_id")
+  /// Řádek testovací prodejky (mcvv_sale_line.id) se startovným tohoto běžce.
+  saleLineId Int?     @map("prodejka_radek_id")
 
   testRun TestModeRun @relation(fields: [testRunId], references: [id], onDelete: Cascade)
 
   @@unique([testRunId, bib])
+  @@index([testRunId, saleId])
   @@map("mcvv_test_onsite")
 }
 

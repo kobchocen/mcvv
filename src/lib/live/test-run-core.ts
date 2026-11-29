@@ -1,16 +1,13 @@
 import {
-  clockParts,
-  DEFAULT_RACE_ZERO_SECONDS,
   firstSundayOfDecember,
   pragueCalendarYear,
   zonedCivilToUtc,
 } from "@/lib/date/race-schedule";
-import { isoWithOffset } from "@/lib/date/iso-offset";
-
-import { parsePragueLocal } from "./admin-core";
 
 /**
- * Testovací běh nad produkcí (#186) – čistá logika bez DB.
+ * Testovací běh nad produkcí (#186) – čistá logika bez DB. Spouštění je zrušené (A3,
+ * 29. 11. 2026, nahradil ho Testovací režim B+); zůstává jen čtení uloženého běhu, jeho
+ * ukončení s úklidem a skrývání jeho dat na veřejných výstupech.
  *
  * Admin v `/admin/den-zavodu/zive` spustí test a zvolí nulu (za 5 minut, přesný čas, dnes
  * v nulový čas ročníku – st_nula_s, výchozí 10:15 – nebo večerní generálka 20:15). Po dobu testu
@@ -22,13 +19,6 @@ import { parsePragueLocal } from "./admin-core";
 export const TEST_RUN_KEY = "live_test_run";
 /** Délka testu od nuly (nebo od spuštění, je-li nula v minulosti). */
 export const TEST_RUN_DURATION_MS = 3 * 60 * 60 * 1000;
-/** Nula smí být nejvýš tolik v minulosti (např. předvolba „dnes v nulu“ kliknutá minutu po ní). */
-export const TEST_ZERO_PAST_TOLERANCE_MS = 10 * 60 * 1000;
-/** Nula smí být nejvýš tolik dopředu. */
-export const TEST_ZERO_MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
-
-export const TEST_ZERO_CHOICES = ["in5", "atZero", "at2015", "custom"] as const;
-export type TestZeroChoice = (typeof TEST_ZERO_CHOICES)[number];
 
 export type TestRun = {
   id: string;
@@ -121,38 +111,6 @@ export function testRunBlocked(now: Date, cutoff: Date): boolean {
   return now.getTime() >= cutoff.getTime();
 }
 
-/**
- * Volba nuly z formuláře → instant. Neplatná volba / čas = null. `atZero` = dnes v nulový čas
- * ročníku (`zeroSeconds`, st_nula_s); `at2015` = pevná večerní generálka.
- */
-export function resolveTestZero(
-  choice: string,
-  custom: string,
-  now: Date,
-  zeroSeconds = DEFAULT_RACE_ZERO_SECONDS,
-): Date | null {
-  switch (choice) {
-    case "in5": {
-      const zero = new Date(now.getTime() + 5 * 60 * 1000);
-      zero.setUTCMilliseconds(0);
-      return zero;
-    }
-    case "atZero":
-    case "at2015": {
-      const day = isoWithOffset(now).slice(0, 10);
-      const [h, m, s] = choice === "atZero" ? clockParts(zeroSeconds) : [20, 15, 0];
-      const pad = (n: number) => String(n).padStart(2, "0");
-      return parsePragueLocal(`${day}T${pad(h)}:${pad(m)}:${pad(s)}`);
-    }
-    case "custom":
-      return parsePragueLocal(custom);
-    default:
-      return null;
-  }
-}
-
-export type TestStartError = "zero" | "zeroPast" | "zeroFar" | "raceDay" | "active" | "testMode";
-
 /** Konec testu: 3 h od nuly (nebo od spuštění), nejpozději den závodu 00:00. */
 export function testRunExpiry(startedAt: Date, zero: Date, cutoff: Date): Date {
   const base = Math.max(startedAt.getTime(), zero.getTime());
@@ -161,25 +119,6 @@ export function testRunExpiry(startedAt: Date, zero: Date, cutoff: Date): Date {
 
 export function testRunExpired(run: TestRun, now: Date): boolean {
   return now.getTime() >= run.expiresAt.getTime();
-}
-
-export function validateTestStart(input: {
-  now: Date;
-  zero: Date | null;
-  cutoff: Date;
-  active: TestRun | null;
-  /** Běží nový testovací režim (ročník 9026, `mcvv_test_run`)? Oba testy najednou nejdou. */
-  testModeActive?: boolean;
-}): TestStartError | null {
-  const { now, zero, cutoff, active } = input;
-  if (testRunBlocked(now, cutoff)) return "raceDay";
-  if (input.testModeActive) return "testMode";
-  if (active && !testRunExpired(active, now)) return "active";
-  if (!zero) return "zero";
-  if (zero.getTime() < now.getTime() - TEST_ZERO_PAST_TOLERANCE_MS) return "zeroPast";
-  if (zero.getTime() > now.getTime() + TEST_ZERO_MAX_AHEAD_MS) return "zeroFar";
-  if (zero.getTime() >= cutoff.getTime()) return "raceDay";
-  return null;
 }
 
 /**

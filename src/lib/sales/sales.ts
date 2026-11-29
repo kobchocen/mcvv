@@ -11,11 +11,13 @@ import { BANK_ACCOUNT } from "@/lib/entries/spd";
 import { enqueueMail } from "@/lib/mail/queue";
 import { normalizeEmail } from "@/lib/newsletter/core";
 import { siteUrl } from "@/lib/site/url";
+import { isShadowYear } from "@/lib/testmode/config-core";
 
 import { receiptLocale, renderSaleReceipt } from "./receipt-mail";
 
 import { pragueDayRange, type SaleFilter } from "./core";
 import { payOnsiteRegistrationInTx, releaseOnsiteRegistrationInTx } from "./onsite";
+import { payTestOnsiteSaleInTx, releaseTestOnsiteSaleInTx } from "./onsite-test";
 
 /**
  * Závodní kancelář (#207) – práce s DB. Oprávnění ověřují volající (stránky a server
@@ -95,7 +97,14 @@ export async function applySaleStatusChange(
     if (changed.count !== 1) return { status: "not_unpaid" as const };
     // Dohláška na místě (#222): platba přihlášky, nebo storno přihlášky a uvolnění čísla.
     let onsite: Prisma.InputJsonValue | undefined;
-    if (sale.registrationId != null) {
+    if (isShadowYear(sale.year)) {
+      // Testovací prodejka (A1): jen testovací dohlášky, žádná ostrá přihláška ani platba.
+      if (to === "cancelled") {
+        onsite = { test: true, released: await releaseTestOnsiteSaleInTx(db, id) };
+      } else {
+        onsite = { test: true, paid: await payTestOnsiteSaleInTx(db, id, to) };
+      }
+    } else if (sale.registrationId != null) {
       if (to === "cancelled") {
         const released = await releaseOnsiteRegistrationInTx(db, sale.year, sale.registrationId);
         onsite = { registrationId: sale.registrationId, released };
@@ -302,12 +311,14 @@ export async function sendSaleReceipt(
     site: siteUrl(),
     account: `${BANK_ACCOUNT} (Fio)`,
   });
-  await enqueueMail({
-    ...mail,
-    to: email,
-    kind: "other",
-    dedupeKey: `sale-receipt:${sale.id}:${sale.status}:${email}:${now.getTime()}`,
-  });
+  // Testovací prodejka (stínový ročník): e-mail nikdy neodejde, i mimo testovací kontext.
+  if (!isShadowYear(sale.year))
+    await enqueueMail({
+      ...mail,
+      to: email,
+      kind: "other",
+      dedupeKey: `sale-receipt:${sale.id}:${sale.status}:${email}:${now.getTime()}`,
+    });
   await prisma.$transaction(async (db) => {
     await db.sale.update({
       where: { id: sale.id },

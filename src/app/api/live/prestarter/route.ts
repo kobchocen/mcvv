@@ -15,7 +15,7 @@ import {
   PRESTARTER_SOURCE,
 } from "@/lib/live/starter";
 import { starterBatchSchema } from "@/lib/live/starter-api-core";
-import { enterLiveTestContext, getLiveRaceContext } from "@/lib/testmode/run";
+import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
 
 export const dynamic = "force-dynamic";
 
@@ -113,6 +113,11 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await getLiveRaceContext();
     enterLiveTestContext(ctx);
+    // A2: mimo den závodu a mimo testovací režim se terénní zápisy neukládají (422 = klient
+    // položky nepřenese do dne závodu).
+    if (ctx.liveLocked) {
+      return NextResponse.json({ error: LIVE_LOCKED_ERROR }, { status: 422, headers: noStore });
+    }
     const results = await applyStarterEntries(
       parsed.data.entries,
       ctx,

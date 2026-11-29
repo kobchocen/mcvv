@@ -34,7 +34,15 @@ export const SHADOW_YEAR_MODELS = new Set([
   "StartCheckEntry",
   "FinishPunch",
   "FinishBib",
+  // Pokladna v testu (A1): testovací prodejky stínového ročníku.
+  "Sale",
 ]);
+
+/**
+ * Řádky prodejky nemají rok – v testu smí jen řádky testovacích prodejek (ověří se dohledáním
+ * prodejky podle `saleId`, nebo řádku podle `id`).
+ */
+export const SALE_CHILD_MODELS = new Set(["SaleLine"]);
 
 export const TEST_MODELS = new Set(["TestModeRun", "TestModeStart", "TestModeOnsite"]);
 export const ALWAYS_WRITABLE = new Set(["AuditLog", "AuditMeta"]);
@@ -44,7 +52,11 @@ const SINGLE_RECORD = new Set(["update", "delete"]);
 
 export type GateContext = { year: number; readOnly: boolean };
 export type GateVerdict =
-  { ok: true } | { ok: false; reason: string } | { ok: "lookup"; model: string; where: unknown };
+  | { ok: true }
+  | { ok: false; reason: string }
+  | { ok: "lookup"; model: string; where: unknown }
+  /** Ověřit rok prodejek (`saleIds`) nebo prodejky řádku (`lineId`). */
+  | { ok: "saleLookup"; saleIds?: number[]; lineId?: number };
 
 type Obj = Record<string, unknown>;
 const isObj = (value: unknown): value is Obj =>
@@ -103,6 +115,7 @@ export function testWriteVerdict(
   if (!WRITE_OPERATIONS.has(operation)) return { ok: true };
   if (ctx.readOnly) return { ok: false, reason: `${model}.${operation}: test skončil` };
   if (TEST_MODELS.has(model) || ALWAYS_WRITABLE.has(model)) return { ok: true };
+  if (SALE_CHILD_MODELS.has(model)) return saleChildVerdict(ctx, model, operation, args);
   if (!SHADOW_YEAR_MODELS.has(model)) {
     return { ok: false, reason: `${model}.${operation}: chráněná tabulka` };
   }
@@ -143,6 +156,14 @@ export function testWriteVerdict(
     if (SINGLE_RECORD.has(operation) && isObj(a.where)) {
       return { ok: "lookup", model, where: a.where };
     }
+    // Podmíněný zápis jednoho záznamu podle id (např. `sale.updateMany({ where: { id, stav } })`).
+    if (
+      (operation === "updateMany" || operation === "deleteMany") &&
+      isObj(a.where) &&
+      typeof a.where.id === "number"
+    ) {
+      return { ok: "lookup", model, where: { id: a.where.id } };
+    }
     return { ok: false, reason: `${model}.${operation}: bez roku` };
   }
   return { ok: true };
@@ -154,4 +175,57 @@ export function lookupVerdict(ctx: GateContext, found: { year: number } | null):
   return found.year === ctx.year && isShadowYear(found.year)
     ? { ok: true }
     : { ok: false, reason: "záznam ostrého roku" };
+}
+
+function saleChildVerdict(
+  ctx: GateContext,
+  model: string,
+  operation: string,
+  args: unknown,
+): GateVerdict {
+  if (!isShadowYear(ctx.year)) return { ok: false, reason: "kontext bez stínového roku" };
+  const a = isObj(args) ? args : {};
+  const saleIdOf = (row: unknown) =>
+    isObj(row) && typeof row.saleId === "number" ? row.saleId : null;
+  if (operation === "create") {
+    const id = saleIdOf(a.data);
+    return id == null
+      ? { ok: false, reason: `${model}.create: bez prodejky` }
+      : { ok: "saleLookup", saleIds: [id] };
+  }
+  if (operation === "createMany" || operation === "createManyAndReturn") {
+    const rows = Array.isArray(a.data) ? a.data : [a.data];
+    const ids = rows.map(saleIdOf);
+    if (ids.length === 0 || ids.some((id) => id == null)) {
+      return { ok: false, reason: `${model}.${operation}: bez prodejky` };
+    }
+    return { ok: "saleLookup", saleIds: [...new Set(ids as number[])] };
+  }
+  const where = isObj(a.where) ? a.where : {};
+  // Přesun řádku na jinou prodejku v testu nepustíme.
+  if (isObj(a.data) && "saleId" in a.data) {
+    return { ok: false, reason: `${model}.${operation}: změna prodejky` };
+  }
+  if ((operation === "update" || operation === "delete") && typeof where.id === "number") {
+    return { ok: "saleLookup", lineId: where.id };
+  }
+  if (
+    (operation === "updateMany" || operation === "deleteMany") &&
+    typeof where.saleId === "number"
+  ) {
+    return { ok: "saleLookup", saleIds: [where.saleId] };
+  }
+  return { ok: false, reason: `${model}.${operation}: bez prodejky` };
+}
+
+/** Po dohledání prodejek: všechny musí existovat a patřit stínovému roku testu. */
+export function saleLookupVerdict(
+  ctx: GateContext,
+  expected: number,
+  found: readonly { year: number }[],
+): GateVerdict {
+  if (found.length !== expected) return { ok: false, reason: "prodejka nenalezena" };
+  return found.every((row) => row.year === ctx.year && isShadowYear(row.year))
+    ? { ok: true }
+    : { ok: false, reason: "prodejka ostrého roku" };
 }

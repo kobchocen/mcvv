@@ -10,7 +10,31 @@ import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 
 export { ENTRY_STATUS, type EntryStatus } from "@/lib/entries/status-codes";
 
+/**
+ * Stav přihlášky z počtu běžců, startovného a plateb. `wasConfirmed` = přihláška už dřív byla
+ * potvrzená (`mcvv_prihlaska_meta.potvrzeno_at`): po úpravě (přidání běžce → nedoplaceno) a
+ * opětovném plném zaplacení se vrací rovnou na Potvrzenou, ne na Zaplacenou (A4). Tím ji
+ * potvrzení (stav 3/4 → 5) už nevezme a druhý potvrzovací e-mail neodejde.
+ */
 export function nextStatus(
+  current: number | null | undefined,
+  lineCount: number,
+  fee: number,
+  paid: number,
+  wasConfirmed = false,
+): number {
+  const computed = baseNextStatus(current, lineCount, fee, paid);
+  if (
+    wasConfirmed &&
+    (computed === ENTRY_STATUS.paid || computed === ENTRY_STATUS.overpaid) &&
+    lineCount > 0
+  ) {
+    return ENTRY_STATUS.confirmed;
+  }
+  return computed;
+}
+
+function baseNextStatus(
   current: number | null | undefined,
   lineCount: number,
   fee: number,
@@ -41,11 +65,35 @@ export function nextStatus(
   return ENTRY_STATUS.paid;
 }
 
-export async function recalculateRegistrationStatus(year: number, id: number): Promise<void> {
-  const registration = await prisma.registration.findUnique({
+/** Zaznamená, že přihláška byla potvrzena (A4) – jen poprvé, další potvrzení čas nemění. */
+export async function markRegistrationConfirmed(
+  year: number,
+  id: number,
+  at = new Date(),
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<void> {
+  await db.registrationMeta.upsert({
     where: { year_id: { year, id } },
-    include: { lines: { select: { entryFee: true } } },
+    create: { year, id, confirmedAt: at },
+    update: {},
   });
+  await db.registrationMeta.updateMany({
+    where: { year, id, confirmedAt: null },
+    data: { confirmedAt: at },
+  });
+}
+
+export async function recalculateRegistrationStatus(year: number, id: number): Promise<void> {
+  const [registration, meta] = await Promise.all([
+    prisma.registration.findUnique({
+      where: { year_id: { year, id } },
+      include: { lines: { select: { entryFee: true } } },
+    }),
+    prisma.registrationMeta.findUnique({
+      where: { year_id: { year, id } },
+      select: { confirmedAt: true },
+    }),
+  ]);
   if (!registration) {
     return;
   }
@@ -54,7 +102,13 @@ export async function recalculateRegistrationStatus(year: number, id: number): P
   // (fallback na startovné kategorie); řádky bez `entryFee` v praxi nevznikají.
   const fee = registration.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
   const paid = await paidAmount(year, id);
-  const status = nextStatus(registration.status, registration.lines.length, fee, paid);
+  const status = nextStatus(
+    registration.status,
+    registration.lines.length,
+    fee,
+    paid,
+    meta?.confirmedAt != null,
+  );
   if (status !== registration.status) {
     await prisma.registration.update({
       where: { year_id: { year, id } },

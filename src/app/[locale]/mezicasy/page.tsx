@@ -106,7 +106,7 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
 
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} />
+      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
       <McvvTestRunBanner locale={locale} />
       <McvvSplitsClient
         stations={stations}

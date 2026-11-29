@@ -37,6 +37,8 @@ export function saleVs(year: number, number: number): string {
 
 /** Vrací pořadí prodejky z VS daného ročníku, jinak null. */
 export function parseSaleVs(vs: string, year: number): number | null {
+  // Testovací prodejky stínového ročníku (9026…) se s Fio nikdy nepárují (A1).
+  if (year >= 9000) return null;
   const m = /^(\d{4})9(\d{5})$/.exec(vs.trim());
   if (!m || Number(m[1]) !== year) return null;
   const number = Number(m[2]);

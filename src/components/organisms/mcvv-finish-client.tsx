@@ -17,6 +17,7 @@ import {
   finishQueueKey,
   nextFinishBatch,
   otherStationPending,
+  rejectFinishBatch,
   reviveFinishQueue,
   scheduleFinishRetry,
   type FinishQueue,
@@ -222,6 +223,12 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
           setOnline(true);
           setProblem(null);
           setLastSyncAt(Date.now());
+        } else if (response.status === 422) {
+          // A2: mimo den závodu a mimo test se zápisy neukládají – neopakovat, ať se
+          // neodešlou až v den závodu do ostrých dat.
+          const ids = batch.map((op) => op.id);
+          setQueue(station, (s) => rejectFinishBatch(s, ids, "race_day_only"));
+          setOnline(true);
         } else {
           if (response.status === 401) setProblem("login");
           if (response.status === 403) setProblem("forbidden");

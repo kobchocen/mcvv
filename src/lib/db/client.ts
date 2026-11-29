@@ -2,7 +2,7 @@ import { env } from "@/lib/env";
 import { PrismaClient } from "@prisma/client";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { currentTestContext } from "@/lib/testmode/context";
-import { lookupVerdict, testWriteVerdict } from "@/lib/testmode/gate-core";
+import { lookupVerdict, saleLookupVerdict, testWriteVerdict } from "@/lib/testmode/gate-core";
 import { TestWriteBlockedError } from "@/lib/testmode/context";
 import { databaseOptions } from "./options";
 
@@ -32,6 +32,23 @@ export function withTestWriteGate(base: PrismaClient): PrismaClient {
               ctx,
               await delegate.findUnique({ where: verdict.where, select: { year: true } }),
             );
+          }
+          if (verdict.ok === "saleLookup") {
+            if (verdict.lineId != null) {
+              const line = await base.saleLine.findUnique({
+                where: { id: verdict.lineId },
+                select: { sale: { select: { year: true } } },
+              });
+              // Neexistující řádek: nic k zápisu, Prisma sama vyhodí „nenalezeno“.
+              verdict = line ? saleLookupVerdict(ctx, 1, [line.sale]) : { ok: true };
+            } else {
+              const ids = verdict.saleIds ?? [];
+              const sales = await base.sale.findMany({
+                where: { id: { in: ids } },
+                select: { year: true },
+              });
+              verdict = saleLookupVerdict(ctx, ids.length, sales);
+            }
           }
           if (verdict.ok !== true) {
             const reason = "reason" in verdict ? verdict.reason : "neznámý důvod";

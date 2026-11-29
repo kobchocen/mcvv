@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import type { Prisma } from "@prisma/client";
 
 import { writeAudit, type AuditActor } from "@/lib/audit/log";
@@ -12,13 +10,11 @@ import { snapshotStarts } from "./start-check-core";
 import {
   parseTestRun,
   raceDayCutoff,
-  serializeTestRun,
   testCutoff,
   TEST_RUN_KEY,
   testDataWindow,
   testRunBlocked,
   testRunExpired,
-  testRunExpiry,
   type TestRun,
 } from "./test-run-core";
 
@@ -86,72 +82,6 @@ export async function peekStoredTestRun(
 /** Interní tick (`live/scheduler`, ~30 s): ukončí vypršelý test i bez návštěvy stránky. */
 export async function expireTestRunIfDue(now = new Date()): Promise<void> {
   await getActiveTestRun(now);
-}
-
-/** Stavy běhu nového testovacího režimu, které brání spuštění starého testu (#186). */
-const TEST_MODE_ACTIVE = ["running", "ended"];
-
-/** Běží (nebo čeká na likvidaci) nový testovací režim (ročník 9026)? */
-export async function testModeRunActive(
-  db: Pick<Prisma.TransactionClient, "testModeRun"> = prisma,
-): Promise<boolean> {
-  return (await db.testModeRun.count({ where: { status: { in: TEST_MODE_ACTIVE } } })) > 0;
-}
-
-export class TestModeActiveError extends Error {
-  constructor() {
-    super("test mode run is active");
-    this.name = "TestModeActiveError";
-  }
-}
-
-/**
- * Spustí test: uloží stav a nastaví zkušební nulu. Kontroly dělá volající (validateTestStart);
- * běžící nový testovací režim zastaví start i tady (TestModeActiveError).
- */
-export async function startTestRun(
-  zero: Date,
-  actor: AuditActor,
-  now = new Date(),
-): Promise<TestRun> {
-  const { year, cutoff } = await cutoffFor(now);
-  const run: TestRun = {
-    id: randomBytes(5).toString("hex"),
-    startedAt: now,
-    zero,
-    expiresAt: testRunExpiry(now, zero, cutoff),
-    startedBy: actor.id,
-    tokenIds: [],
-  };
-  await prisma.$transaction(async (tx) => {
-    if (await testModeRunActive(tx)) throw new TestModeActiveError();
-    const text = serializeTestRun(run);
-    await tx.setting.upsert({
-      where: { key: TEST_RUN_KEY },
-      update: { text },
-      create: { key: TEST_RUN_KEY, text },
-    });
-    const zeroText = zero.toISOString();
-    await tx.setting.upsert({
-      where: { key: LIVE_ZERO_OVERRIDE_KEY },
-      update: { text: zeroText },
-      create: { key: LIVE_ZERO_OVERRIDE_KEY, text: zeroText },
-    });
-    await writeAudit(
-      {
-        actor,
-        action: "raceday.test_started",
-        target: `year:${year}`,
-        detail: {
-          id: run.id,
-          zero: zeroText,
-          expiresAt: run.expiresAt.toISOString(),
-        },
-      },
-      tx,
-    );
-  });
-  return run;
 }
 
 /**

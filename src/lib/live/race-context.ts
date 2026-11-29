@@ -48,6 +48,11 @@ export type RaceContext = {
   testRunId?: number;
   /** Test skončil (T+3h) – zápisy jsou zamčené. */
   testReadOnly?: boolean;
+  /**
+   * Terénní zápisy dne závodu (mezičasy, Start, předstart, cíl) zamčené (A2): mimo den závodu
+   * a mimo testovací režim. Nastavuje jen `getLiveRaceContext()`.
+   */
+  liveLocked?: boolean;
 };
 
 /** ISO s offsetem nebo prázdné; nesmysl → null. */

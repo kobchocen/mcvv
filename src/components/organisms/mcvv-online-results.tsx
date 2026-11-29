@@ -68,6 +68,7 @@ import {
   type PointKey,
 } from "@/lib/live/speaker-core";
 import { formatStartOffsetLimit } from "@/lib/live/splits-screen-core";
+import { testPreviewHref } from "@/lib/testmode/preview-core";
 
 import s from "./mcvv-online-results.module.css";
 
@@ -86,11 +87,18 @@ type Props = Readonly<{
   initialSlug: string | null;
   /** Aktivní partneři (sdílená cache resultboardu) pro pruh dole (Q210–Q215). */
   partners?: BoardPartner[];
+  /**
+   * Testovací náhled (`?test=1`, ověřeno na serveru): data testu z `/api/live/results/test`,
+   * URL si parametr drží a jediný znak testu je podbarvený nadpis (layout beze změny).
+   */
+  preview?: boolean;
 }>;
 
 const NO_PARTNERS: BoardPartner[] = [];
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
+/** URL v náhledu s `?test=1` (ať reload zůstane v náhledu). */
+const previewUrl = (url: string, preview: boolean) => (preview ? testPreviewHref(url) : url);
 const cap = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 function subscribeMobile(onChange: () => void) {
@@ -154,6 +162,7 @@ export function McvvOnlineResults({
   serverNowMs,
   initialSlug,
   partners = NO_PARTNERS,
+  preview = false,
 }: Props) {
   const t = useTranslations("OnlineResults");
   const teamsT = useTranslations("Teams");
@@ -163,7 +172,12 @@ export function McvvOnlineResults({
     nowMs,
     updatedMs,
     stale,
-  } = useLiveSnapshot<OnlineWire>("/api/live/results", initial, initialEtag, serverNowMs);
+  } = useLiveSnapshot<OnlineWire>(
+    preview ? "/api/live/results/test" : "/api/live/results",
+    initial,
+    initialEtag,
+    serverNowMs,
+  );
   const snapshot = useMemo(() => decodeOnline(wire), [wire]);
   // Okno živých výsledků (#337): po zveřejnění oficiálních výsledků otevřená záložka přejde
   // sama na oficiální výsledky, po nouzovém zavření se znovu načte (hláška ze serveru).
@@ -276,10 +290,14 @@ export function McvvOnlineResults({
       } catch {
         // soukromý režim – kategorie se jen nezapamatuje
       }
-      window.history.replaceState(null, "", `/${locale}/vysledky/online/${next}`);
+      window.history.replaceState(
+        null,
+        "",
+        previewUrl(`/${locale}/vysledky/online/${next}`, preview),
+      );
       if (scroll) window.scrollTo({ top: 0 });
     },
-    [locale],
+    [locale, preview],
   );
 
   // zapamatovaná kategorie se propíše i do URL (sdílení odkazu)
@@ -287,8 +305,14 @@ export function McvvOnlineResults({
   useEffect(() => {
     if (chosen !== null || !remembered || hasView) return;
     const found = findCategoryBySlug(categories, remembered);
-    if (found) window.history.replaceState(null, "", `/${locale}/vysledky/online/${found.slug}`);
-  }, [chosen, remembered, categories, locale, hasView]);
+    if (found) {
+      window.history.replaceState(
+        null,
+        "",
+        previewUrl(`/${locale}/vysledky/online/${found.slug}`, preview),
+      );
+    }
+  }, [chosen, remembered, categories, locale, hasView, preview]);
 
   // sdílený výběr ?f=234,203 → přidat ke sledovaným a ukázat záložku ★ (odkaz se nepřepisuje)
   useEffect(() => {
@@ -452,12 +476,18 @@ export function McvvOnlineResults({
         : next.t === "tymy"
           ? "v=tymy"
           : `klub=${encodeURIComponent(next.slug)}`;
-    window.history.replaceState(null, "", `/${locale}/vysledky/online?${q}`);
+    window.history.replaceState(null, "", previewUrl(`/${locale}/vysledky/online?${q}`, preview));
     window.scrollTo({ top: 0 });
   };
   const closeView = () => {
     setChosenView(null);
-    if (cat) window.history.replaceState(null, "", `/${locale}/vysledky/online/${cat.slug}`);
+    if (cat) {
+      window.history.replaceState(
+        null,
+        "",
+        previewUrl(`/${locale}/vysledky/online/${cat.slug}`, preview),
+      );
+    }
   };
   const toggleNotify = () => {
     const on = !followed.notify;
@@ -1515,7 +1545,7 @@ export function McvvOnlineResults({
             MALÁ CENA<span>VELKÉ VERANDY</span>
           </div>
         </Link>
-        <h1 className={s.title}>
+        <h1 className={cx(s.title, preview && s.testTitle)} data-preview={preview || undefined}>
           {t("title")}
           <small>{t("subtitle", { year: snapshot.year })}</small>
         </h1>

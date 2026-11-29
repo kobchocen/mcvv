@@ -51,7 +51,6 @@ import {
   LIVE_STATIONS_MAX,
   parsePublicMax,
   parseStations,
-  withStart,
 } from "./stations";
 import { getActiveTestRun } from "./test-run";
 import { enterLiveTestContext, getLiveRaceContext } from "@/lib/testmode/run";
@@ -264,14 +263,14 @@ export async function deleteSplitAction(formData: FormData): Promise<void> {
 }
 
 /**
- * Přiřazení stanovišť splitmakerovi (jen admin), včetně stanoviště Start (#203).
+ * Přiřazení stanovišť (mezičasů) splitmakerovi (jen admin). Start se nepřiřazuje (MD-49 bod 26).
  * Prázdný výběr = splitmaker nezapisuje nic.
  */
 export async function saveSplitmakerStationsAction(formData: FormData): Promise<void> {
   const session = await requireSection("raceControl.live", "write");
   const userId = Number(formData.get("userId"));
   if (!Number.isInteger(userId) || userId < 1) await back({ error: "assignment" });
-  const stations = withStart(await getStations());
+  const stations = await getStations();
   const value = assignmentFromForm(formData.getAll("stations").map(String), stations);
   const result = await saveAssignment(session, userId, value);
   if (result === "not_found") await back({ error: "assignment" });

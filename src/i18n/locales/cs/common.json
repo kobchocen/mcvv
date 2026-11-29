@@ -382,13 +382,25 @@
           "links": [
             {
               "label": "K.O.B. Choceň, z.s.",
-              "href": "#partners"
+              "href": "https://www.kobchocen.cz"
             },
             {
               "label": "Napsat pořadateli",
               "href": "/kontakt"
             }
           ]
+        }
+      ],
+      "social": [
+        {
+          "id": "instagram",
+          "label": "Instagram",
+          "href": "https://www.instagram.com/velkaveranda/"
+        },
+        {
+          "id": "x",
+          "label": "X",
+          "href": "https://x.com/velkaveranda"
         }
       ],
       "copyright": "© 2026 Malá cena Velké Verandy · K.O.B. Choceň, z.s.",
@@ -2246,8 +2258,6 @@
     "titleShort": "Mezičasy",
     "station": "Stanoviště",
     "stationLabel": "{label} ({code})",
-    "startStation": "Start",
-    "startHint": "Start – evidence, kdo opravdu vyběhl: zadej číslo v okamžiku startu. Čas se jen eviduje (u zápisu je odchylka od plánovaného startu), výsledky se dál počítají podle startovky.",
     "online": "Online",
     "offline": "Offline",
     "queued": "{count, plural, =0 {vše odesláno} one {čeká #} few {čekají #} other {čeká #}}",
@@ -2294,9 +2304,6 @@
     "recentLimit": "posledních {limit} z {count}",
     "beforeStart": "před startem",
     "outsideRace": "mimo čas závodu",
-    "startFarEarly": "víc než {limit} před plánem",
-    "startFarLate": "víc než {limit} po plánu",
-    "startLimit": "Odchylka nad {limit} se ukáže jen jako „víc než … před / po plánu“.",
     "existing": "už zapsáno {time}",
     "newBib": "Nové číslo",
     "assign": "Doplnit",
@@ -2321,6 +2328,7 @@
       "stale": "starší než 24 h",
       "too-long": "příliš dlouhý čas",
       "original-missing": "původní zápis nenalezen",
+      "start-moved": "start se zapisuje jen na obrazovce Start",
       "station-not-assigned": "stanoviště ti není přiřazené"
     },
     "forbiddenTitle": "Bez oprávnění",
@@ -2402,7 +2410,8 @@
     "publicSplitsShown": "Na veřejných výstupech (živé výsledky, tabule, speaker): {list}.",
     "publicSplitsOver": "Další veřejné mezičasy se nezobrazí – zobrazují se první {slots} podle pozice na trati (výstupy umí nejvýš 3).",
     "publicSplitsMax": "Nejvýš veřejných mezičasů",
-    "openTestMode": "Testovací režim – nastavení",
+    "openTestMode": "Testovací režim",
+    "liveLocked": "Zápis je zamčený: mezičasy, start a cíl se ukládají jen v den závodu ({date}) nebo během testovacího režimu.",
     "testModeBanner": "TEST – běží testovací režim (stínový ročník {year}). Zápisy jdou jen do testu."
   },
   "LiveSplits": {
@@ -2484,7 +2493,7 @@
   },
   "TestRun": {
     "title": "Testovací běh",
-    "intro": "Fiktivní start podle skutečné startovky: od zvolené nuly fungují splitmakeři, stanoviště Start a ruční zápisy jako v den závodu. Test se sám ukončí po 3 h, nejpozději {cutoff}. Při ukončení se automaticky smažou testovací mezičasy, starty a zkušební nula.",
+    "intro": "Fiktivní start podle skutečné startovky: od zvolené nuly fungují splitmakeři, obrazovka Start a ruční zápisy jako v den závodu. Test se sám ukončí po 3 h, nejpozději {cutoff}. Při ukončení se automaticky smažou testovací mezičasy, starty a zkušební nula.",
     "zeroLabel": "Nula testu",
     "zeroIn5": "za 5 minut",
     "zeroAtStart": "dnes {time}",
@@ -2493,6 +2502,7 @@
     "start": "Spustit test",
     "end": "Ukončit test",
     "endHint": "Ukončení hned smaže testovací data (bez dalšího potvrzení).",
+    "legacyActive": "Běží starý testovací běh (#186), který už nejde spustit. Ukonči ho – smažou se jeho testovací data.",
     "active": "Běží testovací běh – nula {zero}, automatický konec {expires}.",
     "blocked": "Od dne závodu ({cutoff}) testovací běh spustit nejde.",
     "zeroLocked": "Během testovacího běhu nulu drží test.",
@@ -2526,6 +2536,10 @@
     "forbiddenText": "Závodní kancelář je jen pro účty s rolí Závodní kancelář a pořadatele. Ceník položek spravuje administrátor.",
     "home": "Na úvod",
     "deskIntro": "Ročník {year}. Dohlášky i položky z ceníku se přidávají do rozpracované prodejky nahoře (může v ní být víc závodníků i merch). Až zákazník řekne „to je vše“, dejte „K platbě“ – teprve pak se ukáže součet s QR platbou; hotovost označíte na detailu.",
+    "deskLocked": "Pokladna je zamčená. Ostrá dohláška na místě, prodejky a merch jdou jen v den závodu ({date}) nebo během testovacího režimu. Existující prodejky můžete dál vyřídit (zaplaceno, storno, účtenka) v Prodejkách.",
+    "deskTest": "TEST – běží testovací režim. Pokladna funguje jako v den závodu, ale dohlášky, prodejky i platby jdou jen do testovacích dat (ročník {year}) a smažou se s likvidací testu. Žádný e-mail neodejde, QR neplaťte.",
+    "deskTestEnded": "TEST skončil – testovací Pokladna je jen pro čtení, data se smažou při likvidaci testu.",
+    "saleTest": "TEST – testovací prodejka (ročník {year}), smaže se s likvidací testu. QR neplaťte.",
     "noItems": "Pro aktuální ročník nejsou žádné aktivní prodejní položky. Přidá je administrátor v sekci Položky.",
     "addOne": "Přidat kus: {name}",
     "removeOne": "Ubrat kus: {name}",
@@ -2539,6 +2553,7 @@
     "error_too_many": "Příliš mnoho různých položek na jedné prodejce.",
     "error_full": "Vyčerpána řada prodejek pro ročník.",
     "error_busy": "Prodejku se nepodařilo uložit (souběh) – zkuste to znovu.",
+    "error_locked": "Pokladna je zamčená – prodávat jde jen v den závodu nebo během testu.",
     "error_forbidden": "Na vytvoření prodejky nemáte oprávnění (přihlaste se znovu).",
     "recent": "Poslední prodejky",
     "status_unpaid": "Nezaplaceno",
@@ -2552,6 +2567,7 @@
     "createdBy": "Vytvořil(a)",
     "paidBy": "Zaplaceno",
     "paidByFio": "platba z Fio (spárováno automaticky)",
+    "paidManualPendingBank": "potvrzeno ručně, platba z banky zatím nespárovaná",
     "cancelledBy": "Stornoval(a)",
     "qrHint": "Naskenujte v bankovní aplikaci. Platba se spáruje automaticky podle VS a částky (Fio import), stránka se sama obnovuje.",
     "colItem": "Položka",
@@ -2560,6 +2576,9 @@
     "colLineTotal": "Celkem",
     "actions": "Akce",
     "markCash": "Zaplaceno hotově",
+    "markQr": "Zaplaceno QR (ověřeno u zákazníka)",
+    "markQrHint": "Zákazník platil QR a v jeho bankovní aplikaci je platba odeslaná, ale tady se ještě neukázala (běžný, ne okamžitý převod z jiné banky dorazí do Fio se zpožděním, o víkendu i až v pondělí). Platbu potvrďte ručně – zapíše se, kdo a kdy ji potvrdil, a až dorazí z banky, sama se dopáruje.",
+    "markQrConfirm": "Viděl(a) jsem v aplikaci zákazníka odeslanou platbu {amount} s VS {vs}.",
     "markBank": "Zaplaceno převodem (ručně)",
     "markBankHint": "Jen pro administrátora: platba na účet přišla, ale nespárovala se (např. jiná částka). Pohyb pak vyřiďte v Platbách.",
     "markBankNote": "Poznámka (např. datum a protiúčet)",
@@ -2568,9 +2587,11 @@
     "newSale": "Nová prodejka",
     "flash_paid_cash": "Označeno: zaplaceno hotově.",
     "flash_paid_bank": "Označeno: zaplaceno převodem.",
+    "flash_paid_qr": "Platba QR potvrzena ručně (zaplaceno převodem).",
     "flash_cancelled": "Prodejka je stornovaná.",
     "flashError_forbidden": "Na tuto akci nemáte oprávnění.",
     "flashError_not_found": "Prodejka neexistuje.",
+    "flashError_locked": "Pokladna je zamčená – úpravy jen v den závodu, testovací prodejky jen během testu.",
     "flashError_not_unpaid": "Prodejka už není nezaplacená (mezitím ji někdo označil nebo se spárovala platba).",
     "daily": "Denní součty",
     "colDay": "Den",
@@ -2612,7 +2633,7 @@
     "itemError_price": "Cena musí být celé číslo 0–100 000 Kč.",
     "itemError_order": "Pořadí musí být celé číslo.",
     "onsiteTitle": "Dohláška na místě – přihláška a číslo",
-    "onsiteIntro": "Vyplňte běžce a vyberte kategorii. Systém navrhne nejbližší volné startovní číslo ve správné startovní řadě; můžete ho přepsat (např. podle vytištěných čísel). Číslo se hned rezervuje; prodejka má cenu termínu na místě. Storno nezaplacené prodejky přihlášku zruší a číslo uvolní.",
+    "onsiteIntro": "Začněte příjmením – nabídnou se lidé z evidence (i ti, kdo letos přihlášení nejsou). Kategorie se určí podle roku narození a pohlaví. Systém navrhne nejbližší volné startovní číslo ve správné startovní řadě a nabídne další volná; můžete ho přepsat (např. podle vytištěných čísel), obsazené číslo ale uložit nejde. Číslo se hned rezervuje; prodejka má cenu termínu na místě. Storno nezaplacené prodejky přihlášku zruší a číslo uvolní.",
     "onsiteNoSlot": "Dohláška na místě s přihláškou není dostupná: ročník nemá termín „na místě“ (nastaví ho pořadatel v administraci ročníku).",
     "onsiteLastName": "Příjmení",
     "onsiteFirstName": "Jméno",
@@ -2636,6 +2657,7 @@
     "onsite_bib_champion": "Toto číslo patří obhájci titulu – zvolte jiné.",
     "onsite_full": "Vyčerpána řada prodejek pro ročník.",
     "onsite_busy": "Uložení se nepodařilo (souběh) – zkuste to znovu.",
+    "onsite_locked": "Pokladna je zamčená – dohláška jen v den závodu nebo během testu.",
     "onsite_forbidden": "Na dohlášku nemáte oprávnění (přihlaste se znovu).",
     "onsiteInvalid_name": "Vyplňte jméno a příjmení (max. 50 znaků).",
     "onsiteInvalid_birthYear": "Rok narození musí být čtyřmístné číslo.",
@@ -2687,6 +2709,7 @@
     "cartError_not_found": "Řádek už v prodejce není – obnovte stránku.",
     "cartError_quantity": "Neplatný počet kusů (max. 99 od položky).",
     "cartError_busy": "Uložení se nepodařilo (souběh) – zkuste to znovu.",
+    "cartError_locked": "Pokladna je zamčená – košík jde upravit jen v den závodu nebo během testu.",
     "cartError_forbidden": "Na tuto akci nemáte oprávnění (přihlaste se znovu).",
     "cartError_empty": "Prodejka je prázdná – nejdřív přidejte závodníka nebo položku.",
     "cartError_invalid_email": "Neplatný e-mail pro účtenku (nebo pole nechte prázdné).",
@@ -2694,7 +2717,35 @@
     "saleOpenHint": "Prodejka je rozpracovaná: QR a platba se ukážou až po „K platbě“ v pokladně.",
     "cartReopen": "Zpět do prodejky (upravit)",
     "cartReopenHint": "Jen když zákazník ještě nezaplatil – po úpravě se změní částka i QR.",
-    "flashError_not_closed": "Prodejka je rozpracovaná – nejdřív ji v pokladně uzavřete „K platbě“."
+    "flashError_qr_confirm": "Pro ruční potvrzení platby QR zaškrtněte, že jste platbu viděli v aplikaci zákazníka.",
+    "flashError_not_closed": "Prodejka je rozpracovaná – nejdřív ji v pokladně uzavřete „K platbě“.",
+    "onsiteRunnerSearchHint": "Pište příjmení – nabídnou se lidé z evidence.",
+    "onsiteRunnerLast": "naposledy {year}",
+    "onsiteRunnerRegistered": "letos už přihlášený",
+    "onsiteRunnerRegisteredBib": "letos už přihlášený, č. {bib}",
+    "onsiteRunnerNewManual": "Nikdo z nabídky – vyplnit nového běžce ručně",
+    "onsiteMatchPicked": "Vybrán běžec z evidence: {name} (id {id}).",
+    "onsiteMatchExisting": "Při uložení se spáruje s běžcem z evidence: {name} (id {id}).",
+    "onsiteMatchNew": "V evidenci není – při uložení se založí nový běžec.",
+    "onsiteMatchForcedNew": "Založí se nový běžec v evidenci (jmenovec) – se stávajícím záznamem se nespáruje.",
+    "onsiteMatchAmbiguous": "V evidenci je víc běžců se stejným jménem a rokem – vyberte, kdo to je:",
+    "onsiteMatchRegistered": "{name} je letos už přihlášený – znovu ho přidat nejde.",
+    "onsiteMatchRegisteredBib": "{name} je letos už přihlášený (č. {bib}) – znovu ho přidat nejde.",
+    "onsiteMatchOther": "Je to jiný člověk – založit nového běžce",
+    "onsiteMatchBack": "Zpět – spárovat s evidencí",
+    "onsiteCategoryAuto": "Určeno automaticky podle roku narození a pohlaví.",
+    "onsiteBibFree": "Volná čísla:",
+    "onsiteBibEmpty": "Zadejte startovní číslo (nebo vyberte volné).",
+    "onsiteBibStart": "Start v {time}.",
+    "onsiteBibConfirm": "Rozumím, číslo přesto použít",
+    "onsiteBibWarn_outside_category": "Číslo je mimo okno kategorie {category} ({range}).",
+    "onsiteBibWarn_other_category": "Číslo patří do okna jiné kategorie ({category}).",
+    "onsiteBibWarn_other_series": "Číslo je v jiném startu (startovní řadě) než kategorie.",
+    "onsiteBibWarn_too_soon": "Start tohoto čísla je za méně než 15 minut.",
+    "onsiteBibWarn_started": "Start tohoto čísla už proběhl.",
+    "onsite_bib_invalid": "Neplatné startovní číslo (celé číslo 1–9999, nejvýš 999. místo ve startu).",
+    "onsite_bib_warning": "Číslo má varování – potvrďte ho zaškrtnutím, nebo zvolte jiné.",
+    "onsite_runner_mismatch": "Vybraný běžec z evidence nesedí na zadané údaje – vyberte ho znovu."
   },
   "AdminUsers": {
     "title": "Uživatelé a role",
@@ -2854,7 +2905,7 @@
     "historyTitle": "Historie (audit)",
     "historyEmpty": "Zatím nic.",
     "liveTitle": "Mezičasy a online výsledky",
-    "liveIntro": "Přehled mezičasů a konfliktů, stanoviště, testovací běh a odkaz na online výsledky. Jen pro administrátora.",
+    "liveIntro": "Přehled mezičasů a konfliktů, stanoviště a odkaz na online výsledky. Jen pro administrátora.",
     "liveOpen": "Otevřít mezičasy",
     "action_obd_export": "export pro OBD",
     "action_import_presentation": "import po prezentaci",
@@ -2867,7 +2918,7 @@
     "action_ofeed_profile": "přepnutí akce OFeed",
     "action_other": "akce",
     "startTitle": "Evidence startu",
-    "startIntro": "Kdo opravdu odstartoval a kdo ne (kandidáti DNS) podle záznamů ze stanoviště Start. Jen evidence – výsledky dál počítají s plánovaným startem.",
+    "startIntro": "Kdo opravdu odstartoval a kdo ne (kandidáti DNS) podle záznamů z obrazovky Start. Jen evidence – výsledky dál počítají s plánovaným startem.",
     "startOpen": "Otevřít evidenci startu",
     "action_start_set": "ruční zápis startu",
     "action_start_deleted": "smazání záznamu startu",
@@ -2887,7 +2938,10 @@
     "finishStations": "Stanice v cíli",
     "finishPairing": "Párování cíle",
     "officialOpen": "Oficiální výsledky",
-    "courseOpen": "Přehled trati"
+    "courseOpen": "Přehled trati",
+    "courseTitle": "Trať a mezičasy",
+    "courseIntro": "Průchody kontrolami a vynechané kontroly. Mezičasy otevřeš rovnou na zvoleném stanovišti.",
+    "splitsOpenAt": "Mezičasy · {station}"
   },
   "AfterRace": {
     "title": "Po závodě – tombola",
@@ -3080,8 +3134,8 @@
     "title": "Evidence startu",
     "heading": "Evidence startu {year}",
     "backRaceDay": "Den závodu",
-    "intro": "Kdo opravdu odstartoval: splitmaker na stanovišti Start zadává čísla na startu (stejný klient, fronta i přiřazení jako u mezičasů). Čas je jen evidenční – výsledky s ním nepracují; dál platí plánovaný start (nula {zero}).",
-    "openClient": "Otevřít zadávání (stanoviště Start)",
+    "intro": "Kdo opravdu odstartoval: startér označuje čísla na obrazovce Start. Čas je jen evidenční – výsledky s ním nepracují; dál platí plánovaný start (nula {zero}).",
+    "openClient": "Otevřít obrazovku Start",
     "openAssignment": "Přiřazení splitmakerů",
     "summary": {
       "total": "Na startovce",
@@ -3837,7 +3891,8 @@
     "raceControl": "Řízení závodu",
     "raceDayOverview": "Přehled dne závodu",
     "start": "Start (evidence)",
-    "liveResults": "Živé výsledky a testovací běh",
+    "liveResults": "Živé výsledky",
+    "testMode": "Testovací režim",
     "manualTimes": "Ruční časy",
     "finish": "Cíl – párování",
     "screens": "Obrazovky",
@@ -3888,7 +3943,7 @@
     "resetDone": "Oprávnění vrácena na výchozí.",
     "errorConfirm": "Potvrďte vrácení zaškrtnutím.",
     "sec_resultboard": "Den závodu › Nastavení resultboardu",
-    "sec_testRun": "Den závodu › Testovací běh",
+    "sec_testRun": "Den závodu › Testovací režim",
     "sec_bankPaid": "Závodní kancelář › Zaplaceno převodem",
     "sec_clubsMerge": "Číselníky › Kluby › Sloučení (provedení)",
     "sec_clubsOrphans": "Číselníky › Kluby › Sirotci",
@@ -4116,6 +4171,7 @@
     "title": "Přehled trati",
     "heading": "Přehled trati {year}",
     "intro": "Kolik závodníků prošlo kterou kontrolou. Kdo se objevil na mezičase nebo v cíli bez průchodu všemi předchozími kontrolami, je zvýrazněný. Obnovuje se každých 15 s.",
+    "splitsOpen": "Zapisovat mezičasy:",
     "back": "Den závodu",
     "roster": "Ve startovce",
     "started": "Odstartovalo",
@@ -4135,7 +4191,7 @@
   },
   "TestMode": {
     "title": "Testovací režim – nastavení",
-    "intro": "Základ testovacího režimu podle návrhu B+: průběh testu jde do stínového ročníku {year}, startovka a dohlášky testu do vlastních tabulek; ostré přihlášky, běžce a kluby test jen čte. Tady jsou výchozí hodnoty testů. Spouštění testů zatím zůstává na stránce Živě.",
+    "intro": "Test závodu nad produkčními daty: průběh testu (start, předstart, mezičasy, cíl) jde do stínového ročníku {year}, startovka a dohlášky do testovacích tabulek a Pokladna během testu zapisuje jen testovací prodejky; ostré přihlášky, běžce a kluby test jen čte. Test se spouští tady (tlačítko níže nebo automaticky v nastavených časech) a v T+5 h se jeho data zlikvidují.",
     "backToLive": "← Den závodu – živě",
     "saved": "Nastavení testovacího režimu uloženo.",
     "configTitle": "Výchozí hodnoty testu",
@@ -4152,7 +4208,7 @@
     "fixedTitle": "Pevná pravidla testu",
     "fixed": {
       "paidOnly": "Losují se jen zaplacené přihlášky.",
-      "simulatedPayments": "Platby dohlášek jsou jen simulované (bez FIO).",
+      "simulatedPayments": "Prodejky Pokladny v testu se s Fio nepárují (VS 9026…), platby jsou jen testovací.",
       "lateEntryCutoff": "V testu neplatí uzávěrka dohlášek.",
       "mainScenario": "Hlavní scénář: cíl se stopkami a čísly (#{value}).",
       "reportInAdminOnly": "Report po testu jen v administraci, bez e-mailu."
@@ -4172,6 +4228,15 @@
       "cleanupAfterH": "Likvidace musí být nejdřív s koncem testu a nejvýš 24 hodin od nuly."
     },
     "enabled": "Spouštět testy automaticky v nastavených časech",
+    "previewTitle": "Náhled veřejných stránek s daty testu",
+    "previewHint": "Stejné stránky jako ostré, jen s daty testu (ročník {year}) a podbarveným nadpisem. Vidí je jen přihlášení s přístupem k Den závodu během testu; veřejnost dál ostrá data.",
+    "preview": {
+      "online": "Online výsledky",
+      "resultboard": "Resultboard",
+      "speaker": "Speaker",
+      "official": "Oficiální výsledky",
+      "course": "Přehled trati"
+    },
     "activeTitle": "Aktivní test",
     "noActive": "Žádný test neběží.",
     "startNow": "Spustit test teď (nula za 60 min)",
@@ -4192,7 +4257,7 @@
     "runError": {
       "blocked": "Test teď nejde spustit – den závodu nebo dva dny před ním.",
       "active": "Už běží jiný test.",
-      "legacy_active": "Běží starý testovací běh ze stránky Živě – nejdřív ho ukonči.",
+      "legacy_active": "Běží starý testovací běh (#186) – ukonči ho na stránce Živé výsledky.",
       "empty": "Startovka testu by byla prázdná (žádné zaplacené přihlášky ani fiktivní běžci).",
       "blocking": "Losování testu nejde (nedostatek čísel nebo kategorie bez rozsahu).",
       "state": "Test je v jiném stavu – obnov stránku."

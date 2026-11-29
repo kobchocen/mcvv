@@ -13,6 +13,7 @@ import { canAccess } from "@/lib/admin/access";
 import { BANK_ACCOUNT, BANK_IBAN, spdPaymentQrSvg } from "@/lib/entries/spd";
 import {
   cancelSale,
+  confirmSaleQrPaidAction,
   markSalePaidBank,
   markSalePaidCash,
   reopenCartAction,
@@ -20,9 +21,11 @@ import {
 } from "@/lib/sales/actions";
 import { cartTotals, isSaleAwaitingPayment, isSaleOpen } from "@/lib/sales/cart-core";
 import { RECEIPT_LOCALES } from "@/lib/sales/receipt-mail";
-import { saleQrMessage } from "@/lib/sales/core";
+import { isSaleManualBankPaid, saleQrMessage } from "@/lib/sales/core";
+import { deskOwnsSale, getDeskMode } from "@/lib/sales/desk-mode";
 import { cashDeskPageSession } from "@/lib/sales/guard";
 import { getSale } from "@/lib/sales/sales";
+import { isShadowYear } from "@/lib/testmode/config-core";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string; id: string }>;
@@ -40,14 +43,16 @@ const when = (d: Date | null) =>
   d ? d.toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }) : "–";
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-const FLASH_OK = new Set(["paid_cash", "paid_bank", "cancelled", "receipt"]);
+const FLASH_OK = new Set(["paid_cash", "paid_bank", "paid_qr", "cancelled", "receipt"]);
 const FLASH_ERR = new Set([
   "forbidden",
+  "locked",
   "not_found",
   "not_unpaid",
   "not_closed",
   "invalid_email",
   "no_email",
+  "qr_confirm",
 ]);
 
 /**
@@ -66,7 +71,13 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
   const query = await searchParams;
   const ok = one(query.ok);
   const err = one(query.chyba);
-  const unpaid = sale.status === "unpaid";
+  // A1: testovací prodejka (9026) jde vyřídit jen během běžícího testu; úpravy košíku jen
+  // v režimu, kterému prodejka patří (ostrá v den závodu, testovací během testu).
+  const mode = await getDeskMode();
+  const testSale = isShadowYear(sale.year);
+  const settle = !testSale || (mode.kind === "test" && mode.writable && mode.year === sale.year);
+  const editable = deskOwnsSale(mode, sale.year);
+  const unpaid = sale.status === "unpaid" && settle;
   const open = isSaleOpen(sale);
   const awaiting = isSaleAwaitingPayment(sale);
   const totals = cartTotals(sale.lines);
@@ -74,12 +85,23 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
     ? await spdPaymentQrSvg({ amount: sale.total, vs: sale.vs, message: saleQrMessage(sale.vs) })
     : null;
   const btn = "h-14 w-full font-display text-lg font-bold";
+  // A7: ruční potvrzení QR smí každý, kdo v pokladně zapisuje (na rozdíl od admin-only převodu).
+  const canConfirmQr = awaiting && unpaid && (await canAccess("raceOffice.cash", "write"));
 
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
       {awaiting ? <McvvPollRefresh intervalMs={15_000} /> : null}
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pb-10 pt-4">
         <McvvCashDeskNav session={session} active="sales" />
+        {testSale ? (
+          <p
+            role="status"
+            className="bg-amber-500 px-3 py-2 text-sm font-bold text-black"
+            data-testid="sale-test"
+          >
+            {t("saleTest", { year: sale.year })}
+          </p>
+        ) : null}
         {FLASH_OK.has(ok) ? (
           <p
             role="status"
@@ -163,6 +185,14 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
                   <dd data-testid="sale-paid">
                     {sale.paidByName === "fio" ? t("paidByFio") : sale.paidByName},{" "}
                     {when(sale.paidAt)}
+                    {isSaleManualBankPaid(sale) ? (
+                      <span
+                        className="block text-xs text-race-muted"
+                        data-testid="sale-paid-manual"
+                      >
+                        {t("paidManualPendingBank")}
+                      </span>
+                    ) : null}
                   </dd>
                 </>
               ) : null}
@@ -260,7 +290,7 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
           </form>
         )}
 
-        {open ? (
+        {open && editable ? (
           <Link
             href={{ pathname: "/kancelar", query: { prodejka: String(sale.id) } }}
             className={`${btn} flex items-center justify-center bg-race-accent-solid text-white hover:bg-race-accent-solid-hover`}
@@ -284,7 +314,35 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
                 </button>
               </form>
             ) : null}
-            {awaiting ? (
+            {canConfirmQr ? (
+              <form
+                action={confirmSaleQrPaidAction}
+                className="grid gap-2 border border-emerald-600/50 p-3"
+                data-testid="mark-qr-form"
+              >
+                <input type="hidden" name="id" value={sale.id} />
+                <p className="text-xs text-race-muted">{t("markQrHint")}</p>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="confirm"
+                    value="1"
+                    required
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                    data-testid="mark-qr-confirm"
+                  />
+                  {t("markQrConfirm", { amount: czk(sale.total), vs: sale.vs })}
+                </label>
+                <button
+                  type="submit"
+                  className="h-12 w-full border border-emerald-700 bg-emerald-700/10 font-display text-base font-bold text-emerald-800 hover:bg-emerald-700/20 dark:text-emerald-300"
+                  data-testid="mark-qr"
+                >
+                  {t("markQr")}
+                </button>
+              </form>
+            ) : null}
+            {awaiting && editable ? (
               <form action={reopenCartAction} className="grid gap-1">
                 <input type="hidden" name="id" value={sale.id} />
                 <button

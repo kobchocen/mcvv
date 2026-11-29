@@ -2,7 +2,7 @@ import { env } from "@/lib/env";
 import { PrismaClient } from "@prisma/client";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { currentTestContext } from "@/lib/testmode/context";
-import { lookupVerdict, testWriteVerdict } from "@/lib/testmode/gate-core";
+import { lookupVerdict, saleLookupVerdict, testWriteVerdict } from "@/lib/testmode/gate-core";
 import { TestWriteBlockedError } from "@/lib/testmode/context";
 import { databaseOptions } from "./options";
 
@@ -11,6 +11,13 @@ declare global {
 }
 
 let client: PrismaClient | undefined;
+
+/**
+ * Prodejky stínového roku založené v daném testovacím kontextu. Řádky nové prodejky vznikají
+ * ve stejné transakci (Pokladna v testu): kontrola brány čte mimo transakci a nepotvrzenou
+ * prodejku by neviděla („prodejka nenalezena“). Založení už brána ověřila (jen stínový rok).
+ */
+const createdTestSales = new WeakMap<object, Set<number>>();
 
 /**
  * Zápisová brána testovacího režimu (B+): mimo testovací kontext nedělá nic. V kontextu
@@ -33,11 +40,43 @@ export function withTestWriteGate(base: PrismaClient): PrismaClient {
               await delegate.findUnique({ where: verdict.where, select: { year: true } }),
             );
           }
+          if (verdict.ok === "saleLookup") {
+            if (verdict.lineId != null) {
+              const line = await base.saleLine.findUnique({
+                where: { id: verdict.lineId },
+                select: { sale: { select: { year: true } } },
+              });
+              // Neexistující řádek: nic k zápisu, Prisma sama vyhodí „nenalezeno“.
+              verdict = line ? saleLookupVerdict(ctx, 1, [line.sale]) : { ok: true };
+            } else {
+              const ids = verdict.saleIds ?? [];
+              const created = createdTestSales.get(ctx);
+              const pending = ids.filter((id) => !created?.has(id));
+              const sales = pending.length
+                ? await base.sale.findMany({
+                    where: { id: { in: pending } },
+                    select: { year: true },
+                  })
+                : [];
+              verdict = saleLookupVerdict(ctx, ids.length, [
+                ...sales,
+                ...ids.filter((id) => created?.has(id)).map(() => ({ year: ctx.year })),
+              ]);
+            }
+          }
           if (verdict.ok !== true) {
             const reason = "reason" in verdict ? verdict.reason : "neznámý důvod";
             console.error("[testmode] write blocked", reason);
             throw new TestWriteBlockedError(reason);
           }
+          const result = await query(args);
+          const id = (result as { id?: unknown } | null)?.id;
+          if (model === "Sale" && operation === "create" && typeof id === "number") {
+            const created = createdTestSales.get(ctx) ?? new Set<number>();
+            created.add(id);
+            createdTestSales.set(ctx, created);
+          }
+          return result;
         }
         return query(args);
       },

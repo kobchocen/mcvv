@@ -382,13 +382,25 @@
           "links": [
             {
               "label": "K.O.B. Choceň, z.s.",
-              "href": "#partners"
+              "href": "https://www.kobchocen.cz"
             },
             {
               "label": "Contact the organizer",
               "href": "/kontakt"
             }
           ]
+        }
+      ],
+      "social": [
+        {
+          "id": "instagram",
+          "label": "Instagram",
+          "href": "https://www.instagram.com/velkaveranda/"
+        },
+        {
+          "id": "x",
+          "label": "X",
+          "href": "https://x.com/velkaveranda"
         }
       ],
       "copyright": "© 2026 Malá cena Velké Verandy · K.O.B. Choceň, z.s.",
@@ -2246,8 +2258,6 @@
     "titleShort": "Splits",
     "station": "Station",
     "stationLabel": "{label} ({code})",
-    "startStation": "Start",
-    "startHint": "Start – records who actually started: enter the bib when the runner starts. The time is for record-keeping only (shown as the difference from the planned start); results still use the start list.",
     "online": "Online",
     "offline": "Offline",
     "queued": "{count, plural, =0 {all sent} other {# queued}}",
@@ -2294,9 +2304,6 @@
     "recentLimit": "last {limit} of {count}",
     "beforeStart": "before start",
     "outsideRace": "outside race time",
-    "startFarEarly": "over {limit} before plan",
-    "startFarLate": "over {limit} after plan",
-    "startLimit": "Offsets over {limit} are shown only as “over … before / after plan”.",
     "existing": "already {time}",
     "newBib": "New bib",
     "assign": "Assign",
@@ -2321,6 +2328,7 @@
       "stale": "older than 24 h",
       "too-long": "time too long",
       "original-missing": "original entry not found",
+      "start-moved": "starts are recorded only on the Start screen",
       "station-not-assigned": "station not assigned to you"
     },
     "forbiddenTitle": "Not allowed",
@@ -2402,7 +2410,8 @@
     "publicSplitsShown": "On public outputs (live results, board, speaker): {list}.",
     "publicSplitsOver": "Further public splits are not shown – the first {slots} by course position are shown (outputs support at most 3).",
     "publicSplitsMax": "Maximum public splits",
-    "openTestMode": "Test mode – settings",
+    "openTestMode": "Test mode",
+    "liveLocked": "Writing is locked: splits, start and finish are saved only on race day ({date}) or during test mode.",
     "testModeBanner": "TEST – test mode is running (shadow edition {year}). Writes go to the test only."
   },
   "LiveSplits": {
@@ -2484,7 +2493,7 @@
   },
   "TestRun": {
     "title": "Test run",
-    "intro": "Fictitious start using the real start list: from the chosen zero, split makers, the Start station and manual entries work as on race day. The test ends by itself after 3 h, at the latest {cutoff}. On end, test splits, starts and the trial zero are deleted automatically.",
+    "intro": "Fictitious start using the real start list: from the chosen zero, split makers, the Start screen and manual entries work as on race day. The test ends by itself after 3 h, at the latest {cutoff}. On end, test splits, starts and the trial zero are deleted automatically.",
     "zeroLabel": "Test zero",
     "zeroIn5": "in 5 minutes",
     "zeroAtStart": "today {time}",
@@ -2493,6 +2502,7 @@
     "start": "Start test",
     "end": "End test",
     "endHint": "Ending deletes the test data right away (no further confirmation).",
+    "legacyActive": "The old test run (#186), which can no longer be started, is still active. End it – its test data will be deleted.",
     "active": "Test run in progress – zero {zero}, automatic end {expires}.",
     "blocked": "From race day ({cutoff}) a test run cannot be started.",
     "zeroLocked": "During a test run the zero is held by the test.",
@@ -2526,6 +2536,10 @@
     "forbiddenText": "The race office is only for accounts with the Race office role and organisers. Sale items are managed by an administrator.",
     "home": "Home",
     "deskIntro": "Edition {year}. On-site entries and price-list items go into the open sale at the top (it can hold several runners and merch). When the customer is done, press “To payment” – only then the total with the QR payment appears; mark cash on the detail page.",
+    "deskLocked": "The cash desk is locked. Live on-site entries, sales and merch only on race day ({date}) or during test mode. Existing sales can still be settled (paid, cancel, receipt) under Sales.",
+    "deskTest": "TEST – test mode is running. The cash desk works as on race day, but entries, sales and payments go to test data only (edition {year}) and are wiped with the test. No e-mail is sent, do not pay the QR.",
+    "deskTestEnded": "TEST ended – the test cash desk is read only; the data is wiped with the test.",
+    "saleTest": "TEST – test sale (edition {year}), wiped with the test. Do not pay the QR.",
     "noItems": "There are no active sale items for the current edition. An administrator adds them under Items.",
     "addOne": "Add one: {name}",
     "removeOne": "Remove one: {name}",
@@ -2539,6 +2553,7 @@
     "error_too_many": "Too many different items on one sale.",
     "error_full": "The sale number range for this edition is exhausted.",
     "error_busy": "The sale could not be saved (concurrent update) – try again.",
+    "error_locked": "The cash desk is locked – sales only on race day or during a test.",
     "error_forbidden": "You are not allowed to create a sale (sign in again).",
     "recent": "Recent sales",
     "status_unpaid": "Unpaid",
@@ -2552,6 +2567,7 @@
     "createdBy": "Created by",
     "paidBy": "Paid",
     "paidByFio": "Fio payment (matched automatically)",
+    "paidManualPendingBank": "confirmed manually, bank payment not matched yet",
     "cancelledBy": "Cancelled by",
     "qrHint": "Scan in a banking app. The payment is matched automatically by variable symbol and amount (Fio import); the page refreshes itself.",
     "colItem": "Item",
@@ -2560,6 +2576,9 @@
     "colLineTotal": "Total",
     "actions": "Actions",
     "markCash": "Paid in cash",
+    "markQr": "Paid by QR (checked with the customer)",
+    "markQrHint": "The customer paid by QR and the payment shows as sent in their banking app, but it has not appeared here yet (a standard, non-instant transfer from another bank reaches Fio with a delay, at weekends possibly only on Monday). Confirm it manually – who confirmed it and when is recorded, and once it arrives from the bank it is matched automatically.",
+    "markQrConfirm": "I saw the sent payment of {amount} with VS {vs} in the customer's app.",
     "markBank": "Paid by transfer (manual)",
     "markBankHint": "Admins only: the transfer arrived but was not matched (e.g. a different amount). Then resolve the bank transaction in Payments.",
     "markBankNote": "Note (e.g. date and counter-account)",
@@ -2568,9 +2587,11 @@
     "newSale": "New sale",
     "flash_paid_cash": "Marked as paid in cash.",
     "flash_paid_bank": "Marked as paid by transfer.",
+    "flash_paid_qr": "QR payment confirmed manually (paid by transfer).",
     "flash_cancelled": "The sale has been cancelled.",
     "flashError_forbidden": "You are not allowed to do this.",
     "flashError_not_found": "The sale does not exist.",
+    "flashError_locked": "The cash desk is locked – changes only on race day, test sales only during a test.",
     "flashError_not_unpaid": "The sale is no longer unpaid (someone marked it or a payment was matched).",
     "daily": "Daily totals",
     "colDay": "Day",
@@ -2612,7 +2633,7 @@
     "itemError_price": "The price must be a whole number 0–100,000 CZK.",
     "itemError_order": "The order must be a whole number.",
     "onsiteTitle": "On-site entry – registration and bib",
-    "onsiteIntro": "Fill in the runner and choose the category. The system suggests the nearest free bib in the right start line; you can overwrite it (e.g. to match the printed bibs). The bib is reserved at once; the sale has the on-site fee. Cancelling an unpaid sale cancels the entry and frees the bib.",
+    "onsiteIntro": "Start with the surname – people from the register are offered (including those not entered this year). The category follows from the birth year and sex. The system suggests the nearest free bib in the correct start line and offers more free ones; you can overwrite it (e.g. to match printed bibs), but a taken bib cannot be saved. The bib is reserved at once; the sale uses the on-site price. Cancelling an unpaid sale cancels the entry and frees the bib.",
     "onsiteNoSlot": "On-site entry with registration is unavailable: the edition has no on-site term (set it in the edition administration).",
     "onsiteLastName": "Surname",
     "onsiteFirstName": "First name",
@@ -2636,6 +2657,7 @@
     "onsite_bib_champion": "This bib belongs to the defending champion – pick another.",
     "onsite_full": "No more sale numbers for this edition.",
     "onsite_busy": "Saving failed (concurrent change) – try again.",
+    "onsite_locked": "The cash desk is locked – on-site entries only on race day or during a test.",
     "onsite_forbidden": "You are not allowed to create entries (sign in again).",
     "onsiteInvalid_name": "Fill in first name and surname (max. 50 characters).",
     "onsiteInvalid_birthYear": "Year of birth must be a four-digit number.",
@@ -2687,6 +2709,7 @@
     "cartError_not_found": "The line is no longer in the sale – reload the page.",
     "cartError_quantity": "Invalid quantity (max. 99 per item).",
     "cartError_busy": "Saving failed (concurrent change) – try again.",
+    "cartError_locked": "The cash desk is locked – the cart can be changed only on race day or during a test.",
     "cartError_forbidden": "You are not allowed to do this (sign in again).",
     "cartError_empty": "The sale is empty – add a runner or an item first.",
     "cartError_invalid_email": "Invalid receipt e-mail (or leave the field empty).",
@@ -2694,7 +2717,35 @@
     "saleOpenHint": "The sale is still open: the QR code and payment appear only after “To payment” at the cash desk.",
     "cartReopen": "Back to the sale (edit)",
     "cartReopenHint": "Only if the customer has not paid yet – editing changes the amount and the QR code.",
-    "flashError_not_closed": "The sale is still open – first send it “To payment” at the cash desk."
+    "flashError_qr_confirm": "To confirm a QR payment manually, tick that you saw the payment in the customer's app.",
+    "flashError_not_closed": "The sale is still open – first send it “To payment” at the cash desk.",
+    "onsiteRunnerSearchHint": "Type the surname – people from the register are offered.",
+    "onsiteRunnerLast": "last {year}",
+    "onsiteRunnerRegistered": "already entered this year",
+    "onsiteRunnerRegisteredBib": "already entered this year, bib {bib}",
+    "onsiteRunnerNewManual": "Nobody listed – fill in a new runner manually",
+    "onsiteMatchPicked": "Runner from the register selected: {name} (id {id}).",
+    "onsiteMatchExisting": "On save this pairs with the runner in the register: {name} (id {id}).",
+    "onsiteMatchNew": "Not in the register – a new runner will be created on save.",
+    "onsiteMatchForcedNew": "A new runner (namesake) will be created – not paired with the existing record.",
+    "onsiteMatchAmbiguous": "Several runners with the same name and year are in the register – pick who it is:",
+    "onsiteMatchRegistered": "{name} is already entered this year – cannot be added again.",
+    "onsiteMatchRegisteredBib": "{name} is already entered this year (bib {bib}) – cannot be added again.",
+    "onsiteMatchOther": "It is a different person – create a new runner",
+    "onsiteMatchBack": "Back – pair with the register",
+    "onsiteCategoryAuto": "Set automatically from the birth year and sex.",
+    "onsiteBibFree": "Free bibs:",
+    "onsiteBibEmpty": "Enter a bib number (or pick a free one).",
+    "onsiteBibStart": "Starts at {time}.",
+    "onsiteBibConfirm": "I understand, use this bib anyway",
+    "onsiteBibWarn_outside_category": "The bib is outside the {category} category window ({range}).",
+    "onsiteBibWarn_other_category": "The bib belongs to another category window ({category}).",
+    "onsiteBibWarn_other_series": "The bib is in a different start line than the category.",
+    "onsiteBibWarn_too_soon": "This bib starts in less than 15 minutes.",
+    "onsiteBibWarn_started": "This bib's start time has already passed.",
+    "onsite_bib_invalid": "Invalid bib (whole number 1–9999, at most 999th place in the start).",
+    "onsite_bib_warning": "The bib has a warning – confirm it with the tick box or choose another.",
+    "onsite_runner_mismatch": "The selected runner does not match the entered details – select them again."
   },
   "AdminUsers": {
     "title": "Users and roles",
@@ -2854,7 +2905,7 @@
     "historyTitle": "History (audit)",
     "historyEmpty": "Nothing yet.",
     "liveTitle": "Splits and live results",
-    "liveIntro": "Splits overview and conflicts, stations, test run and the online results link. Administrators only.",
+    "liveIntro": "Splits overview and conflicts, stations and the online results link. Administrators only.",
     "liveOpen": "Open splits",
     "action_obd_export": "OBD export",
     "action_import_presentation": "post-presentation import",
@@ -2867,7 +2918,7 @@
     "action_ofeed_profile": "OFeed event switch",
     "action_other": "action",
     "startTitle": "Start check",
-    "startIntro": "Who actually started and who did not (DNS candidates) from the Start station records. Records only – results still use the planned start.",
+    "startIntro": "Who actually started and who did not (DNS candidates) from the Start screen records. Records only – results still use the planned start.",
     "startOpen": "Open start check",
     "action_start_set": "manual start entry",
     "action_start_deleted": "start record deleted",
@@ -2887,7 +2938,10 @@
     "finishStations": "Finish stations",
     "finishPairing": "Finish pairing",
     "officialOpen": "Official results",
-    "courseOpen": "Course overview"
+    "courseOpen": "Course overview",
+    "courseTitle": "Course and splits",
+    "courseIntro": "Passes through checkpoints and skipped checkpoints. Open the splits screen directly at the chosen point.",
+    "splitsOpenAt": "Splits · {station}"
   },
   "AfterRace": {
     "title": "After the race – raffle",
@@ -3080,8 +3134,8 @@
     "title": "Start check",
     "heading": "Start check {year}",
     "backRaceDay": "Race day",
-    "intro": "Who actually started: the splitmaker at the Start station enters bibs (same client, queue and assignment as splits). The time is for records only – results ignore it; the planned start still applies (zero {zero}).",
-    "openClient": "Open entry (Start station)",
+    "intro": "Who actually started: the starter marks bibs on the Start screen. The time is for records only – results ignore it; the planned start still applies (zero {zero}).",
+    "openClient": "Open the Start screen",
     "openAssignment": "Splitmaker assignment",
     "summary": {
       "total": "On start list",
@@ -3837,7 +3891,8 @@
     "raceControl": "Race control",
     "raceDayOverview": "Race day overview",
     "start": "Start (record)",
-    "liveResults": "Live results and test run",
+    "liveResults": "Live results",
+    "testMode": "Test mode",
     "manualTimes": "Manual times",
     "finish": "Finish – pairing",
     "screens": "Screens",
@@ -3888,7 +3943,7 @@
     "resetDone": "Permissions restored to defaults.",
     "errorConfirm": "Tick the box to confirm.",
     "sec_resultboard": "Race day › Resultboard settings",
-    "sec_testRun": "Race day › Test run",
+    "sec_testRun": "Race day › Test mode",
     "sec_bankPaid": "Race office › Paid by transfer",
     "sec_clubsMerge": "Dictionaries › Clubs › Merge (apply)",
     "sec_clubsOrphans": "Dictionaries › Clubs › Orphans",
@@ -4116,6 +4171,7 @@
     "title": "Course overview",
     "heading": "Course overview {year}",
     "intro": "How many runners passed each checkpoint. Anyone who appeared at a split or the finish without passing all previous checkpoints is highlighted. Refreshes every 15 s.",
+    "splitsOpen": "Record splits:",
     "back": "Race day",
     "roster": "On the start list",
     "started": "Started",
@@ -4135,7 +4191,7 @@
   },
   "TestMode": {
     "title": "Test mode – settings",
-    "intro": "Foundation of the test mode (design B+): the test run goes into the shadow edition {year}, the test start list and on-site entries into their own tables; live entries, runners and clubs are read only. These are the test defaults. Starting a test still happens on the Live page.",
+    "intro": "Race test on production data: the test run (start, pre-start, splits, finish) goes into the shadow edition {year}, the start list and on-site entries into test tables, and during the test the cash desk writes test sales only; live entries, runners and clubs are read only. Tests are started here (button below or automatically at the configured times) and their data is wiped at T+5 h.",
     "backToLive": "← Race day – live",
     "saved": "Test mode settings saved.",
     "configTitle": "Test defaults",
@@ -4152,7 +4208,7 @@
     "fixedTitle": "Fixed test rules",
     "fixed": {
       "paidOnly": "Only paid entries are drawn.",
-      "simulatedPayments": "On-site entry payments are simulated only (no FIO).",
+      "simulatedPayments": "Test cash-desk sales are never paired with Fio (VS 9026…); payments are test only.",
       "lateEntryCutoff": "No on-site entry cutoff in the test.",
       "mainScenario": "Main scenario: finish with stopwatches and bibs (#{value}).",
       "reportInAdminOnly": "Post-test report in the admin only, no e-mail."
@@ -4172,6 +4228,15 @@
       "cleanupAfterH": "Cleanup must be no earlier than the test end and at most 24 hours after zero."
     },
     "enabled": "Start tests automatically at the configured times",
+    "previewTitle": "Preview public pages with test data",
+    "previewHint": "The same pages as live, only with test data (year {year}) and a tinted heading. Only signed-in users with race-day access see them while the test runs; the public keeps seeing live data.",
+    "preview": {
+      "online": "Online results",
+      "resultboard": "Resultboard",
+      "speaker": "Speaker",
+      "official": "Official results",
+      "course": "Course overview"
+    },
     "activeTitle": "Active test",
     "noActive": "No test is running.",
     "startNow": "Start a test now (zero in 60 min)",
@@ -4192,7 +4257,7 @@
     "runError": {
       "blocked": "A test cannot start now – race day or the two days before it.",
       "active": "Another test is already running.",
-      "legacy_active": "The old test run from the Live page is running – end it first.",
+      "legacy_active": "The old test run (#186) is still active – end it on the Live results page.",
       "empty": "The test start list would be empty (no paid entries or fictional runners).",
       "blocking": "The test draw failed (not enough bibs or a category without a range).",
       "state": "The test is in another state – reload the page."

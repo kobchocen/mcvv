@@ -10,7 +10,6 @@ import { resolveSplitStation, stationsForScope } from "@/lib/live/assignment-cor
 import { getStations } from "@/lib/live/race-context";
 import { loadFieldSnapshot } from "@/lib/live/splits-field";
 import { getLiveRaceContext } from "@/lib/testmode/run";
-import { withStart } from "@/lib/live/stations";
 import { getAccess, splitAllows } from "@/lib/admin/access";
 import { splitScope } from "@/lib/admin/permissions";
 import { McvvTestModeBanner } from "@/components/molecules/mcvv-test-mode-banner";
@@ -31,7 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return { title: t("metaTitle"), robots: { index: false, follow: false } };
 }
 
-/** Webový klient pro zadávání mezičasů na kontrolách 1,3 km a 2,7 km (#121) a evidenci startu (#203). */
+/** Webový klient pro zadávání mezičasů na kontrolách trati (#121, #316). */
 export default async function SplitsPage({ params, searchParams }: PageProps) {
   const { locale: requestedLocale } = await params;
   const locale = requestedLocale as Locale;
@@ -66,8 +65,8 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
     getAssignedStations(session.id),
   ]);
   // Splitmaker vidí jen přiřazená stanoviště (server zápis na jiné odmítne).
-  // Start (#203) je vestavěné stanoviště: evidence, kdo odstartoval (jen evidence).
-  const stations = stationsForScope(splitScope(allows), assigned, withStart(allStations));
+  // Start už tu není (MD-49 bod 26): evidenci startu zapisuje jen obrazovka Start.
+  const stations = stationsForScope(splitScope(allows), assigned, allStations);
   if (stations.length === 0) {
     return (
       <main className="min-h-screen bg-race-deep px-4 py-16 text-foreground">
@@ -106,7 +105,7 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
 
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} />
+      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
       <McvvTestRunBanner locale={locale} />
       <McvvSplitsClient
         stations={stations}
@@ -122,7 +121,6 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
         secondStartFrom={ctx.secondStartFrom}
         organizerShiftSeconds={ctx.organizerShiftSeconds}
         zeroOverridden={ctx.zeroOverridden}
-        startLimitS={ctx.startLimitS}
         locale={locale}
       />
     </main>

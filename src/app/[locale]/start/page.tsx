@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { McvvTestModeBanner } from "@/components/molecules/mcvv-test-mode-banner";
 import { McvvStarterClient } from "@/components/organisms/mcvv-starter-client";
 import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { Link, redirect, type Locale } from "@/i18n/routing";
@@ -9,6 +10,7 @@ import { starterScope } from "@/lib/admin/permissions";
 import { getSession } from "@/lib/auth/session";
 import { getStartCorridor } from "@/lib/live/starter";
 import { starterAccessFor } from "@/lib/live/starter-api-core";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -64,9 +66,11 @@ export default async function StarterPage({ params, searchParams }: PageProps) {
       </main>
     );
   }
+  const ctx = await getLiveRaceContext();
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-[#f2f3f5]">
       <McvvTestRunBanner locale={locale} className="flex-none" />
+      <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
       <McvvStarterClient
         userId={session.id}
         initialCorridor={access.corridor}

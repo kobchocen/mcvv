@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isStationCode } from "./stations";
+import { isSplitCode, LEGACY_START_STATION } from "./stations";
 
 /**
  * Čistá logika příjmu mezičasů (bez DB): validace dávek, výpočet času a rozhodnutí,
@@ -22,8 +22,22 @@ const entryId = z
   .describe("UUID zápisu ze zařízení");
 
 const bib = z.number().int().min(1).max(MAX_BIB);
-/** Webový klient: split 1–9 nebo start "0" (#203, zápis jde do evidence startu). */
-const webStation = z.string().refine(isStationCode, "invalid station");
+/**
+ * Webový klient: split 1–9 / a–z. Starý kód "0" (stanoviště Start, #203) projde validací jen
+ * proto, aby zápis z fronty zařízení nezablokoval celou dávku; server ho odmítne bez zápisu
+ * (start zapisuje jen obrazovka Start, MD-49 bod 26).
+ */
+const webStation = z
+  .string()
+  .refine((code) => isSplitCode(code) || code === LEGACY_START_STATION, "invalid station");
+
+/** Zápis ze zrušeného stanoviště Start (fronta starého klienta). */
+export function isLegacyStartEntry(entry: { split: string }): boolean {
+  return entry.split === LEGACY_START_STATION;
+}
+
+/** Poznámka u odmítnutého zápisu ze zrušeného stanoviště Start. */
+export const START_MOVED_NOTE = "start-moved";
 
 export const webEntrySchema = z.discriminatedUnion("action", [
   z.object({

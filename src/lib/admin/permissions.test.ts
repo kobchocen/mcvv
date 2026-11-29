@@ -151,6 +151,15 @@ describe("permissions engine – úpravy matice", () => {
     }
   });
 
+  it("Testovací režim jen admin: Měření ho nemá ani výchozí, ani odchylkou z DB", () => {
+    assert.equal(defaultLevel("timing_ops", "raceControl.testRun"), "none");
+    const overrides = new Map([
+      [overrideKey("timing_ops", "raceControl.testRun"), "write" as const],
+    ]);
+    assert.equal(v2Allows(["timing_ops"], "raceControl.testRun", "read", overrides), false);
+    assert.equal(v2Allows(["admin"], "raceControl.testRun", "write"), true);
+  });
+
   it("více rolí = maximum práv", () => {
     assert.equal(v2Allows(["speaker", "entries"], "entries.list", "write"), true);
     assert.equal(v2Allows(["speaker"], "entries.list", "write"), false);
@@ -238,6 +247,13 @@ describe("course_chief default split write on all stations", () => {
     assert.equal(defaultLevel("course_chief", "screens.splits"), "write");
     assert.equal(defaultLevel("course_chief", "screens"), "write");
     assert.equal(defaultLevel("course_chief", "raceControl.live"), "read");
+  });
+
+  it("MD-49 A8: Šéf trati nevidí speakera ani výsledkovou tabuli", () => {
+    assert.equal(defaultLevel("course_chief", "screens.speaker"), "none");
+    assert.equal(defaultLevel("course_chief", "screens.resultboard"), "none");
+    const allows = splitAllowsFor({ v2: true, role: "registrar", grants: ["course_chief"] });
+    assert.equal(allows("screens.speaker", "read"), false);
   });
 
   it("v2: Šéf trati zapisuje na všechna stanoviště bez přiřazení", () => {

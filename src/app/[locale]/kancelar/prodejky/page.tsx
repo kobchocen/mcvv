@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { McvvCashDeskMode } from "@/components/molecules/mcvv-cash-desk-mode";
 import {
   McvvCashDeskForbidden,
   McvvCashDeskNav,
   saleStatusClass,
 } from "@/components/organisms/mcvv-cash-desk-nav";
 import { Link, type Locale } from "@/i18n/routing";
-import { currentRaceYear } from "@/lib/entries/year";
 import { dailySummary, parseSaleFilter, pragueDay, SALE_STATUSES } from "@/lib/sales/core";
 import { cashDeskPageSession } from "@/lib/sales/guard";
 import { isSaleOpen } from "@/lib/sales/cart-core";
+import { getDeskMode } from "@/lib/sales/desk-mode";
 import { listSales } from "@/lib/sales/sales";
 
 type PageProps = Readonly<{
@@ -45,7 +46,9 @@ export default async function SalesListPage({ params, searchParams }: PageProps)
   const session = await cashDeskPageSession("/kancelar/prodejky");
   if (!session) return <McvvCashDeskForbidden />;
   const t = await getTranslations({ locale: locale as Locale, namespace: "CashDesk" });
-  const { year } = await currentRaceYear();
+  // A1: během testu přehled testovacích prodejek (9026), jinak ostrého ročníku.
+  const mode = await getDeskMode();
+  const { year } = mode;
   const filter = parseSaleFilter(await searchParams);
   const { rows, all, creators, matching } = await listSales(year, filter);
   const days = dailySummary(all);
@@ -67,6 +70,7 @@ export default async function SalesListPage({ params, searchParams }: PageProps)
     <main className="min-h-screen bg-race-deep text-foreground">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pb-10 pt-4">
         <McvvCashDeskNav session={session} active="sales" />
+        {mode.kind === "test" ? <McvvCashDeskMode mode={mode} /> : null}
 
         <section aria-label={t("daily")} className="grid gap-2" data-testid="daily-totals">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-race-muted">

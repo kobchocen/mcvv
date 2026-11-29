@@ -9,6 +9,12 @@ export type McvvFooterProps = {
   content: Pick<McvvHomepageContent, "brand" | "footer">;
 };
 
+export type McvvFooterSocialId = "instagram" | "x";
+
+function isExternalHref(href: string): boolean {
+  return href.startsWith("http://") || href.startsWith("https://");
+}
+
 function FooterHref({
   href,
   locale,
@@ -18,9 +24,9 @@ function FooterHref({
   locale: string;
   children: string;
 }) {
-  if (href.startsWith("http")) {
+  if (isExternalHref(href)) {
     return (
-      <a href={href} className="hover:text-race-accent">
+      <a href={href} className="hover:text-race-accent" target="_blank" rel="noopener noreferrer">
         {children}
       </a>
     );
@@ -33,8 +39,35 @@ function FooterHref({
   );
 }
 
+function SocialIcon({ id }: { id: McvvFooterSocialId }) {
+  if (id === "instagram") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.727-8.835L1.254 2.25H8.08l4.253 5.622L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
 export function McvvFooter({ content }: McvvFooterProps) {
   const locale = useLocale();
+  const social = content.footer.social ?? [];
   return (
     <footer className="bg-race-deep px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -44,6 +77,23 @@ export function McvvFooter({ content }: McvvFooterProps) {
             <p className="mt-5 max-w-sm text-sm leading-6 text-race-muted">
               {content.footer.description}
             </p>
+            {social.length > 0 ? (
+              <ul className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
+                {social.map((item) => (
+                  <li key={item.id}>
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-sm text-race-muted hover:text-race-accent"
+                    >
+                      <SocialIcon id={item.id} />
+                      <span>{item.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
           <div className="grid gap-8 sm:grid-cols-3">
             {content.footer.columns.map((column) => (

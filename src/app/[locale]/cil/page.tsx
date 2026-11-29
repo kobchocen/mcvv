@@ -48,7 +48,7 @@ export default async function FinishPage({ params }: PageProps) {
   const ctx = await getLiveRaceContext();
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} />
+      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
       <McvvTestRunBanner locale={locale} />
       <McvvFinishClient
         year={ctx.year}

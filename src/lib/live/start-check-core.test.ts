@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { webEntrySchema, type WebEntry } from "./ingest-core";
+import { isLegacyStartEntry, webEntrySchema } from "./ingest-core";
 import {
   buildStartOverview,
   checkStartPunch,
@@ -12,7 +12,6 @@ import {
   ownsStart,
   parseExpectedStart,
   parseStartFilter,
-  partitionStartEntries,
   snapshotStarts,
   startOffsetSeconds,
 } from "./start-check-core";
@@ -21,32 +20,14 @@ import { parseStartClock, pragueClock } from "./start-clock";
 const ZERO = new Date("2026-12-06T09:15:00.000Z"); // 10:15 Europe/Prague
 const ctx = { zero: ZERO, intervalS: 15, secondStartFrom: 601 };
 
-function entry(split: string, bib: number): WebEntry {
-  return { action: "create", id: `id-${split}-${bib}`, split, bib, punchedAt: 1 } as WebEntry;
-}
-
-test("web schema accepts the start station but not finish-only codes outside 0–9", () => {
+test("web schema still parses a legacy start entry (0) so a queued batch is not blocked", () => {
   const base = { action: "create", id: "a1b2c3d4e5f6", bib: 5, punchedAt: 1 };
+  // MD-49 bod 26: "0" projde validací, ale server ho odmítne bez zápisu (isLegacyStartEntry).
   assert.equal(webEntrySchema.safeParse({ ...base, split: "0" }).success, true);
+  assert.equal(isLegacyStartEntry({ split: "0" }), true);
+  assert.equal(isLegacyStartEntry({ split: "1" }), false);
   assert.equal(webEntrySchema.safeParse({ ...base, split: "3" }).success, true);
   assert.equal(webEntrySchema.safeParse({ ...base, split: "X" }).success, false);
-});
-
-test("partitionStartEntries keeps start entries away from splits", () => {
-  const { start, splits } = partitionStartEntries([
-    entry("0", 1),
-    entry("1", 1),
-    entry("0", 2),
-    entry("9", 3),
-  ]);
-  assert.deepEqual(
-    start.map((e) => ("bib" in e ? e.bib : 0)),
-    [1, 2],
-  );
-  assert.deepEqual(
-    splits.map((e) => e.split),
-    ["1", "9"],
-  );
 });
 
 test("checkStartPunch rejects only future and stale punches", () => {

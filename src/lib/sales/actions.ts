@@ -7,6 +7,7 @@ import { redirect } from "@/i18n/routing";
 import { formInt, formString } from "@/lib/admin/parse";
 import { currentRaceYear } from "@/lib/entries/year";
 import { HOME_COUNTS_TAG } from "@/lib/home/summary-core";
+import { isShadowYear } from "@/lib/testmode/config-core";
 
 import { parseSaleItemInput } from "./core";
 import { cashDeskActionSession, saleStatusSection } from "./guard";
@@ -20,9 +21,36 @@ import {
   type CheckoutResult,
 } from "./cart";
 import { isCartLineOp } from "./cart-core";
-import { addOnsiteRunnerToCart, suggestOnsiteBibFor, type CreateOnsiteEntryResult } from "./onsite";
+import { getDeskMode, runForSaleYear, runInDesk, type DeskMode } from "./desk-mode";
+import { addOnsiteRunnerToCart, type CreateOnsiteEntryResult } from "./onsite";
+import { addTestRunnerToCart } from "./onsite-test";
 import { parseOnsiteEntryInput, type OnsiteEntryField } from "./onsite-core";
-import { changeSaleStatus, createSaleItem, sendSaleReceipt, updateSaleItem } from "./sales";
+import {
+  loadOnsiteBibContext,
+  onsiteRunnerMatch,
+  onsiteRunnerSuggestions,
+  type OnsiteBibContext,
+  type OnsiteDesk,
+} from "./onsite-lookup";
+import type { OnsiteRunnerHit, OnsiteRunnerMatch } from "./onsite-runner-core";
+import {
+  changeSaleStatus,
+  confirmSaleQrPaid,
+  createSaleItem,
+  getSale,
+  sendSaleReceipt,
+  updateSaleItem,
+} from "./sales";
+
+/** Zápis do Pokladny mimo den závodu a mimo běžící test (A1). */
+type Locked = { ok: false; error: "locked" };
+const LOCKED: Locked = { ok: false, error: "locked" };
+
+/** Režim Pokladny pro zápis košíku, nebo null = zamčeno (server-side, ne jen UI). */
+async function writableDesk(): Promise<DeskMode | null> {
+  const mode = await getDeskMode();
+  return mode.writable ? mode : null;
+}
 
 function revalidate() {
   revalidatePath("/[locale]/kancelar", "layout");
@@ -45,6 +73,9 @@ const ONSITE_FIELDS = [
   "nationality",
   "bib",
   "bibAuto",
+  "bibConfirm",
+  "runnerId",
+  "newRunner",
   "email",
   "receiptEmail",
   "receiptLocale",
@@ -66,6 +97,7 @@ export async function addOnsiteRunnerAction(
   saleId: number | null,
 ): Promise<
   | CreateOnsiteEntryResult
+  | Locked
   | { ok: false; error: "forbidden" }
   | { ok: false; error: "invalid"; field: OnsiteEntryField }
 > {
@@ -78,42 +110,98 @@ export async function addOnsiteRunnerAction(
   }
   const parsed = parseOnsiteEntryInput(raw);
   if (!parsed.ok) return parsed;
-  const { year } = await currentRaceYear();
-  const result = await addOnsiteRunnerToCart(session, year, parsed.data, cartId(saleId));
+  const mode = await writableDesk();
+  if (!mode) return LOCKED;
+  const result = await runInDesk(mode, () =>
+    mode.kind === "test"
+      ? addTestRunnerToCart(session, mode, parsed.data, cartId(saleId))
+      : addOnsiteRunnerToCart(session, mode.year, parsed.data, cartId(saleId)),
+  );
   if (result.ok) {
     revalidate();
-    revalidateEntries();
+    if (mode.kind === "live") revalidateEntries();
   }
   return result;
 }
 
-/** Pokladna: návrh nejbližšího volného čísla pro kategorii dohlášky (#222). */
-export async function suggestOnsiteBibAction(
-  categoryId: string,
-): Promise<{ bib: number; outsideCategory: boolean } | null> {
+function onsiteDesk(mode: DeskMode): OnsiteDesk {
+  return mode.kind === "test"
+    ? { kind: "test", runId: mode.runId, configYear: mode.configYear }
+    : { kind: "live", year: mode.year };
+}
+
+/** Pokladna, jen čtení pro formulář dohlášky: přihlášený pokladní a zapisovatelná Pokladna. */
+async function onsiteReadDesk(): Promise<OnsiteDesk | null> {
   const session = await cashDeskActionSession();
-  if (!session || typeof categoryId !== "string" || !/^[A-Za-z0-9]$/.test(categoryId)) {
+  if (!session) return null;
+  const mode = await writableDesk();
+  return mode ? onsiteDesk(mode) : null;
+}
+
+/**
+ * Pokladna: podklady k číslu dohlášky pro kategorii (#222, A5) – volná čísla (první = návrh)
+ * a obsazená čísla, rozsahy a model startu pro okamžitou kontrolu ručně zadaného čísla.
+ */
+export async function onsiteBibContextAction(categoryId: string): Promise<OnsiteBibContext | null> {
+  if (typeof categoryId !== "string" || !/^[A-Za-z0-9]$/.test(categoryId)) return null;
+  const desk = await onsiteReadDesk();
+  return desk ? loadOnsiteBibContext(desk, categoryId) : null;
+}
+
+const text = (value: unknown, max: number) =>
+  typeof value === "string" ? value.slice(0, max) : "";
+
+/** Pokladna: našeptávač lidí z evidence podle příjmení (A6), i letos nepřihlášených. */
+export async function onsiteRunnerSuggestAction(query: {
+  lastName?: string;
+  firstName?: string;
+  birthYear?: string;
+}): Promise<OnsiteRunnerHit[]> {
+  const desk = await onsiteReadDesk();
+  if (!desk) return [];
+  return onsiteRunnerSuggestions(desk, {
+    lastName: text(query?.lastName, 50),
+    firstName: text(query?.firstName, 50),
+    birthYear: text(query?.birthYear, 4),
+  });
+}
+
+/** Pokladna: s kým se dohláška při uložení spáruje a jestli už je letos přihlášený (A6). */
+export async function onsiteRunnerMatchAction(input: {
+  firstName?: string;
+  lastName?: string;
+  birthYear?: string;
+  sex?: string;
+}): Promise<OnsiteRunnerMatch | null> {
+  const firstName = text(input?.firstName, 50).trim();
+  const lastName = text(input?.lastName, 50).trim();
+  const birthYear = Number(text(input?.birthYear, 4));
+  const sex = input?.sex === "M" || input?.sex === "F" ? input.sex : null;
+  if (!firstName || !lastName || !sex || !Number.isInteger(birthYear) || birthYear < 1900) {
     return null;
   }
-  const { year } = await currentRaceYear();
-  const suggestion = await suggestOnsiteBibFor(year, categoryId);
-  return suggestion ? { bib: suggestion.bib, outsideCategory: suggestion.outsideCategory } : null;
+  const desk = await onsiteReadDesk();
+  return desk ? onsiteRunnerMatch(desk, { firstName, lastName, birthYear, sex }) : null;
 }
 
 /** Pokladna: položky ceníku do otevřeného košíku (ceny počítá server z ceníku). */
 export async function addMerchAction(input: {
   lines: ReadonlyArray<{ itemId: number; quantity: number }>;
   saleId: number | null;
-}): Promise<AddMerchResult | { ok: false; error: "forbidden" }> {
+}): Promise<AddMerchResult | Locked | { ok: false; error: "forbidden" }> {
   const session = await cashDeskActionSession();
   if (!session) return { ok: false, error: "forbidden" };
   const lines = Array.isArray(input?.lines) ? input.lines.slice(0, 100) : [];
-  const { year } = await currentRaceYear();
-  const result = await addMerchToCart(
-    session,
-    year,
-    lines.map((l) => ({ itemId: Number(l?.itemId), quantity: Number(l?.quantity) })),
-    cartId(input?.saleId),
+  const mode = await writableDesk();
+  if (!mode) return LOCKED;
+  const result = await runInDesk(mode, () =>
+    addMerchToCart(
+      session,
+      mode.year,
+      lines.map((l) => ({ itemId: Number(l?.itemId), quantity: Number(l?.quantity) })),
+      cartId(input?.saleId),
+      mode.configYear,
+    ),
   );
   if (result.ok) revalidate();
   return result;
@@ -124,16 +212,22 @@ export async function changeCartLineAction(input: {
   saleId: number;
   lineId: number;
   op: string;
-}): Promise<CartLineResult | { ok: false; error: "forbidden" }> {
+}): Promise<CartLineResult | Locked | { ok: false; error: "forbidden" }> {
   const session = await cashDeskActionSession();
   if (!session) return { ok: false, error: "forbidden" };
   const saleId = cartId(input?.saleId);
   const lineId = cartId(input?.lineId);
   if (!saleId || !lineId || !isCartLineOp(input?.op)) return { ok: false, error: "not_found" };
-  const result = await changeCartLine(session, saleId, lineId, input.op);
+  const op = input.op;
+  const mode = await writableDesk();
+  if (!mode) return LOCKED;
+  // Jen košík ročníku režimu (ostrý v den závodu, testovací během testu).
+  const result = await runInDesk(mode, () =>
+    changeCartLine(session, saleId, lineId, op, mode.year),
+  );
   if (result.ok) {
     revalidate();
-    if (result.released != null) revalidateEntries();
+    if (result.released != null && mode.kind === "live") revalidateEntries();
   }
   return result;
 }
@@ -143,16 +237,22 @@ export async function checkoutCartAction(input: {
   saleId: number;
   email?: string;
   locale?: string;
-}): Promise<CheckoutResult | { ok: false; error: "forbidden" }> {
+}): Promise<CheckoutResult | Locked | { ok: false; error: "forbidden" }> {
   const session = await cashDeskActionSession();
   if (!session) return { ok: false, error: "forbidden" };
   const saleId = cartId(input?.saleId);
   if (!saleId) return { ok: false, error: "cart_closed" };
   const email = typeof input?.email === "string" ? input.email.trim().slice(0, 128) : "";
-  const result = await closeCartForPayment(session, saleId, {
-    email,
-    locale: typeof input?.locale === "string" ? input.locale : null,
-  });
+  const mode = await writableDesk();
+  if (!mode) return LOCKED;
+  const result = await runInDesk(mode, () =>
+    closeCartForPayment(
+      session,
+      saleId,
+      { email, locale: typeof input?.locale === "string" ? input.locale : null },
+      mode.year,
+    ),
+  );
   if (result.ok) revalidate();
   return result;
 }
@@ -166,21 +266,41 @@ async function toSale(id: number, query: Record<string, string>): Promise<never>
   throw new Error("redirect");
 }
 
-async function changeStatus(formData: FormData, to: "paid_cash" | "paid_bank" | "cancelled") {
-  const session = await cashDeskActionSession(saleStatusSection(to));
+async function changeStatus(
+  formData: FormData,
+  to: "paid_cash" | "paid_bank" | "cancelled",
+  options: { qrManual?: boolean } = {},
+) {
+  const session = await cashDeskActionSession(
+    options.qrManual ? "raceOffice.cash" : saleStatusSection(to),
+  );
   const id = formInt(formData, "id");
   if (!id) return;
   if (!session) return toSale(id, { chyba: "forbidden" });
-  const result = await changeSaleStatus(session, id, to, formString(formData, "note") ?? undefined);
-  revalidate();
-  if (result === "ok") revalidateEntries();
-  if (result !== "ok") return toSale(id, { chyba: result });
-  // Účtenka (#223): po zaplacení ji pošleme automaticky, pokud prodejka má e-mail.
-  if (to !== "cancelled") {
-    const receipt = await sendSaleReceipt(session, id);
-    if (receipt === "ok") return toSale(id, { ok: to, uctenka: "1" });
+  // A7: ruční potvrzení QR jen se zaškrtnutým potvrzením (i při přímém POSTu).
+  if (options.qrManual && formString(formData, "confirm") !== "1") {
+    return toSale(id, { chyba: "qr_confirm" });
   }
-  return toSale(id, { ok: to });
+  const sale = await getSale(id);
+  if (!sale) return toSale(id, { chyba: "not_found" });
+  // Vyřízení ostré prodejky jde kdykoli (platby převodem, storno chyb); testovací jen v testu.
+  const outcome = await runForSaleYear(sale.year, async () => {
+    const result = options.qrManual
+      ? await confirmSaleQrPaid(session, id)
+      : await changeSaleStatus(session, id, to, formString(formData, "note") ?? undefined);
+    // Účtenka (#223): po zaplacení ji pošleme automaticky, pokud prodejka má e-mail.
+    const receipt =
+      result === "ok" && to !== "cancelled" ? await sendSaleReceipt(session, id) : null;
+    return { result, receipt };
+  });
+  revalidate();
+  if (!outcome) return toSale(id, { chyba: "locked" });
+  const { result, receipt } = outcome;
+  if (result === "ok" && !isShadowYear(sale.year)) revalidateEntries();
+  if (result !== "ok") return toSale(id, { chyba: result });
+  const flash = options.qrManual ? "paid_qr" : to;
+  if (receipt === "ok") return toSale(id, { ok: flash, uctenka: "1" });
+  return toSale(id, { ok: flash });
 }
 
 export async function markSalePaidCash(formData: FormData): Promise<void> {
@@ -189,6 +309,15 @@ export async function markSalePaidCash(formData: FormData): Promise<void> {
 
 export async function markSalePaidBank(formData: FormData): Promise<void> {
   await changeStatus(formData, "paid_bank");
+}
+
+/**
+ * A7: „Zaplaceno QR“ – obsluha viděla odeslanou platbu v bankovní aplikaci zákazníka.
+ * Každý s pokladnou, vyžaduje zaškrtnuté potvrzení; zámky jako ostatní vyřízení (testovací
+ * prodejka jen během testu).
+ */
+export async function confirmSaleQrPaidAction(formData: FormData): Promise<void> {
+  await changeStatus(formData, "paid_bank", { qrManual: true });
 }
 
 export async function cancelSale(formData: FormData): Promise<void> {
@@ -201,7 +330,10 @@ export async function reopenCartAction(formData: FormData): Promise<void> {
   const id = formInt(formData, "id");
   if (!id) return;
   if (!session) return toSale(id, { chyba: "forbidden" });
-  const result = await reopenCart(session, id);
+  // Zpět do košíku = úprava prodejky: jen v den závodu (ostrá) nebo během testu (testovací).
+  const mode = await writableDesk();
+  if (!mode) return toSale(id, { chyba: "locked" });
+  const result = await runInDesk(mode, () => reopenCart(session, id, mode.year));
   revalidate();
   if (result !== "ok") return toSale(id, { chyba: result });
   const locale = await getLocale();
@@ -255,11 +387,16 @@ export async function sendSaleReceiptAction(formData: FormData): Promise<void> {
   const id = formInt(formData, "id");
   if (!id) return;
   if (!session) return toSale(id, { chyba: "forbidden" });
-  const result = await sendSaleReceipt(session, id, {
-    email: formString(formData, "email"),
-    locale: formString(formData, "locale"),
-  });
+  const sale = await getSale(id);
+  if (!sale) return toSale(id, { chyba: "not_found" });
+  const result = await runForSaleYear(sale.year, () =>
+    sendSaleReceipt(session, id, {
+      email: formString(formData, "email"),
+      locale: formString(formData, "locale"),
+    }),
+  );
   revalidate();
+  if (result === null) return toSale(id, { chyba: "locked" });
   if (result !== "ok") return toSale(id, { chyba: result });
   return toSale(id, { ok: "receipt" });
 }

@@ -39,15 +39,9 @@ import {
   LIVE_STATIONS_MAX,
   PUBLIC_OUTPUT_SLOTS,
   publicStations,
-  withStart,
 } from "@/lib/live/stations";
-import {
-  getActiveTestRun,
-  getTestCutoff,
-  testRunBlocked,
-  TEST_ZERO_CHOICES,
-} from "@/lib/live/test-run";
-import { endTestRunAction, startTestRunAction } from "@/lib/live/test-run-actions";
+import { getActiveTestRun } from "@/lib/live/test-run";
+import { endTestRunAction } from "@/lib/live/test-run-actions";
 import { getSiteSettings } from "@/lib/settings/site";
 
 type PageProps = Readonly<{
@@ -102,8 +96,8 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
     );
   }
   const tt = await getTranslations({ locale, namespace: "TestRun" });
-  // Test nejdřív: vypršelý se tady ukončí a uklidí, zbytek stránky pak čte čistý stav.
-  const [testRun, testCutoff] = await Promise.all([getActiveTestRun(), getTestCutoff()]);
+  // Starý test (#186) nejdřív: vypršelý se tady ukončí a uklidí, zbytek stránky čte čistý stav.
+  const testRun = await getActiveTestRun();
   const ctx = await getRaceContext();
   // Nulový čas ročníku (st_nula_s) pro nápovědy a předvolbu testu.
   const zeroClock = formatStartClock((await currentRaceYear()).startModel.zeroSeconds);
@@ -115,8 +109,6 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
     loadStarterSettings(),
     getPublicSplitsMax(),
   ]);
-  const now = new Date();
-  const testBlocked = testRunBlocked(now, testCutoff);
   // Q116: web vede na vlastní /vysledky/online, ručně zadaná URL je nouzové přebití
   const onlineOverride = site.onlineResultsUrl;
   const fmt = (date: Date | null | undefined) => (date ? formatDateTime(date, locale) : "–");
@@ -179,73 +171,31 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
           ) : null}
         </div>
 
-        <fieldset className={`${box} ${testRun ? "border-amber-500" : ""}`} data-testid="test-run">
-          <legend className={legend}>{tt("title")}</legend>
-          <p className="text-sm text-race-muted">{tt("intro", { cutoff: fmt(testCutoff) })}</p>
-          {testError ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-              {tt(`error.${testError}` as never)}
-            </p>
-          ) : test ? (
-            <p role="status" className="text-sm text-race-accent" data-testid="test-run-result">
-              {tt(`done.${test}` as never)}
-            </p>
-          ) : null}
-          {testRun ? (
-            <div className="grid gap-3">
-              <p className="font-semibold" data-testid="test-run-active">
-                {tt("active", { zero: fmt(testRun.zero), expires: fmt(testRun.expiresAt) })}
+        {testRun ? (
+          // Starý testovací běh (#186) už nejde spustit; jen ukončení a úklid, kdyby ještě běžel.
+          <fieldset className={`${box} border-amber-500`} data-testid="test-run">
+            <legend className={legend}>{tt("title")}</legend>
+            {testError ? (
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                {tt(`error.${testError}` as never)}
               </p>
-              <form action={endTestRunAction} className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant="destructive" className="h-10 font-semibold">
-                  {tt("end")}
-                </Button>
-                <span className="text-xs text-race-muted">{tt("endHint")}</span>
-              </form>
-            </div>
-          ) : testBlocked ? (
-            <p className="text-sm font-semibold">{tt("blocked", { cutoff: fmt(testCutoff) })}</p>
-          ) : (
-            <form action={startTestRunAction} className="grid gap-3">
-              <fieldset className="flex flex-wrap items-center gap-4 text-sm">
-                <legend className="mb-2 text-sm font-medium">{tt("zeroLabel")}</legend>
-                {TEST_ZERO_CHOICES.map((choice, index) => (
-                  <label key={choice} className="flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name="zeroChoice"
-                      value={choice}
-                      defaultChecked={index === 0}
-                      className="size-4"
-                    />
-                    {choice === "atZero"
-                      ? tt("zeroAtStart", { time: zeroClock })
-                      : tt(
-                          choice === "in5"
-                            ? "zeroIn5"
-                            : choice === "at2015"
-                              ? "zeroAt2015"
-                              : "zeroCustom",
-                        )}
-                  </label>
-                ))}
-                <Input
-                  name="zeroCustom"
-                  type="datetime-local"
-                  step={1}
-                  aria-label={tt("zeroCustom")}
-                  className="h-9 w-fit bg-race-surface"
-                />
-              </fieldset>
-              <Button
-                type="submit"
-                className="h-10 w-fit bg-race-accent-solid font-semibold text-white hover:bg-race-accent-solid-hover"
-              >
-                {tt("start")}
+            ) : null}
+            <p className="font-semibold" data-testid="test-run-active">
+              {tt("legacyActive")}{" "}
+              {tt("active", { zero: fmt(testRun.zero), expires: fmt(testRun.expiresAt) })}
+            </p>
+            <form action={endTestRunAction} className="flex flex-wrap items-center gap-3">
+              <Button type="submit" variant="destructive" className="h-10 font-semibold">
+                {tt("end")}
               </Button>
+              <span className="text-xs text-race-muted">{tt("endHint")}</span>
             </form>
-          )}
-        </fieldset>
+          </fieldset>
+        ) : test === "ended" ? (
+          <p role="status" className="text-sm text-race-accent" data-testid="test-run-result">
+            {tt("done.ended")}
+          </p>
+        ) : null}
 
         <fieldset className={box}>
           <legend className={legend}>{t("splitsTitle")}</legend>
@@ -389,7 +339,7 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
                         <strong>{user.name}</strong>{" "}
                         <span className="text-xs text-race-muted">{user.email}</span>
                       </span>
-                      {withStart(stations).map((station) => (
+                      {stations.map((station) => (
                         <label key={station.code} className="flex items-center gap-1.5">
                           <input
                             type="checkbox"
@@ -589,14 +539,14 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
 
 /**
  * Sekce „Resultboard – obrazovky v cíli“ (#188, Q143): odkazy na TV a nastavení. Počty
- * běžců bere ze stejného snímku jako obrazovky (vč. testovacího běhu, ať náhled sedí).
+ * běžců bere ze stejného snímku jako obrazovky (ostrý ročník).
  */
 async function ResultboardSection({ locale }: Readonly<{ locale: Locale }>) {
   const t = await getTranslations({ locale, namespace: "ResultboardSettings" });
   const [config, partners, snapshot] = await Promise.all([
     loadResultboardConfig(),
     loadBoardPartners(),
-    loadOnlineSnapshot(new Date(), { includeTest: true }),
+    loadOnlineSnapshot(new Date()),
   ]);
   const counts = new Map<string, number>();
   for (const r of snapshot.runners) counts.set(r.cat, (counts.get(r.cat) ?? 0) + 1);

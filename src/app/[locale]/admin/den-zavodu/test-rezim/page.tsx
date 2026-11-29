@@ -14,6 +14,7 @@ import {
   startTestModeNowAction,
 } from "@/lib/testmode/actions";
 import { testPhase } from "@/lib/testmode/config-core";
+import { TEST_PREVIEW_PAGES, testPreviewHref } from "@/lib/testmode/preview-core";
 import type { TestReport } from "@/lib/testmode/run";
 import {
   FICTIONAL_MAX,
@@ -38,21 +39,21 @@ const box = "grid gap-4 border border-race-line/60 bg-race-surface/40 p-4";
 const legend = "px-1 font-display text-lg font-semibold";
 
 /**
- * Testovací režim závodu (B+, bod 6): zatím jen výchozí hodnoty (otevřené otázky §9 návrhu)
- * a přehled testů ve stínovém ročníku. Spouštění testů zůstává na stránce Živě (#186).
+ * Testovací režim závodu (B+): spuštění / ukončení / likvidace testu, výchozí hodnoty a přehled
+ * testů ve stínovém ročníku. Starý testovací běh (#186) ze stránky Živé výsledky je zrušený.
  */
 export default async function TestModePage({ params, searchParams }: PageProps) {
   const { locale: requestedLocale } = await params;
   const { saved, error, run: runDone, runError } = await searchParams;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
-  await requireSection("raceControl.live", "read");
+  await requireSection("raceControl.testRun", "read");
   const [t, admin, config, runs, canWrite] = await Promise.all([
     getTranslations({ locale, namespace: "TestMode" }),
     getTranslations({ locale, namespace: "Admin" }),
     loadTestModeConfig(),
     listTestModeRuns(),
-    canAccess("raceControl.live", "write"),
+    canAccess("raceControl.testRun", "write"),
   ]);
   const now = new Date();
   const active = runs.find((run) => run.status === "running" || run.status === "ended") ?? null;
@@ -115,6 +116,27 @@ export default async function TestModePage({ params, searchParams }: PageProps) 
                   onsite: active._count.onsites,
                 })}
               </p>
+              <div className="grid gap-2" data-testid="testmode-preview">
+                <p className="text-sm font-semibold">{t("previewTitle")}</p>
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  {TEST_PREVIEW_PAGES.map((page) => (
+                    <li key={page.key}>
+                      <a
+                        href={`/${locale}${testPreviewHref(page.href)}`}
+                        target="_blank"
+                        rel="noopener"
+                        className="text-race-accent hover:underline"
+                        data-testid={`testmode-preview-${page.key}`}
+                      >
+                        {t(`preview.${page.key}`)}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-race-muted">
+                  {t("previewHint", { year: TEST_SHADOW_YEAR })}
+                </p>
+              </div>
               {canWrite ? (
                 <div className="flex flex-wrap gap-3">
                   {active.status === "running" ? (

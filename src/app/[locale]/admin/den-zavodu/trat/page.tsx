@@ -7,33 +7,44 @@ import { Link, type Locale } from "@/i18n/routing";
 import { requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { courseOverview } from "@/lib/live/course-core";
+import { openableSplitStations } from "@/lib/live/station-links";
 import { getRaceContext, getStations } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
 import { loadRoster } from "@/lib/race/roster";
+import { getTestPreviewContext } from "@/lib/testmode/preview";
+import { testPreviewTitle } from "@/lib/testmode/preview-core";
 
-type PageProps = Readonly<{ params: Promise<{ locale: string }> }>;
+type PageProps = Readonly<{
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>;
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { locale } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
   const t = await getTranslations({ locale: locale as Locale, namespace: "CourseAdmin" });
-  return { title: t("title") };
+  const preview = (await getTestPreviewContext(query.test)) !== null;
+  return { title: preview ? testPreviewTitle(t("title")) : t("title") };
 }
 
 const box = "grid gap-4 border border-race-line/60 bg-race-surface/40 p-5";
 
 /** Přehled pro šéfa trati (#316): průchody kontrolami a vynechané kontroly. */
-export default async function CourseOverviewPage({ params }: PageProps) {
-  const { locale: requestedLocale } = await params;
+export default async function CourseOverviewPage({ params, searchParams }: PageProps) {
+  const [{ locale: requestedLocale }, query] = await Promise.all([params, searchParams]);
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   await requireSection("raceControl.course", "read");
   const t = await getTranslations({ locale, namespace: "CourseAdmin" });
-  const ctx = await getRaceContext();
-  const [stations, roster, splits, starts] = await Promise.all([
+  // Testovací náhled (?test=1): během běžícího testu průchody testu (ročník 9026).
+  const previewCtx = await getTestPreviewContext(query.test);
+  const preview = previewCtx !== null;
+  const ctx = previewCtx ?? (await getRaceContext());
+  const [stations, roster, splits, starts, splitLinks] = await Promise.all([
     getStations(),
     loadRoster(ctx.year),
     prisma.split.findMany({ where: { year: ctx.year }, select: { bib: true, split: true } }),
     prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
+    openableSplitStations(),
   ]);
   const overview = courseOverview(
     stations,
@@ -65,10 +76,30 @@ export default async function CourseOverviewPage({ params }: PageProps) {
               ← {t("back")}
             </Link>
           </p>
-          <h1 className="font-display text-3xl font-bold text-foreground dark:text-white">
+          <h1
+            className={`font-display text-3xl font-bold text-foreground dark:text-white${preview ? " rounded bg-amber-400/40 shadow-[0_0_0_0.15em_rgb(251_191_36_/_0.4)]" : ""}`}
+            data-preview={preview || undefined}
+          >
             {t("heading", { year: ctx.year })}
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{t("intro")}</p>
+          {splitLinks.length > 0 ? (
+            <p
+              className="mt-3 flex flex-wrap items-center gap-3 text-sm"
+              data-testid="course-splits"
+            >
+              <span className="text-race-muted">{t("splitsOpen")}</span>
+              {splitLinks.map((station) => (
+                <Link
+                  key={station.code}
+                  href={{ pathname: "/mezicasy", query: { split: station.code } }}
+                  className="font-medium text-race-accent hover:underline"
+                >
+                  {station.label}
+                </Link>
+              ))}
+            </p>
+          ) : null}
         </div>
 
         <section className={box} data-testid="course-stats">

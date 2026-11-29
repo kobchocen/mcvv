@@ -218,7 +218,17 @@ export async function loadMyEntry(
     // čtení přihlášky, řádků a plateb a bez opětovného načtení přihlášky).
     const fee = registration.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
     const paid = payments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
-    const status = nextStatus(registration.status, registration.lines.length, fee, paid);
+    const confirmedMeta = await prisma.registrationMeta.findUnique({
+      where: { year_id: { year: registration.year, id: registration.id } },
+      select: { confirmedAt: true },
+    });
+    const status = nextStatus(
+      registration.status,
+      registration.lines.length,
+      fee,
+      paid,
+      confirmedMeta?.confirmedAt != null,
+    );
     if (status !== registration.status) {
       await prisma.registration.update({
         where: { year_id: { year: registration.year, id: registration.id } },

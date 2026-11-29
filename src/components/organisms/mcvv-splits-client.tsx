@@ -26,8 +26,6 @@ import { loadQueue, loadValue, queueKey, saveValue } from "@/lib/live/queue-stor
 import {
   correctedNow,
   countRecords,
-  DEFAULT_START_OFFSET_LIMIT_S,
-  formatStartOffsetLimit,
   RECENT_LIMIT,
   recentRecords,
   relativeTime,
@@ -52,9 +50,8 @@ import {
   type FieldBibs,
   type SplitWarning,
 } from "@/lib/live/splits-warning-core";
-import { formatOffset } from "@/lib/live/start-check-core";
 import { formatRaceTime } from "@/lib/live/start-time";
-import { isStartStation, type Station } from "@/lib/live/stations";
+import type { Station } from "@/lib/live/stations";
 
 type Props = {
   stations: Station[];
@@ -75,8 +72,6 @@ type Props = {
   /** Posun nuly pořadatelů vůči nule ročníku (#382). */
   organizerShiftSeconds?: number;
   zeroOverridden: boolean;
-  /** Práh odchylky na Startu v sekundách (nastavení admina, výchozí 2 min). */
-  startLimitS?: number;
   locale: string;
 };
 
@@ -135,7 +130,6 @@ export function McvvSplitsClient({
   secondStartFrom,
   organizerShiftSeconds = 0,
   zeroOverridden,
-  startLimitS = DEFAULT_START_OFFSET_LIMIT_S,
   locale,
 }: Props) {
   const t = useTranslations("Splits");
@@ -484,13 +478,10 @@ export function McvvSplitsClient({
   const pending = queue.outbox.length;
   const drafts = queue.records.filter((r) => r.state === "draft" && r.split === station).length;
   const stationLabel = stations.find((s) => s.code === station)?.label ?? station;
-  const atStart = isStartStation(station);
-  /** Start (#203): odchylka od plánovaného startu; mezičas: čas od startu. */
-  const showTime = (seconds: number) => (atStart ? formatOffset(seconds) : formatRaceTime(seconds));
+  const showTime = (seconds: number) => formatRaceTime(seconds);
   /** Čas u zápisu (#187): před startem / jiný den se nesmyslné číslo nezobrazí. */
   const relativeFor = (r: SplitRecord & { bib: number }) => {
     const rel = relativeTime({
-      atStart,
       zero,
       intervalS,
       secondStartFrom,
@@ -498,20 +489,13 @@ export function McvvSplitsClient({
       bib: r.bib,
       punchedAt: r.punchedAt,
       serverTime: r.time,
-      startLimitS,
     });
     if (rel.kind === "time") return rel.estimate ? `≈ ${rel.text}` : rel.text;
     if (rel.kind === "before-start") {
       // „odmítnuto: před startem“ už říká štítek – druhý text by byl navíc
       return r.state === "rejected" && r.note?.startsWith("before-start") ? null : t("beforeStart");
     }
-    if (rel.kind === "too-long") {
-      return r.state === "rejected" && r.note?.startsWith("too-long") ? null : t("outsideRace");
-    }
-    const limit = formatStartOffsetLimit(startLimitS);
-    return rel.kind === "start-far-early"
-      ? t("startFarEarly", { limit })
-      : t("startFarLate", { limit });
+    return r.state === "rejected" && r.note?.startsWith("too-long") ? null : t("outsideRace");
   };
 
   const warningOf = (r: SplitRecord): SplitWarning | null => {
@@ -573,7 +557,7 @@ export function McvvSplitsClient({
             {t("titleShort")}
             <span data-testid="station-heading" className="font-semibold text-race-accent">
               {" "}
-              · {atStart ? t("startStation") : stationLabel}
+              · {stationLabel}
             </span>
           </h1>
           <div className="shrink-0 text-right" data-testid="clock">
@@ -622,17 +606,6 @@ export function McvvSplitsClient({
         {zeroOverridden ? (
           <p className="text-xs text-race-muted">
             {t("testZero", { time: clock(zero.getTime()) })}
-          </p>
-        ) : null}
-        {atStart ? (
-          <p
-            data-testid="start-hint"
-            className="border border-sky-500/50 bg-sky-500/10 px-2 py-1 text-xs text-foreground"
-          >
-            {t("startHint")}{" "}
-            <span data-testid="start-limit">
-              {t("startLimit", { limit: formatStartOffsetLimit(startLimitS) })}
-            </span>
           </p>
         ) : null}
         {problem ? (

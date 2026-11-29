@@ -9,10 +9,84 @@ import { postProviderEmail } from "@/lib/mail/provider";
 import { mailBlockedInTest } from "@/lib/mail/test-block";
 
 import { currentTestContext, runInTestContext, TestWriteBlockedError } from "./context";
-import { lookupVerdict, testWriteVerdict, yearsIn } from "./gate-core";
+import { lookupVerdict, saleLookupVerdict, testWriteVerdict, yearsIn } from "./gate-core";
 
 const ctx = { year: 9026, readOnly: false };
 const ok = { ok: true };
+
+describe("test write gate – Pokladna v testu (A1)", () => {
+  it("Sale: smí jen stínový rok, ostrý rok ne", () => {
+    assert.deepEqual(
+      testWriteVerdict(ctx, "Sale", "create", { data: { year: 9026, number: 1 } }),
+      ok,
+    );
+    assert.equal(testWriteVerdict(ctx, "Sale", "create", { data: { year: 2026 } }).ok, false);
+    assert.equal(
+      testWriteVerdict(ctx, "Sale", "updateMany", { where: { year: 2026 }, data: {} }).ok,
+      false,
+    );
+    assert.deepEqual(testWriteVerdict(ctx, "Sale", "deleteMany", { where: { year: 9026 } }), ok);
+  });
+
+  it("Sale: podmíněný updateMany podle id se dohledá (žádné „bez roku“)", () => {
+    assert.deepEqual(
+      testWriteVerdict(ctx, "Sale", "updateMany", {
+        where: { id: 7, status: "unpaid" },
+        data: { status: "paid_cash" },
+      }),
+      { ok: "lookup", model: "Sale", where: { id: 7 } },
+    );
+    assert.equal(
+      testWriteVerdict(ctx, "Sale", "updateMany", { where: { status: "unpaid" }, data: {} }).ok,
+      false,
+    );
+  });
+
+  it("SaleLine: jen přes ověření prodejky, přesun mezi prodejkami ne", () => {
+    assert.deepEqual(testWriteVerdict(ctx, "SaleLine", "create", { data: { saleId: 5 } }), {
+      ok: "saleLookup",
+      saleIds: [5],
+    });
+    assert.deepEqual(
+      testWriteVerdict(ctx, "SaleLine", "createMany", { data: [{ saleId: 5 }, { saleId: 5 }] }),
+      { ok: "saleLookup", saleIds: [5] },
+    );
+    assert.equal(testWriteVerdict(ctx, "SaleLine", "create", { data: {} }).ok, false);
+    assert.deepEqual(testWriteVerdict(ctx, "SaleLine", "delete", { where: { id: 3 } }), {
+      ok: "saleLookup",
+      lineId: 3,
+    });
+    assert.deepEqual(testWriteVerdict(ctx, "SaleLine", "deleteMany", { where: { saleId: 5 } }), {
+      ok: "saleLookup",
+      saleIds: [5],
+    });
+    assert.equal(testWriteVerdict(ctx, "SaleLine", "deleteMany", { where: {} }).ok, false);
+    assert.equal(
+      testWriteVerdict(ctx, "SaleLine", "update", { where: { id: 3 }, data: { saleId: 9 } }).ok,
+      false,
+    );
+    assert.equal(
+      testWriteVerdict({ year: 2026, readOnly: false }, "SaleLine", "create", {
+        data: { saleId: 5 },
+      }).ok,
+      false,
+    );
+  });
+
+  it("saleLookupVerdict: všechny prodejky musí existovat a být stínové", () => {
+    assert.deepEqual(saleLookupVerdict(ctx, 1, [{ year: 9026 }]), ok);
+    assert.equal(saleLookupVerdict(ctx, 1, [{ year: 2026 }]).ok, false);
+    assert.equal(saleLookupVerdict(ctx, 2, [{ year: 9026 }]).ok, false);
+  });
+
+  it("po konci testu jsou zamčené i prodejky", () => {
+    assert.equal(
+      testWriteVerdict({ year: 9026, readOnly: true }, "Sale", "create", { data: { year: 9026 } })
+        .ok,
+      false,
+    );
+  });
+});
 
 describe("test write gate (pure)", () => {
   it("reads always pass", () => {
@@ -29,7 +103,6 @@ describe("test write gate (pure)", () => {
       "Club",
       "StartEntry",
       "Result",
-      "Sale",
       "MailQueue",
       "Setting",
       "StartLineMeta",

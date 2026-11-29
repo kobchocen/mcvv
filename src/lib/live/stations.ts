@@ -23,29 +23,11 @@ export const DEFAULT_STATIONS: Station[] = [
 ];
 
 /**
- * Stanoviště „Start“ (#203): evidence, kdo opravdu odstartoval. Kód "0" není kód splitu –
- * zápisy ze startu nejdou do `mcvv_split` (výsledky), ale do `mcvv_start_check`.
- * Je vestavěné (není v `live_stations`), splitmakerovi se přiřazuje jako ostatní stanoviště.
+ * Evidence startu (#203) už není stanoviště Mezičasů: start zapisuje jen obrazovka Start
+ * (startér) a předstart (`mcvv_start_check`). Starý kód "0" z dřívějšího stanoviště Start
+ * Mezičasy ani API už nepřijímají (MD-49 bod 26).
  */
-export const START_STATION = "0";
-export const START_STATION_LABEL = "Start";
-
-export function isStartStation(code: unknown): boolean {
-  return code === START_STATION;
-}
-
-/** Stanoviště pro klienta i server včetně startu (start první). */
-export function withStart(stations: Station[]): Station[] {
-  return [
-    { code: START_STATION, label: START_STATION_LABEL },
-    ...stations.filter((s) => s.code !== START_STATION),
-  ];
-}
-
-/** Kód stanoviště ve webovém klientu: split 1–9 nebo start 0. */
-export function isStationCode(value: unknown): value is string {
-  return isSplitCode(value) || isStartStation(value);
-}
+export const LEGACY_START_STATION = "0";
 
 /** Kód splitu = jeden znak 1–9 nebo a–z (sloupec char(1); 9 = cíl), #316. */
 export function isSplitCode(value: unknown): value is string {

@@ -122,7 +122,7 @@ export default async function StartCheckPage({ params, searchParams }: PageProps
             {t("intro", { zero: fmt(ctx.zero) })}
           </p>
           <p className="mt-3 flex flex-wrap gap-4 text-sm">
-            <Link href="/mezicasy" className="font-medium text-race-accent hover:underline">
+            <Link href="/start" className="font-medium text-race-accent hover:underline">
               {t("openClient")}
             </Link>
             {isAdmin ? (

@@ -9,7 +9,7 @@ import {
   gateOnline,
   type OnlineSnapshot,
 } from "./online-results-core";
-import { getPublicStations, getRaceContext } from "./race-context";
+import { getPublicStations, getRaceContext, type RaceContext } from "./race-context";
 import { createBodyCache } from "./speaker-cache";
 import { loadRaceRunners } from "./speaker";
 import { startOffsetSeconds } from "./start-check-core";
@@ -38,18 +38,20 @@ export const ONLINE_RESULTS_CACHE_CONTROL =
  */
 export async function loadOnlineSnapshot(
   now = new Date(),
-  /** Resultboard `?test=1` pro přihlášené: test i jeho nula jako na speakerovi (Q135). */
-  options: { includeTest?: boolean } = {},
+  /**
+   * Testovací náhled (`?test=1` pro přihlášené): kontext testu B+ (stínový ročník 9026 a nula
+   * testu) místo ostrého ročníku. Veřejné volání ho nikdy nepředá.
+   */
+  options: { ctx?: RaceContext } = {},
 ): Promise<OnlineSnapshot> {
   const [rawCtx, stations, { run, cutoff }] = await Promise.all([
-    getRaceContext(),
+    options.ctx ?? getRaceContext(),
     getPublicStations(),
     peekStoredTestRun(now),
   ]);
-  const hidden = options.includeTest ? null : publicHiddenWindow(run, cutoff);
-  const ctx = options.includeTest
-    ? rawCtx
-    : { ...rawCtx, zero: publicZero(rawCtx, run, now, cutoff) };
+  const preview = options.ctx !== undefined;
+  const hidden = preview ? null : publicHiddenWindow(run, cutoff);
+  const ctx = preview ? rawCtx : { ...rawCtx, zero: publicZero(rawCtx, run, now, cutoff) };
   const [{ categories, runners, tr, clubs: clubOf, pts, pp }, allStartChecks] = await Promise.all([
     loadRaceRunners(ctx, stations, (created) => inHiddenWindow(created, hidden)),
     prisma.startCheck.findMany({
@@ -126,6 +128,19 @@ export const onlineResultsCache = createBodyCache(
   async () => encodeOnline(await loadPublicOnlineSnapshot()),
   ONLINE_RESULTS_CACHE_MS,
 );
+
+/**
+ * Snímek testovacího náhledu: stejný formát jako veřejný, data testu B+ (ročník 9026), vždy
+ * v okně „otevřeno“. Bez běžícího testu `null`. Vlastní cache – s veřejnou se nikdy nemíchá;
+ * vydává ho jen API náhledu po ověření přihlášení (`testPreviewApiContext`).
+ */
+export async function loadTestPreviewSnapshot(
+  ctx: RaceContext,
+  now = new Date(),
+): Promise<OnlineSnapshot | null> {
+  if (ctx.testRunId == null) return null;
+  return gateOnline(await loadOnlineSnapshot(now, { ctx }), "open");
+}
 
 /** Mimo okno (před startem, zavřeno, zveřejněno) nesmí CDN držet starý snímek. */
 export const ONLINE_RESULTS_CLOSED_CACHE_CONTROL = "no-store";

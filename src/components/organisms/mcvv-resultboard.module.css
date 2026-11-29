@@ -90,6 +90,13 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+/* Testovací náhled (?test=1): jen podbarvený nadpis – bez prvku navíc, layout beze změny
+   (pozadí + stín místo paddingu nic neposune). */
+.title.testTitle {
+  background: rgb(245 158 11 / 0.38);
+  box-shadow: 0 0 0 0.25em rgb(245 158 11 / 0.38);
+  border-radius: 0.15em;
+}
 .title small {
   font: 500 calc(0.9 * var(--u)) var(--frc);
   color: var(--muted);

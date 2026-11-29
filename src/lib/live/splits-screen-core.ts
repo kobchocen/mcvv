@@ -8,7 +8,6 @@
  */
 import { MAX_RACE_SECONDS } from "./ingest-core";
 import type { SplitRecord } from "./queue-core";
-import { formatOffset } from "./start-check-core";
 import { formatRaceTime, startInstant } from "./start-time";
 
 export const RECENT_LIMIT = 10;
@@ -143,13 +142,10 @@ export type RelativeTime =
   /** Mezičas před individuálním startem běžce. */
   | { kind: "before-start" }
   /** Mezičas delší než maximální čas závodu (typicky jiný den). */
-  | { kind: "too-long" }
-  /** Start: odchylka od plánovaného startu je nad prahem (`startLimitS`). */
-  | { kind: "start-far-early" }
-  | { kind: "start-far-late" };
+  | { kind: "too-long" };
 
+/** Čas mezičasu od individuálního startu (Start už na Mezičasech není, MD-49 bod 26). */
 export function relativeTime(input: {
-  atStart: boolean;
   zero: Date;
   intervalS: number;
   /** První číslo 2. startu z modelu ročníku (st_druhy_od, výchozí 601). */
@@ -160,8 +156,6 @@ export function relativeTime(input: {
   punchedAt: number;
   /** Čas potvrzený serverem (sekundy), pokud ho server vrátil. */
   serverTime?: number | null;
-  /** Práh odchylky na Startu v sekundách (výchozí 2 min). */
-  startLimitS?: number;
 }): RelativeTime {
   const estimate = typeof input.serverTime !== "number";
   const planned = startInstant(
@@ -172,15 +166,9 @@ export function relativeTime(input: {
     input.organizerShiftSeconds ?? 0,
   );
   const diffMs = input.punchedAt - planned.getTime();
-  // stejné zaokrouhlení jako server: start na celé sekundy, mezičas dolů (legacy `time() − start`)
-  const local = input.atStart ? Math.round(diffMs / 1000) : Math.floor(diffMs / 1000);
+  // stejné zaokrouhlení jako server: mezičas dolů (legacy `time() − start`)
+  const local = Math.floor(diffMs / 1000);
   const seconds = estimate ? local : (input.serverTime as number);
-  if (input.atStart) {
-    const limit = input.startLimitS ?? DEFAULT_START_OFFSET_LIMIT_S;
-    if (seconds < -limit) return { kind: "start-far-early" };
-    if (seconds > limit) return { kind: "start-far-late" };
-    return { kind: "time", text: formatOffset(seconds), estimate };
-  }
   if (seconds < 0) return { kind: "before-start" };
   if (seconds > MAX_RACE_SECONDS) return { kind: "too-long" };
   return { kind: "time", text: formatRaceTime(seconds), estimate };

@@ -37,6 +37,8 @@ export function saleVs(year: number, number: number): string {
 
 /** Vrací pořadí prodejky z VS daného ročníku, jinak null. */
 export function parseSaleVs(vs: string, year: number): number | null {
+  // Testovací prodejky stínového ročníku (9026…) se s Fio nikdy nepárují (A1).
+  if (year >= 9000) return null;
   const m = /^(\d{4})9(\d{5})$/.exec(vs.trim());
   if (!m || Number(m[1]) !== year) return null;
   const number = Number(m[2]);
@@ -133,16 +135,35 @@ export function parseSaleItemInput(raw: {
 
 export type SaleMatchReason = "sale_not_found" | "sale_amount" | "sale_cancelled" | "sale_paid";
 
-export type SaleSnapshot = { id: number; total: number; status: string } | null;
+export type SaleSnapshot = {
+  id: number;
+  total: number;
+  status: string;
+  /** Spárovaný pohyb z Fio; null u ruční platby převodem / QR (A7). */
+  bankTxId?: number | null;
+} | null;
 
 export type SaleMatchDecision =
   | { kind: "not_sale" }
   | { kind: "unmatched"; reason: SaleMatchReason | "currency" | "fraction"; saleId: number | null }
-  | { kind: "matched"; saleId: number; amount: number };
+  | { kind: "matched"; saleId: number; amount: number }
+  /** Prodejka už je ručně potvrzená jako zaplacená převodem / QR (A7) a teď dorazila platba. */
+  | { kind: "reconciled"; saleId: number; amount: number };
+
+/** Ruční potvrzení převodu / QR (A7): zaplaceno převodem, ale bez spárovaného pohybu z Fio. */
+export function isSaleManualBankPaid(sale: {
+  status: string;
+  bankTxId?: number | null;
+  paidByName?: string | null;
+}): boolean {
+  return sale.status === "paid_bank" && sale.bankTxId == null && sale.paidByName !== "fio";
+}
 
 /**
  * Rozhodnutí pro příchozí pohyb, jehož VS je VS prodejky ročníku. Páruje se jen
- * přesná částka v CZK na nezaplacenou prodejku; vše ostatní jde k ruční kontrole.
+ * přesná částka v CZK na nezaplacenou prodejku; vše ostatní jde k ruční kontrole. Přesná
+ * částka na prodejku ručně potvrzenou jako zaplacenou převodem / QR (A7) se k ní jen
+ * dopáruje (`reconciled`) – nespadne mezi nespárované jako „už zaplaceno“.
  * `not_sale` = VS není prodejka → pokračuje dosavadní párování přihlášek.
  */
 export function matchSaleTransaction(
@@ -159,6 +180,9 @@ export function matchSaleTransaction(
   if (!Number.isInteger(tx.amount)) return { kind: "unmatched", reason: "fraction", saleId };
   if (!found) return { kind: "unmatched", reason: "sale_not_found", saleId: null };
   if (found.status === "cancelled") return { kind: "unmatched", reason: "sale_cancelled", saleId };
+  if (found.status === "paid_bank" && found.bankTxId === null && tx.amount === found.total) {
+    return { kind: "reconciled", saleId: found.id, amount: tx.amount };
+  }
   if (isSalePaid(found.status)) return { kind: "unmatched", reason: "sale_paid", saleId };
   if (tx.amount !== found.total) return { kind: "unmatched", reason: "sale_amount", saleId };
   return { kind: "matched", saleId: found.id, amount: tx.amount };

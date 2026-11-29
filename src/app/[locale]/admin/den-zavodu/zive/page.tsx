@@ -41,6 +41,7 @@ import {
   publicStations,
 } from "@/lib/live/stations";
 import { getActiveTestRun } from "@/lib/live/test-run";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 import { endTestRunAction } from "@/lib/live/test-run-actions";
 import { getSiteSettings } from "@/lib/settings/site";
 
@@ -98,12 +99,14 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
   const tt = await getTranslations({ locale, namespace: "TestRun" });
   // Starý test (#186) nejdřív: vypršelý se tady ukončí a uklidí, zbytek stránky čte čistý stav.
   const testRun = await getActiveTestRun();
-  const ctx = await getRaceContext();
+  // Nastavení (nula, prahy) je vždy ostrého ročníku; počty, konflikty a poslední zápisy za
+  // běžícího testu ze stínového ročníku testu (stejný kontext jako stanice, Start a cíl).
+  const [ctx, live] = await Promise.all([getRaceContext(), getLiveRaceContext()]);
   // Nulový čas ročníku (st_nula_s) pro nápovědy a předvolbu testu.
   const zeroClock = formatStartClock((await currentRaceYear()).startModel.zeroSeconds);
   const [stations, overview, site, splitmakers, starter, publicMax] = await Promise.all([
     getStations(),
-    raceDayOverview(ctx.year),
+    raceDayOverview(live.year),
     getSiteSettings(),
     listSplitmakers(),
     loadStarterSettings(),
@@ -121,12 +124,20 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
         <div>
           <McvvTestRunBanner locale={locale} leftovers className="mb-4" />
           <h1 className="font-display text-3xl font-bold text-foreground dark:text-white">
-            {t("title")} {ctx.year}
+            {t("title")} {live.year}
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-race-muted">
             {t("intro", { zero: fmt(ctx.zero) })}
             {ctx.zeroOverridden ? ` ${t("zeroOverridden")}` : ""}
           </p>
+          {live.testRunId != null ? (
+            <p
+              className="mt-3 max-w-2xl rounded bg-amber-400/30 px-2 py-1 text-sm font-semibold"
+              data-testid="live-test-context"
+            >
+              {t("testContext", { year: live.year, zero: fmt(live.zero) })}
+            </p>
+          ) : null}
           <p className="mt-3 flex flex-wrap gap-4 text-sm">
             <Link href="/mezicasy" className="font-medium text-race-accent hover:underline">
               {t("openSplits")}

@@ -6,6 +6,7 @@ import { canAccess, requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
 import { openableSplitStations } from "@/lib/live/station-links";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 import { Link, type Locale } from "@/i18n/routing";
 
 type PageProps = Readonly<{
@@ -81,6 +82,8 @@ export default async function RaceDayPage({ params }: PageProps) {
     openableSplitStations(),
   ]);
   const copy = await getTranslations({ locale, namespace: "RaceDay" });
+  // Za běžícího testu vedou veřejné výstupy (speaker, resultboard) rovnou do náhledu testu.
+  const testRunning = (await getLiveRaceContext()).testRunId != null;
 
   const [{ year }, history] = await Promise.all([
     currentRaceYear(),
@@ -197,7 +200,14 @@ export default async function RaceDayPage({ params }: PageProps) {
             <h2 className="font-display text-xl font-semibold">{copy("speakerTitle")}</h2>
             <p className="text-sm leading-6 text-race-muted">{copy("speakerIntro")}</p>
             <div className="flex flex-wrap gap-3">
-              <Link className={buttonClass} href="/mezicasy/speaker">
+              <Link
+                className={buttonClass}
+                href={
+                  testRunning
+                    ? { pathname: "/mezicasy/speaker", query: { test: "1" } }
+                    : "/mezicasy/speaker"
+                }
+              >
                 {copy("speakerOpen")}
               </Link>
             </div>
@@ -215,6 +225,19 @@ export default async function RaceDayPage({ params }: PageProps) {
               <Link className={buttonClass} href="/resultboard">
                 {copy("resultboardOpen")}
               </Link>
+              {testRunning ? (
+                <Link
+                  className={buttonClass}
+                  href={{
+                    pathname: "/resultboard/[tv]",
+                    params: { tv: "1" },
+                    query: { test: "1" },
+                  }}
+                  data-testid="resultboard-test-link"
+                >
+                  {copy("resultboardTest")}
+                </Link>
+              ) : null}
               <Link className={buttonClass} href="/admin/den-zavodu/zive">
                 {copy("resultboardSettings")}
               </Link>

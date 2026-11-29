@@ -2348,6 +2348,7 @@
     "title": "Race day",
     "intro": "Splits from station operators and manual entries. Race zero: {zero}.",
     "zeroOverridden": "Zero time is overridden for a rehearsal!",
+    "testContext": "A test is running: counts, conflicts and recent entries come from the shadow year {year}, test zero {zero}.",
     "openSplits": "Open split entry",
     "openSplitsAdmin": "Edition splits – overview and cleanup",
     "saved": "Saved.",
@@ -2940,6 +2941,7 @@
     "resultboardTitle": "Resultboard – finish area screens",
     "resultboardIntro": "Live results on the TVs at the finish (replaces the OFB board). Public addresses without login; category split and other settings in Live results.",
     "resultboardOpen": "Open resultboard",
+    "resultboardTest": "Test resultboard (TV 1)",
     "resultboardSettings": "Resultboard settings",
     "action_finish_sync": "finish times written from pairing",
     "action_finish_correction": "finish pairing corrected",
@@ -4256,6 +4258,7 @@
     "enabled": "Start tests automatically at the configured times",
     "previewTitle": "Preview public pages with test data",
     "previewHint": "The same pages as live, only with test data (year {year}) and a tinted heading. Only signed-in users with race-day access see them while the test runs; the public keeps seeing live data.",
+    "startlistPdf": "Test start list (PDF)",
     "preview": {
       "online": "Online results",
       "resultboard": "Resultboard",

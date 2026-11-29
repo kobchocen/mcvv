@@ -62,6 +62,22 @@ export function splitWarningStateKey(
   }
 }
 
+/**
+ * Varování u řádku zápisu na stanici. Smazaný zápis žádné varování nemá – jinak by zůstal
+ * štítek „neodstartoval?“ z poznámky deníku, i když je zápis smazaný (a tlačítko už nejde).
+ * Po potvrzení serveru platí jen poznámka z deníku (auto-start by jinak varování shodil).
+ */
+export function recordSplitWarning(
+  record: { bib: number | null; split: string; state: string; note?: string | null },
+  field: SplitWarningField,
+): SplitWarning | null {
+  if (record.state === "deleted") return null;
+  const fromNote = primarySplitWarning(record.note);
+  if (fromNote) return fromNote;
+  if (record.bib === null || record.state !== "pending") return null;
+  return classifySplitWarning(record.bib, record.split, field);
+}
+
 /** Poznámka do deníku zápisu (`mcvv_split_entry.note`). */
 export function webSplitNote(input: {
   knownBib: boolean;

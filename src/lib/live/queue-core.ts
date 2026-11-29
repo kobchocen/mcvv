@@ -205,7 +205,12 @@ export function deleteRecord(
 ): QueueState {
   const record = state.records.find((r) => r.id === recordId);
   if (!record || record.state === "deleted") return state;
-  const markDeleted = updateRecord(state, recordId, (r) => ({ ...r, state: "deleted" }));
+  // Smazaný zápis nenese varování z deníku („neodstartoval?“ …) – štítek je „smazáno“.
+  const markDeleted = updateRecord(state, recordId, (r) => ({
+    ...r,
+    state: "deleted",
+    note: undefined,
+  }));
   if (record.state === "draft" || record.state === "rejected" || record.state === "error") {
     return { ...state, records: markDeleted };
   }

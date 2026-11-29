@@ -8,37 +8,37 @@ import { requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { courseOverview } from "@/lib/live/course-core";
 import { openableSplitStations } from "@/lib/live/station-links";
-import { getRaceContext, getStations } from "@/lib/live/race-context";
+import { getStations } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
 import { loadRoster } from "@/lib/race/roster";
-import { getTestPreviewContext } from "@/lib/testmode/preview";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>;
 
-export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ locale }, query] = await Promise.all([params, searchParams]);
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "CourseAdmin" });
-  const preview = (await getTestPreviewContext(query.test)) !== null;
+  const preview = (await getLiveRaceContext()).testRunId != null;
   return { title: preview ? testPreviewTitle(t("title")) : t("title") };
 }
 
 const box = "grid gap-4 border border-race-line/60 bg-race-surface/40 p-5";
 
 /** Přehled pro šéfa trati (#316): průchody kontrolami a vynechané kontroly. */
-export default async function CourseOverviewPage({ params, searchParams }: PageProps) {
-  const [{ locale: requestedLocale }, query] = await Promise.all([params, searchParams]);
+export default async function CourseOverviewPage({ params }: PageProps) {
+  const { locale: requestedLocale } = await params;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   await requireSection("raceControl.course", "read");
   const t = await getTranslations({ locale, namespace: "CourseAdmin" });
-  // Testovací náhled (?test=1): během běžícího testu průchody testu (ročník 9026).
-  const previewCtx = await getTestPreviewContext(query.test);
-  const preview = previewCtx !== null;
-  const ctx = previewCtx ?? (await getRaceContext());
+  // Interní obrazovka dne závodu: za běžícího testu vždy průchody testu (ročník 9026), stejně
+  // jako stanice, Start a cíl – bez `?test=1` (ten dál funguje, jen nic nemění).
+  const ctx = await getLiveRaceContext();
+  const preview = ctx.testRunId != null;
   const [stations, roster, splits, starts, splitLinks] = await Promise.all([
     getStations(),
     loadRoster(ctx.year),

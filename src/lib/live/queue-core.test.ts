@@ -101,6 +101,22 @@ test("delete: unsent create disappears, sent entry gets a delete op", () => {
   assert.equal(state.outbox[0].action, "delete");
 });
 
+test("delete: applied entry with a 'not-started' warning loses the warning note", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "2", bib: 312, punchedAt: 1000 }, newId);
+  state = applyAck(state, [{ id: state.records[0].id, outcome: "applied", note: "not-started" }]);
+  assert.equal(state.records[0].note, "not-started");
+  state = deleteRecord(state, state.records[0].id, newId);
+  assert.equal(state.records[0].state, "deleted");
+  assert.equal(state.records[0].note, undefined);
+  assert.equal(state.outbox.length, 1);
+  assert.equal(state.outbox[0].action, "delete");
+  // potvrzení smazání ze serveru stav ani poznámku nevrátí
+  state = applyAck(state, [{ id: state.outbox[0].id, outcome: "deleted" }]);
+  assert.equal(state.records[0].state, "deleted");
+  assert.equal(state.records[0].note, undefined);
+});
+
 test("draft stamp without bib is not sent until the bib is filled in", () => {
   const newId = ids();
   let state = addPunch(EMPTY_QUEUE, { split: "3", bib: null, punchedAt: 5000 }, newId);

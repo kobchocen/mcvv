@@ -44,7 +44,7 @@ import {
 import type { FieldCounts } from "@/lib/live/splits-field-core";
 import {
   classifySplitWarning,
-  primarySplitWarning,
+  recordSplitWarning,
   splitWarningStateKey,
   warningFieldFromBibs,
   type FieldBibs,
@@ -501,15 +501,7 @@ export function McvvSplitsClient({
     return r.state === "rejected" && r.note?.startsWith("too-long") ? null : t("outsideRace");
   };
 
-  const warningOf = (r: SplitRecord): SplitWarning | null => {
-    const fromNote = primarySplitWarning(r.note);
-    if (fromNote) return fromNote;
-    if (r.bib === null) return null;
-    if (r.state !== "pending" && r.state !== "applied") return null;
-    // Po potvrzení serveru platí jen poznámka z deníku (auto-start už by jinak varování shodil).
-    if (r.state === "applied") return null;
-    return classifySplitWarning(r.bib, r.split, warningField);
-  };
+  const warningOf = (r: SplitRecord): SplitWarning | null => recordSplitWarning(r, warningField);
   const stateLabel = (r: SplitRecord) => {
     const punchWarning = warningOf(r);
     if (punchWarning) return t(`state.${splitWarningStateKey(punchWarning)}`);

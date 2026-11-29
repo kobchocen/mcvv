@@ -7,7 +7,7 @@ import { cache } from "react";
 import { clubKey } from "@/lib/clubs/core";
 import { prisma } from "@/lib/db/client";
 import { bestRaceTimes, countPastStarts } from "@/lib/entries/starts";
-import { validRegistrationIds } from "@/lib/entries/status";
+import { paidRunnerIds } from "@/lib/entries/status";
 import { currentRaceYear } from "@/lib/entries/year";
 
 import {
@@ -28,9 +28,10 @@ export const loadYearPublicEntrants = cache(async function loadYearPublicEntrant
 }> {
   const raceYear = await currentRaceYear();
   const year = raceYear.year;
-  const validIds = await validRegistrationIds(year);
+  const paidIds = await paidRunnerIds(year);
+  if (paidIds.size === 0) return { year, entrants: [] };
   const lines = await prisma.registrationLine.findMany({
-    where: { year, registrationId: { in: [...validIds] } },
+    where: { year, runnerId: { in: [...paidIds] } },
     include: {
       runner: { select: { name: true, nationality: true } },
       club: { select: { name: true } },

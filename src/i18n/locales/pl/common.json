@@ -777,6 +777,8 @@
     "runnerName": "Imię i nazwisko",
     "category": "Kategoria",
     "fee": "Opłata",
+    "runnerPaid": "Opłacony",
+    "runnerUnpaid": "Nieopłacony",
     "remove": "Usuń",
     "quickAddTitle": "{name}, rocznik {year}",
     "quickAdd": "Szybki wybór",

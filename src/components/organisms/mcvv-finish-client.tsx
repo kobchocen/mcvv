@@ -4,7 +4,9 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Link } from "@/i18n/routing";
+import { McvvThermalPrintButton } from "@/components/organisms/mcvv-thermal-print-button";
 import type { FinishOpResult } from "@/lib/live/finish-core";
+import type { FinishPrintDocument } from "@/lib/print/escpos-core";
 import {
   addFinishBib,
   addFinishPunch,
@@ -27,7 +29,16 @@ import {
 import { clockSample, pickOffset } from "@/lib/live/queue-core";
 import { loadValue, saveValue } from "@/lib/live/queue-store";
 
-type Props = { year: number; userId: number; userName: string; locale: string };
+type Props = {
+  year: number;
+  userId: number;
+  userName: string;
+  locale: string;
+  /** Zamčená stanice z role, nebo typ z URL (Měření). */
+  lockedKind: StationKind | null;
+  /** Měření a admin smí přepínat Stopky / Čísla. */
+  canSwitch: boolean;
+};
 
 const RECENT = 40;
 
@@ -57,9 +68,10 @@ function clockTenths(ms: number): string {
  * doběhu). Fronta v zařízení přežije výpadek sítě i zavření prohlížeče a dosynchronizuje se;
  * čas zařízení se koriguje proti serveru stejně jako na mezičasech.
  */
-export function McvvFinishClient({ year, userId, userName, locale }: Props) {
+export function McvvFinishClient({ year, userId, userName, locale, lockedKind, canSwitch }: Props) {
   const t = useTranslations("Finish");
-  const [kind, setKind] = useState<StationKind>("watch");
+  const [chosenKind, setChosenKind] = useState<StationKind>(lockedKind ?? "watch");
+  const kind = lockedKind ?? chosenKind;
   const kindRef = useRef<StationKind>("watch");
   // fronty obou stanic – odesílají se obě bez ohledu na zvolenou stanici (#366)
   const [queues, setQueuesState] = useState<Record<StationKind, FinishQueue>>(EMPTY_QUEUES);
@@ -99,13 +111,13 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
         loadValue<StationKind>("finishStation"),
         loadValue<number>("clockOffset"),
       ]);
-      if (savedKind === "watch" || savedKind === "bibs") setKind(savedKind);
+      if (!lockedKind && (savedKind === "watch" || savedKind === "bibs")) setChosenKind(savedKind);
       if (typeof savedOffset === "number") {
         offsetRef.current = savedOffset;
         setOffset(savedOffset);
       }
     })();
-  }, []);
+  }, [lockedKind]);
 
   // fronty obou stanic
   useEffect(() => {
@@ -248,7 +260,9 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
   // odešle obě stanice (zvolenou první), každá má vlastní odstup po výpadku
   const flush = useCallback(async () => {
     if (sending.current) return;
-    const due = dueFinishStations(queuesRef.current, Date.now(), kindRef.current);
+    const due = dueFinishStations(queuesRef.current, Date.now(), kindRef.current).filter(
+      (station) => canSwitch || station === kindRef.current,
+    );
     if (due.length === 0) return;
     sending.current = true;
     try {
@@ -256,7 +270,7 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
     } finally {
       sending.current = false;
     }
-  }, [flushStation]);
+  }, [flushStation, canSwitch]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -319,7 +333,8 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
   };
 
   const chooseKind = (next: StationKind) => {
-    setKind(next);
+    if (!canSwitch) return;
+    setChosenKind(next);
     void saveValue("finishStation", next);
   };
 
@@ -343,7 +358,25 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
   );
   const pending = queue.outbox.length;
   const other = otherStationPending(queues, kind);
-  const pendingAll = pending + (other?.count ?? 0);
+  const pendingAll = pending + (canSwitch ? (other?.count ?? 0) : 0);
+  const visibleOther = canSwitch ? other : null;
+  const printDoc: FinishPrintDocument = {
+    title: t("printTitle"),
+    kindLabel: t(kind === "watch" ? "kindWatch" : "kindBibs"),
+    year,
+    operator: userName,
+    printedAt: new Date().toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }),
+    total: counts.total,
+    pending: counts.pending,
+    rows: active
+      .slice()
+      .sort((a, b) => a.at - b.at)
+      .map((row) => ({
+        clock: clockTenths(row.at),
+        value: row.kind === "bib" && row.bib ? String(row.bib) : clockTenths(row.at),
+        pending: row.state === "pending",
+      })),
+  };
   const stateClass = (r: StationRecord) =>
     r.state === "applied" || r.state === "duplicate"
       ? "border-race-accent/60 text-race-accent"
@@ -374,12 +407,12 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
             }`}
           >
             {online ? t("online") : t("offline")} ·{" "}
-            {other ? `${t(kind === "watch" ? "stationWatch" : "stationBibs")}: ` : ""}
+            {visibleOther ? `${t(kind === "watch" ? "stationWatch" : "stationBibs")}: ` : ""}
             {t("queued", { count: pending })}
-            {other
+            {visibleOther
               ? ` · ${t("otherQueued", {
-                  station: t(other.station === "watch" ? "stationWatch" : "stationBibs"),
-                  count: other.count,
+                  station: t(visibleOther.station === "watch" ? "stationWatch" : "stationBibs"),
+                  count: visibleOther.count,
                 })}`
               : ""}
           </span>
@@ -387,31 +420,37 @@ export function McvvFinishClient({ year, userId, userName, locale }: Props) {
         <div className="flex items-end justify-between gap-2">
           <h1 className="font-display text-2xl font-bold text-foreground dark:text-white">
             {t("title", { year })}
+            {!canSwitch ? ` · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}` : ""}
           </h1>
-          <p className="font-display text-3xl font-bold leading-none tabular-nums text-foreground dark:text-white">
-            <time suppressHydrationWarning>
-              {now === null ? "--:--:--" : clockTenths(now + (offset ?? 0)).slice(0, 8)}
-            </time>
-          </p>
+          <div className="flex items-center gap-2">
+            <McvvThermalPrintButton doc={printDoc} />
+            <p className="font-display text-3xl font-bold leading-none tabular-nums text-foreground dark:text-white">
+              <time suppressHydrationWarning>
+                {now === null ? "--:--:--" : clockTenths(now + (offset ?? 0)).slice(0, 8)}
+              </time>
+            </p>
+          </div>
         </div>
-        <div role="radiogroup" aria-label={t("station")} className="grid grid-cols-2 gap-2">
-          {(["watch", "bibs"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={value === kind}
-              onClick={() => chooseKind(value)}
-              className={`h-12 border text-base font-semibold ${
-                value === kind
-                  ? "border-race-accent bg-race-accent-solid text-white"
-                  : "border-race-line/60 bg-race-surface text-foreground"
-              }`}
-            >
-              {t(value === "watch" ? "stationWatch" : "stationBibs")}
-            </button>
-          ))}
-        </div>
+        {canSwitch ? (
+          <div role="radiogroup" aria-label={t("station")} className="grid grid-cols-2 gap-2">
+            {(["watch", "bibs"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={value === kind}
+                onClick={() => chooseKind(value)}
+                className={`h-12 border text-base font-semibold ${
+                  value === kind
+                    ? "border-race-accent bg-race-accent-solid text-white"
+                    : "border-race-line/60 bg-race-surface text-foreground"
+                }`}
+              >
+                {t(value === "watch" ? "stationWatch" : "stationBibs")}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <p className="border border-race-line/50 bg-race-surface px-3 py-2 text-sm">
           {t(kind === "watch" ? "countPunches" : "countBibs")}:{" "}
           <strong className="font-display text-lg tabular-nums">{counts.total}</strong>

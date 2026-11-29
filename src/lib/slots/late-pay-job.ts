@@ -3,8 +3,7 @@ import { revalidateTag } from "next/cache";
 import { paymentRegistrationId } from "@/lib/admin/parse";
 import { systemAuditMeta } from "@/lib/audit/log";
 import { prisma } from "@/lib/db/client";
-import { cancellationDetail } from "@/lib/entries/cancel-core";
-import { entryTarget } from "@/lib/entries/changes-core";
+import { applyAutoCancel } from "@/lib/slots/auto-cancel-apply";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 import { currentRaceYear } from "@/lib/entries/year";
 import { HOME_COUNTS_TAG } from "@/lib/home/summary-core";
@@ -57,7 +56,14 @@ export async function runLatePayment(options: {
 
   const metas = await prisma.registrationMeta.findMany({
     where: { year, slot: "late" },
-    select: { id: true, slot: true, submittedAt: true, payUntil: true, updatedAt: true },
+    select: {
+      id: true,
+      slot: true,
+      submittedAt: true,
+      payUntil: true,
+      updatedAt: true,
+      confirmedAt: true,
+    },
   });
   if (metas.length === 0) return result;
   const metaById = new Map(metas.map((meta) => [meta.id, meta]));
@@ -130,20 +136,7 @@ export async function runLatePayment(options: {
       if (forced) result.forced += 1;
       continue;
     }
-    const cancelled = await prisma.$transaction(async (tx) => {
-      // Zabrat: jen když se stav mezitím nezměnil (platba → zaplaceno, nerušit).
-      const claimed = await tx.registration.updateMany({
-        where: {
-          year,
-          id: reg.id,
-          status:
-            auto === "late_draft"
-              ? { in: [ENTRY_STATUS.empty, ENTRY_STATUS.unpaid] }
-              : ENTRY_STATUS.unpaid,
-        },
-        data: { status: ENTRY_STATUS.cancelled },
-      });
-      if (claimed.count !== 1) return false;
+    const outcome = await prisma.$transaction(async (tx) => {
       const paidNow = (
         await tx.payment.findMany({
           where: { year },
@@ -152,37 +145,33 @@ export async function runLatePayment(options: {
       )
         .filter((payment) => paymentRegistrationId(payment.registrationId) === reg.id)
         .reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
-      await tx.registrationLine.deleteMany({ where: { year, registrationId: reg.id } });
-      await tx.registrationMeta.update({
-        where: { year_id: { year, id: reg.id } },
-        data: { autoCancelledAt: now },
+      return applyAutoCancel(tx, {
+        year,
+        id: reg.id,
+        name: reg.name,
+        lines: reg.lines,
+        paid: paidNow,
+        now,
+        actor: SYSTEM_ACTOR,
+        meta: systemAuditMeta("late-pay-job", "entry.cancelled", `registration:${year}/${reg.id}`),
+        auto,
+        wasConfirmed: meta.confirmedAt != null || reg.status === ENTRY_STATUS.confirmed,
+        confirmedAt: meta.confirmedAt ?? null,
+        setAutoCancelledAt: true,
       });
-      await tx.auditLog.create({
-        data: {
-          ...SYSTEM_ACTOR,
-          action: "entry.cancelled",
-          target: entryTarget(year, reg.id),
-          meta: systemAuditMeta("late-pay-job", "entry.cancelled", entryTarget(year, reg.id)),
-          detail: {
-            ...cancellationDetail({
-              year,
-              registrationId: reg.id,
-              registrationName: reg.name,
-              lines: reg.lines,
-              paid: paidNow,
-            }),
-            auto,
-          },
-        },
-      });
-      return true;
     });
-    if (!cancelled) continue;
+    if (!outcome) continue;
     if (auto === "late_draft") result.draftsCancelled += 1;
     else {
       result.cancelled += 1;
-      if (offers && meta.submittedAt && meta.payUntil && hasMailAddress(reg.email)) {
-        const lines = reg.lines.map((line) => ({
+      if (
+        outcome.plan === "cancel_all" &&
+        offers &&
+        meta.submittedAt &&
+        meta.payUntil &&
+        hasMailAddress(reg.email)
+      ) {
+        const lines = outcome.dropped.map((line) => ({
           runner: line.runner?.name ?? "",
           fee: line.entryFee ?? 0,
         }));

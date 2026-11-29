@@ -15,7 +15,15 @@ import { AutoSubmitSelect } from "@/components/molecules/auto-submit-select";
 import { prisma } from "@/lib/db/client";
 import { Link } from "@/i18n/routing";
 import { type Locale } from "@/i18n/routing";
+import { currentRaceYear } from "@/lib/entries/year";
+import {
+  emptyLinesWhere,
+  registrationListFlags,
+  statusWhere,
+  yearForRefundsFilter,
+} from "@/lib/admin/registration-filters";
 import { confirmRegistration } from "@/lib/admin/registrations";
+import { refundableAmount } from "@/lib/entries/line-payment";
 import { ENTRY_STATUS } from "@/lib/entries/status";
 import { freeAutoConfirmedIds, showFreeAutoBadge } from "@/lib/entries/auto-confirm";
 import { isPromotionOptOut } from "@/lib/entries/promotion";
@@ -41,6 +49,7 @@ type PageProps = Readonly<{
     prazdne?: string;
     spec?: string;
     termin?: string;
+    kvraceni?: string;
   }>;
 }>;
 
@@ -57,6 +66,7 @@ const statusBadge: Record<EntryStatusTone, string> = {
   paid: "border-race-accent/50 bg-race-accent/10 text-race-accent",
   overpaid: "border-amber-600/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   confirmed: "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300",
+  partial: "border-amber-600/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   unknown: "border-race-line text-race-muted",
 };
 
@@ -81,13 +91,22 @@ const lateBadge: Record<string, string> = {
 
 function statusKey(
   status: number | null | undefined,
-): "status0" | "status1" | "status2" | "status3" | "status4" | "status5" | "statusUnknown" {
+):
+  | "status0"
+  | "status1"
+  | "status2"
+  | "status3"
+  | "status4"
+  | "status5"
+  | "status6"
+  | "statusUnknown" {
   if (status === 0) return "status0";
   if (status === 1) return "status1";
   if (status === 2) return "status2";
   if (status === 3) return "status3";
   if (status === 4) return "status4";
   if (status === 5) return "status5";
+  if (status === 6) return "status6";
   return "statusUnknown";
 }
 
@@ -98,29 +117,29 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
   await requireSection("entries.list", "read");
   const copy = await getTranslations({ locale, namespace: "Admin" });
   const specialT = await getTranslations({ locale, namespace: "SpecialStart" });
-  const { rok, stav, zrusene, prazdne, spec, termin } = await searchParams;
+  const { rok, stav, zrusene, prazdne, spec, termin, kvraceni } = await searchParams;
   const slotFilter = parseSlotFilter(termin);
+  const flags = registrationListFlags({ stav, zrusene, prazdne, kvraceni });
 
-  const [latest, yearRows] = await Promise.all([
+  const [latest, yearRows, race] = await Promise.all([
     prisma.edition.findFirst({ orderBy: { id: "desc" }, select: { date: true, id: true } }),
     prisma.registration.findMany({ select: { year: true }, distinct: ["year"] }),
+    currentRaceYear(),
   ]);
   const defaultYear = latest?.date.getUTCFullYear() ?? latest?.id ?? 2026;
   const years = [...new Set([...yearRows.map((row) => row.year), defaultYear, 2025])].sort(
     (a, b) => b - a,
   );
-  const selectedYear = Number.parseInt(rok ?? "", 10) || defaultYear;
+  const selectedYear = yearForRefundsFilter(
+    Number.parseInt(rok ?? "", 10) || defaultYear,
+    race.year,
+    flags.refundsOnly,
+  );
   const statusFilter = Number.parseInt(stav ?? "", 10);
-  const includeCancelled = zrusene === "1" || statusFilter === 0;
-  const statusWhere = Number.isFinite(statusFilter)
-    ? { status: statusFilter }
-    : includeCancelled
-      ? {}
-      : { OR: [{ status: { not: 0 } }, { status: null }] };
-  // Prázdné přihlášky (bez běžců) jsou ve výchozím stavu skryté – filtr „s běžci“.
-  // Při výběru stavu 1 („prázdná“) se zobrazí vždy; přihláška pořadatelů č. 1 také.
-  const includeEmpty = prazdne === "1" || statusFilter === ENTRY_STATUS.empty;
-  const emptyWhere = includeEmpty ? {} : { OR: [{ lines: { some: {} } }, { id: 1 }] };
+  const includeCancelled = flags.includeCancelled;
+  const includeEmpty = flags.includeEmpty;
+  const emptyWhere = emptyLinesWhere(flags);
+  const statusClause = statusWhere(statusFilter, includeCancelled);
   // Spec. starty ročníku podle přihlášky (seznam ukazuje jen odznak, detail je v dialogu).
   const specialRows = await prisma.specialStart.findMany({
     where: { year: selectedYear },
@@ -149,12 +168,18 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
   const hiddenEmpty = includeEmpty
     ? 0
     : await prisma.registration.count({
-        where: { year: selectedYear, ...statusWhere, lines: { none: {} }, id: { not: 1 } },
+        where: {
+          year: selectedYear,
+          ...statusClause,
+          lines: { none: {} },
+          id: { not: 1 },
+          ...(includeCancelled ? { status: { not: ENTRY_STATUS.cancelled } } : {}),
+        },
       });
 
   const [allRegistrations, payments, autoConfirmed, timeline, metaRows] = await Promise.all([
     prisma.registration.findMany({
-      where: { year: selectedYear, AND: [statusWhere, emptyWhere, specialWhere] },
+      where: { year: selectedYear, AND: [statusClause, emptyWhere, specialWhere] },
       include: { lines: { select: { entryFee: true } } },
       orderBy: { id: "asc" },
     }),
@@ -167,7 +192,14 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
     // Termín a lhůta pozdní přihlášky (část 8); bez záznamu = standardní přihláška.
     prisma.registrationMeta.findMany({
       where: { year: selectedYear },
-      select: { id: true, slot: true, submittedAt: true, payUntil: true, autoCancelledAt: true },
+      select: {
+        id: true,
+        slot: true,
+        submittedAt: true,
+        payUntil: true,
+        autoCancelledAt: true,
+        refundedAt: true,
+      },
     }),
   ]);
   const metaById = new Map(metaRows.map((row) => [row.id, row]));
@@ -198,7 +230,23 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
     paidById.set(id, (paidById.get(id) ?? 0) + (payment.amount ?? 0));
   }
 
-  const totals = registrations.reduce(
+  const visibleRegistrations = flags.refundsOnly
+    ? registrations.filter((row) => {
+        const fee = row.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
+        const paid = paidById.get(row.id) ?? 0;
+        return (
+          refundableAmount({
+            status: row.status,
+            lineCount: row.lines.length,
+            fee,
+            paid,
+            refundedAt: metaById.get(row.id)?.refundedAt ?? null,
+          }) > 0
+        );
+      })
+    : registrations;
+
+  const totals = visibleRegistrations.reduce(
     (sum, row) => ({
       runners: sum.runners + row.lines.length,
       fee: sum.fee + row.lines.reduce((acc, line) => acc + (line.entryFee ?? 0), 0),
@@ -257,6 +305,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
               <option value="3">{copy("status3")}</option>
               <option value="4">{copy("status4")}</option>
               <option value="5">{copy("status5")}</option>
+              <option value="6">{copy("status6")}</option>
               <option value="0">{copy("status0")}</option>
             </select>
           </label>
@@ -282,7 +331,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
                 type="checkbox"
                 name="zrusene"
                 value="1"
-                defaultChecked={includeCancelled}
+                defaultChecked={zrusene === "1" || statusFilter === 0}
                 className="size-4 accent-race-accent"
               />
               {copy("includeCancelled")}
@@ -292,10 +341,21 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
                 type="checkbox"
                 name="prazdne"
                 value="1"
-                defaultChecked={includeEmpty}
+                defaultChecked={includeEmpty && !flags.refundsOnly}
                 className="size-4 accent-race-accent"
               />
               {copy("includeEmpty")}
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="kvraceni"
+                value="1"
+                defaultChecked={flags.refundsOnly}
+                className="size-4 accent-race-accent"
+                data-testid="regs-refunds-filter"
+              />
+              {copy("includeRefunds")}
             </label>
             <label className="flex items-center gap-2">
               <input
@@ -366,13 +426,13 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
           ) : null}
         </div>
         <McvvAdminRegistrationTimeline data={timeline} />
-        {registrations.length === 0 ? (
+        {visibleRegistrations.length === 0 ? (
           <p className="mt-8 text-sm text-race-muted">{copy("regsEmpty")}</p>
         ) : (
           <div className="@container mt-8">
             <p className="mb-2 text-sm text-race-muted tabular-nums" data-testid="regs-summary">
               {copy("regsSummary", {
-                count: registrations.length,
+                count: visibleRegistrations.length,
                 runners: totals.runners,
                 fee: money(totals.fee),
                 paid: money(totals.paid),
@@ -410,7 +470,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
                 </tr>
               </thead>
               <tbody className="grid gap-2 @2xl:table-row-group">
-                {registrations.map((row) => {
+                {visibleRegistrations.map((row) => {
                   const fee = row.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
                   const paid = paidById.get(row.id) ?? 0;
                   const diff = paid - fee;

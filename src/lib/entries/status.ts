@@ -3,8 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/client";
 import { paymentRegistrationId } from "@/lib/admin/parse";
 import { paidAmount } from "@/lib/entries/fee";
-import { registrationFee } from "@/lib/entries/fee-total";
-import { isEntryValid } from "@/lib/entries/valid";
+import {
+  allocatePayments,
+  paidRunnerIdSet,
+  type ConfirmCoverage,
+  type PaymentAllocation,
+  type PaymentLineInput,
+} from "@/lib/entries/line-payment";
 
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 
@@ -46,7 +51,8 @@ function baseNextStatus(
   }
   if (status === ENTRY_STATUS.confirmed) {
     if (lineCount > 0 && paid < fee) {
-      return ENTRY_STATUS.unpaid;
+      // Někteří běžci zůstávají zaplacení (FIFO); přihláška je jen částečně uhrazená.
+      return paid > 0 ? ENTRY_STATUS.partial : ENTRY_STATUS.unpaid;
     }
     return ENTRY_STATUS.confirmed;
   }
@@ -56,12 +62,49 @@ function baseNextStatus(
   if (fee === 0) {
     return ENTRY_STATUS.paid;
   }
-  if (paid < fee) {
+  if (paid <= 0) {
     return ENTRY_STATUS.unpaid;
+  }
+  if (paid < fee) {
+    return ENTRY_STATUS.partial;
   }
   if (paid > fee) {
     return ENTRY_STATUS.overpaid;
   }
+  return ENTRY_STATUS.paid;
+}
+
+/** Pokrytí potvrzením pro alokaci: stav 5, nebo známé `potvrzeno_at`. */
+export function confirmCoverage(
+  status: number | null | undefined,
+  confirmedAt: Date | null | undefined,
+): ConfirmCoverage {
+  return {
+    confirmed: status === ENTRY_STATUS.confirmed || confirmedAt != null,
+    confirmedAt: confirmedAt ?? null,
+  };
+}
+
+/**
+ * Stav z alokace po běžcích (FIFO + potvrzení). Když jsou všichni běžci pokrytí potvrzením
+ * i bez dostatku peněz, potvrzená přihláška zůstává potvrzená.
+ */
+export function nextStatusFromAllocation(
+  current: number | null | undefined,
+  fee: number,
+  paid: number,
+  allocation: PaymentAllocation,
+  wasConfirmed = false,
+): number {
+  const status = current ?? ENTRY_STATUS.empty;
+  if (status === ENTRY_STATUS.cancelled) return ENTRY_STATUS.cancelled;
+  if (allocation.lines.length === 0) return ENTRY_STATUS.empty;
+  if (allocation.unpaidCount > 0) {
+    return allocation.paidCount > 0 ? ENTRY_STATUS.partial : ENTRY_STATUS.unpaid;
+  }
+  if (wasConfirmed || status === ENTRY_STATUS.confirmed) return ENTRY_STATUS.confirmed;
+  if (fee === 0) return ENTRY_STATUS.paid;
+  if (paid > fee) return ENTRY_STATUS.overpaid;
   return ENTRY_STATUS.paid;
 }
 
@@ -87,7 +130,7 @@ export async function recalculateRegistrationStatus(year: number, id: number): P
   const [registration, meta] = await Promise.all([
     prisma.registration.findUnique({
       where: { year_id: { year, id } },
-      include: { lines: { select: { entryFee: true } } },
+      include: { lines: { select: { runnerId: true, entryFee: true, created: true } } },
     }),
     prisma.registrationMeta.findUnique({
       where: { year_id: { year, id } },
@@ -102,12 +145,22 @@ export async function recalculateRegistrationStatus(year: number, id: number): P
   // (fallback na startovné kategorie); řádky bez `entryFee` v praxi nevznikají.
   const fee = registration.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
   const paid = await paidAmount(year, id);
-  const status = nextStatus(
+  const confirm = confirmCoverage(registration.status, meta?.confirmedAt);
+  const allocation = allocatePayments(
+    registration.lines.map((line) => ({
+      runnerId: line.runnerId,
+      fee: line.entryFee ?? 0,
+      created: line.created,
+    })),
+    paid,
+    confirm,
+  );
+  const status = nextStatusFromAllocation(
     registration.status,
-    registration.lines.length,
     fee,
     paid,
-    meta?.confirmedAt != null,
+    allocation,
+    confirm.confirmed === true,
   );
   if (status !== registration.status) {
     await prisma.registration.update({
@@ -117,56 +170,119 @@ export async function recalculateRegistrationStatus(year: number, id: number): P
   }
 }
 
+async function loadYearPayments(
+  year: number,
+  db: Prisma.TransactionClient | typeof prisma,
+): Promise<Map<number, number>> {
+  const payments = await db.payment.findMany({
+    where: { year },
+    select: { registrationId: true, amount: true },
+  });
+  const paidById = new Map<number, number>();
+  for (const payment of payments) {
+    const id = paymentRegistrationId(payment.registrationId);
+    paidById.set(id, (paidById.get(id) ?? 0) + (payment.amount ?? 0));
+  }
+  return paidById;
+}
+
+type AllocationRow = {
+  id: number;
+  status: number | null;
+  lines: Array<{ runnerId: string; entryFee: number | null; created: Date | null }>;
+};
+
+function allocationOf(row: AllocationRow, paid: number, confirm?: ConfirmCoverage) {
+  const lines: PaymentLineInput[] = row.lines.map((line) => ({
+    runnerId: line.runnerId,
+    fee: line.entryFee ?? 0,
+    created: line.created,
+  }));
+  return allocatePayments(lines, paid, confirm);
+}
+
+async function loadYearConfirmAt(
+  year: number,
+  db: Prisma.TransactionClient | typeof prisma,
+  ids?: readonly number[],
+): Promise<Map<number, Date | null>> {
+  const metas = await db.registrationMeta.findMany({
+    where: { year, ...(ids ? { id: { in: [...ids] } } : {}) },
+    select: { id: true, confirmedAt: true },
+  });
+  return new Map(metas.map((meta) => [meta.id, meta.confirmedAt]));
+}
+
 /**
- * Registration ids of the given race year that count as registered (see isEntryValid).
- * `ids` limits the check to the given applications (one bib on race day); `db` allows
- * running inside a transaction.
- * Payment coverage is evaluated per application from the payments table, so a stale
- * stored status does not hide fully paid or 0 Kč applications.
+ * Zaplacení běžci ročníku (FIFO podle data přihlášení; potvrzení pokrývá běžce do potvrzeno_at).
+ * Zrušená přihláška se nepočítá. `ids` omezí kontrolu na zadané přihlášky; `db` dovolí běh v transakci.
+ */
+export async function paidRunnerIds(
+  year: number,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  ids?: readonly number[],
+): Promise<Set<string>> {
+  const [registrations, paidById, confirmedAt] = await Promise.all([
+    db.registration.findMany({
+      where: { year, ...(ids ? { id: { in: [...ids] } } : {}) },
+      select: {
+        id: true,
+        status: true,
+        lines: { select: { runnerId: true, entryFee: true, created: true } },
+      },
+    }),
+    loadYearPayments(year, db),
+    loadYearConfirmAt(year, db, ids),
+  ]);
+  const paid = new Set<string>();
+  for (const registration of registrations) {
+    if (registration.status === ENTRY_STATUS.cancelled) continue;
+    const allocation = allocationOf(
+      registration,
+      paidById.get(registration.id) ?? 0,
+      confirmCoverage(registration.status, confirmedAt.get(registration.id)),
+    );
+    for (const runnerId of paidRunnerIdSet(allocation)) paid.add(runnerId);
+  }
+  return paid;
+}
+
+/**
+ * Přihlášky, na kterých je aspoň jeden zaplacený běžec (nebo startovné 0 Kč).
+ * Pro startovku a veřejný seznam berte spíš `paidRunnerIds` — nezaplacený dohlášený
+ * běžec na částečně zaplacené přihlášce sem přihlášku nechá patřit, ale sám zaplacený není.
  */
 export async function validRegistrationIds(
   year: number,
   db: Prisma.TransactionClient | typeof prisma = prisma,
   ids?: readonly number[],
 ): Promise<Set<number>> {
-  const [registrations, payments] = await Promise.all([
+  const [registrations, paidById, confirmedAt] = await Promise.all([
     db.registration.findMany({
       where: { year, ...(ids ? { id: { in: [...ids] } } : {}) },
       select: {
         id: true,
         status: true,
-        lines: { select: { entryFee: true, category: { select: { entryFee: true } } } },
+        lines: { select: { runnerId: true, entryFee: true, created: true } },
       },
     }),
-    db.payment.findMany({ where: { year }, select: { registrationId: true, amount: true } }),
+    loadYearPayments(year, db),
+    loadYearConfirmAt(year, db, ids),
   ]);
-  const paidById = new Map<number, number>();
-  for (const payment of payments) {
-    const id = paymentRegistrationId(payment.registrationId);
-    paidById.set(id, (paidById.get(id) ?? 0) + (payment.amount ?? 0));
-  }
   const valid = new Set<number>();
   for (const registration of registrations) {
-    const fee = registrationFee(registration.lines);
-    if (
-      isEntryValid({
-        status: registration.status,
-        lineCount: registration.lines.length,
-        fee,
-        paid: paidById.get(registration.id) ?? 0,
-      })
-    ) {
-      valid.add(registration.id);
-    }
+    if (registration.status === ENTRY_STATUS.cancelled) continue;
+    const allocation = allocationOf(
+      registration,
+      paidById.get(registration.id) ?? 0,
+      confirmCoverage(registration.status, confirmedAt.get(registration.id)),
+    );
+    if (allocation.paidCount > 0) valid.add(registration.id);
   }
   return valid;
 }
 
-/** Number of runners on valid applications of the given race year. */
+/** Počet zaplacených běžců ročníku (FIFO). */
 export async function countValidRunners(year: number): Promise<number> {
-  const ids = await validRegistrationIds(year);
-  if (ids.size === 0) {
-    return 0;
-  }
-  return prisma.registrationLine.count({ where: { year, registrationId: { in: [...ids] } } });
+  return (await paidRunnerIds(year)).size;
 }

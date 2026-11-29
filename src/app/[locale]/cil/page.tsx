@@ -6,20 +6,28 @@ import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { Link, redirect, type Locale } from "@/i18n/routing";
 import { can, getAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
+import { finishStationAccess, resolveFinishKind } from "@/lib/live/finish-access";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 import { McvvTestModeBanner } from "@/components/molecules/mcvv-test-mode-banner";
 
-type PageProps = Readonly<{ params: Promise<{ locale: string }> }>;
+type PageProps = Readonly<{
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ kind?: string }>;
+}>;
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "Finish" });
-  return { title: t("metaTitle"), robots: { index: false, follow: false } };
+  const { kind } = await searchParams;
+  const title =
+    kind === "watch" ? t("metaTitleWatch") : kind === "bibs" ? t("metaTitleBibs") : t("metaTitle");
+  return { title, robots: { index: false, follow: false } };
 }
 
 /** Stanice v cíli (#252): Stopky a Čísla. */
-export default async function FinishPage({ params }: PageProps) {
+export default async function FinishPage({ params, searchParams }: PageProps) {
   const { locale: requestedLocale } = await params;
+  const { kind: requestedKind } = await searchParams;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   const session = await getSession();
@@ -29,7 +37,8 @@ export default async function FinishPage({ params }: PageProps) {
   }
   const t = await getTranslations({ locale, namespace: "Finish" });
   const access = await getAccess();
-  if (!can(access, "screens.finish", "read")) {
+  const station = finishStationAccess(access.grants, can(access, "screens.finish", "read"));
+  if (station === "none") {
     return (
       <main className="min-h-screen bg-race-deep px-4 py-16 text-foreground">
         <div className="mx-auto max-w-md">
@@ -55,6 +64,8 @@ export default async function FinishPage({ params }: PageProps) {
         userId={session.id}
         userName={session.name}
         locale={locale}
+        lockedKind={resolveFinishKind(station, requestedKind)}
+        canSwitch={station === "both"}
       />
     </main>
   );

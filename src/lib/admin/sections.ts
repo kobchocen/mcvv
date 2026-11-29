@@ -37,6 +37,7 @@ export type AdminNavLabel =
   | "startlistBibs"
   | "startlist"
   | "printBibs"
+  | "prints"
   | "raceControl"
   | "raceDayOverview"
   | "start"
@@ -79,6 +80,7 @@ export type AdminNavIcon =
   | "messages"
   | "entries"
   | "startlist"
+  | "prints"
   | "raceControl"
   | "screens"
   | "raceOffice"
@@ -101,6 +103,7 @@ export type AdminNavHref =
   | "/admin/platby"
   | "/admin/startovka"
   | "/admin/tisk"
+  | "/admin/tisky"
   | "/admin/den-zavodu"
   | "/admin/den-zavodu/start"
   | "/admin/den-zavodu/test-rezim"
@@ -206,6 +209,14 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
           },
           { id: "startlist.print", label: "printBibs", href: "/admin/tisk", allowed: isStaffRole },
         ],
+      },
+      {
+        // Tisky pro závodní kancelář a vyhlášení (MD-47, #398): výchozí jen admin.
+        id: "prints",
+        label: "prints",
+        icon: "prints",
+        href: "/admin/tisky",
+        allowed: isAdmin,
       },
     ],
   },

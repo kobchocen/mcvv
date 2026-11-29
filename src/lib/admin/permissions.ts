@@ -74,6 +74,8 @@ export const SECTION_RULES = {
   "entries.payments": { read: "staff", write: "staff" },
   "startlist.list": { read: "staff", write: "staff" },
   "startlist.print": { read: "staff", write: "staff" },
+  /** Tisky pro závodní kancelář a finanční odměny (MD-47): výchozí jen admin. */
+  prints: { read: "admin", write: "admin" },
   "raceControl.overview": { read: "raceday", write: "raceday" },
   "raceControl.start": { read: "staff", write: "admin" },
   "raceControl.live": { read: "staff", write: "admin" },
@@ -252,6 +254,16 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     "screens.splits": "write",
     // MD-49 A8: šéf trati speaker nevidí (jen trať a mezičasy).
     screens: "write",
+  },
+  finish_watch: {
+    overview: "write",
+    screens: "write",
+    "screens.finish": "write",
+  },
+  finish_bibs: {
+    overview: "write",
+    screens: "write",
+    "screens.finish": "write",
   },
 };
 

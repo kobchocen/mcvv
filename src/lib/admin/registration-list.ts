@@ -32,7 +32,7 @@ export function paymentDiffTone(diff: number): PaymentDiffTone {
 }
 
 export type EntryStatusTone =
-  "cancelled" | "empty" | "unpaid" | "paid" | "overpaid" | "confirmed" | "unknown";
+  "cancelled" | "empty" | "unpaid" | "partial" | "paid" | "overpaid" | "confirmed" | "unknown";
 
 /**
  * Badge tone of an entry status: confirmed = done (green), paid = waiting for the organiser's
@@ -46,6 +46,8 @@ export function entryStatusTone(status: number | null | undefined): EntryStatusT
       return "empty";
     case ENTRY_STATUS.unpaid:
       return "unpaid";
+    case ENTRY_STATUS.partial:
+      return "partial";
     case ENTRY_STATUS.paid:
       return "paid";
     case ENTRY_STATUS.overpaid:

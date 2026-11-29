@@ -1,6 +1,7 @@
 import { paymentRegistrationId } from "@/lib/admin/parse";
 import { prisma } from "@/lib/db/client";
-import { nextStatus } from "@/lib/entries/status";
+import { allocatePayments } from "@/lib/entries/line-payment";
+import { confirmCoverage, nextStatusFromAllocation } from "@/lib/entries/status";
 import { buildQuickList, splitQuickHidden, withLastClub } from "@/lib/entries/quick";
 import { currentRaceYear } from "@/lib/entries/year";
 import {
@@ -61,6 +62,7 @@ export async function loadMyEntry(
             submittedAt: true,
             payUntil: true,
             autoCancelledAt: true,
+            confirmedAt: true,
           },
         })
       : [];
@@ -218,16 +220,22 @@ export async function loadMyEntry(
     // čtení přihlášky, řádků a plateb a bez opětovného načtení přihlášky).
     const fee = registration.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
     const paid = payments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
-    const confirmedMeta = await prisma.registrationMeta.findUnique({
-      where: { year_id: { year: registration.year, id: registration.id } },
-      select: { confirmedAt: true },
-    });
-    const status = nextStatus(
+    const confirmedAt = metaById.get(registration.id)?.confirmedAt ?? null;
+    const confirm = confirmCoverage(registration.status, confirmedAt);
+    const status = nextStatusFromAllocation(
       registration.status,
-      registration.lines.length,
       fee,
       paid,
-      confirmedMeta?.confirmedAt != null,
+      allocatePayments(
+        registration.lines.map((line) => ({
+          runnerId: line.runnerId,
+          fee: line.entryFee ?? 0,
+          created: line.created,
+        })),
+        paid,
+        confirm,
+      ),
+      confirm.confirmed === true,
     );
     if (status !== registration.status) {
       await prisma.registration.update({
@@ -243,6 +251,7 @@ export async function loadMyEntry(
     open,
     deadline,
     registration,
+    confirmedAt: registration ? (metaById.get(registration.id)?.confirmedAt ?? null) : null,
     /** Termín hlavní přihlášky (null = standard / ročník bez termínů). */
     slot: active?.slot ?? null,
     /** Lze hlavní přihlášku měnit z webu (její termín běží)? */

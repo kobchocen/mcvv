@@ -3,11 +3,17 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 
 import { requireSection } from "@/lib/admin/access";
-import { formInt, formString, toPaymentRegistrationId } from "@/lib/admin/parse";
+import {
+  formInt,
+  formString,
+  paymentRegistrationId,
+  toPaymentRegistrationId,
+} from "@/lib/admin/parse";
 import { HOME_COUNTS_TAG } from "@/lib/home/summary-core";
 import { writeAudit } from "@/lib/audit/log";
 import { prisma } from "@/lib/db/client";
 import { entryTarget } from "@/lib/entries/changes-core";
+import { refundableAmount } from "@/lib/entries/line-payment";
 import { recalculateRegistrationStatus } from "@/lib/entries/status";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 
@@ -162,18 +168,60 @@ export async function refundCancelledBankTx(formData: FormData): Promise<void> {
   revalidate();
 }
 
-/** Platby, které přišly před automatickým zrušením přihlášky, vráceny plátci. */
+/** Označit částku k vrácení u přihlášky jako vrácenou (odhláška, storno, přeplatek). */
 export async function markEntryRefunded(formData: FormData): Promise<void> {
   const session = await requireSection("entries.payments", "write");
   const year = formInt(formData, "year");
   const id = formInt(formData, "registrationId");
   if (!year || !id) return;
   const amount = formInt(formData, "amount");
-  const refunded = await prisma.registrationMeta.updateMany({
-    where: { year, id, autoCancelledAt: { not: null }, refundedAt: null },
-    data: { refundedAt: new Date() },
+  const now = new Date();
+  const marked = await prisma.$transaction(async (tx) => {
+    const [reg, payments, meta] = await Promise.all([
+      tx.registration.findUnique({
+        where: { year_id: { year, id } },
+        select: { status: true, lines: { select: { entryFee: true } } },
+      }),
+      tx.payment.findMany({
+        where: { year },
+        select: { registrationId: true, amount: true },
+      }),
+      tx.registrationMeta.findUnique({
+        where: { year_id: { year, id } },
+        select: { refundedAt: true },
+      }),
+    ]);
+    if (!reg || meta?.refundedAt) return false;
+    const paid = payments
+      .filter((payment) => paymentRegistrationId(payment.registrationId) === id)
+      .reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
+    const fee = reg.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
+    const refund = refundableAmount({
+      status: reg.status,
+      lineCount: reg.lines.length,
+      fee,
+      paid,
+      refundedAt: null,
+    });
+    if (refund <= 0) return false;
+    await tx.registrationMeta.upsert({
+      where: { year_id: { year, id } },
+      create: { year, id, refundedAt: now },
+      update: { refundedAt: now },
+    });
+    await tx.bankTx.updateMany({
+      where: {
+        year,
+        registrationId: id,
+        status: "matched",
+        overpaid: { gt: 0 },
+        refundedAt: null,
+      },
+      data: { refundedAt: now },
+    });
+    return true;
   });
-  if (refunded.count === 1) {
+  if (marked) {
     await writeAudit({
       actor: session,
       action: "entry.refunded",

@@ -71,3 +71,15 @@ test("všech pět jazyků má vlastní předmět a jazyk dokumentu", () => {
   );
   assert.equal(subjects.size, RECEIPT_LOCALES.length);
 });
+
+test("účtenka s dohláškou obsahuje řádek s číslem přihlášky", () => {
+  const { html, text } = renderSaleReceipt({
+    sale: { ...sale, year: 2026, registrationId: 42 },
+    locale: "cs",
+    ...base,
+  });
+  assert.match(text, /Přihláška 2026-42/);
+  assert.match(html, /Přihláška 2026-42/);
+  const without = renderSaleReceipt({ sale, locale: "cs", ...base });
+  assert.doesNotMatch(without.text, /Přihláška/);
+});

@@ -97,16 +97,51 @@ describe("office prints", () => {
       banner: signatureBanner(META.year, META.raceDate),
       source: "Jména z oficiálních výsledků ročníku.",
     };
+    const prizes = prizeCategories(withSeventy, SETTINGS);
+    const filled = prizes.flatMap((category, categoryIndex) => {
+      const base = 800 + categoryIndex * 80;
+      const names =
+        category.sex === "M"
+          ? ["Kovář Jáchym", "Novák Petr", "Svoboda Tomáš", "Dvořák Jan", "Procházka Jiří"]
+          : [
+              "Nováková Lucie",
+              "Svobodová Kateřina",
+              "Dvořáková Šárka",
+              "Černá Michaela",
+              "Kučerová Žofie",
+            ];
+      // Open men: tie on 2nd (1., 2., 2., 4., 5.). Last veteran place adds a row.
+      const times =
+        category.categoryId === "M0"
+          ? [base, base + 20, base + 20, base + 40, base + 60]
+          : category.kind === "veteran"
+            ? [base, base + 20, base + 40, base + 40]
+            : [base, base + 20, base + 30, base + 40, base + 50];
+      return times.map((time, index) => ({
+        categoryId: category.categoryId,
+        time,
+        name: names[index]!,
+        club: "K.O.B. Choceň",
+      }));
+    });
     const sheet = renderPrizeSignaturesPdf(
-      buildSignaturePages(prizeCategories(withSeventy, SETTINGS), [
-        { categoryId: "M0", time: 900, name: "Kovář Jáchym", club: "K.O.B. Choceň" },
-        { categoryId: "M0", time: 900, name: "Novák Petr", club: "AC Pardubice" },
-      ]),
+      buildSignaturePages(prizes, filled),
       sheetMeta,
       fonts,
       logos,
     );
     assert.equal(pages(sheet), 1);
+    const openMen = buildSignaturePages(prizes, filled)[0]!.blocks[0]!.rows;
+    assert.deepEqual(
+      openMen.map((row) => [row.place, row.amount]),
+      [
+        [1, 3000],
+        [2, 2000],
+        [2, 2000],
+        [4, 500],
+        [5, 200],
+      ],
+    );
     assert.match(Buffer.from(sheet).toString("latin1"), /Identity-H/);
     assert.equal(
       pages(

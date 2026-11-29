@@ -532,7 +532,6 @@ const SIGN_SEX = 6.4;
 const SIGN_MIN_ROW = 7.2;
 const SIGN_GUTTER = 4;
 const SIGN_LINE: Rgb = [150, 168, 156];
-const WARN: Rgb = [177, 61, 12];
 
 export type SignatureSheetMeta = OfficeMeta & {
   /** Pruh jako na loňském vzoru: „MCVV 2026 · neděle 6. 12. 2026 · Velká Veranda“. */
@@ -621,13 +620,6 @@ function drawSignatureColumn(
         put(doc, fitLine(doc, row.name, nameMax, nameSize, true), colName, base, {
           size: nameSize,
           bold: true,
-        });
-      }
-      if (row.tie) {
-        put(doc, "shodný čas", colSign, y + 2.2, {
-          size: 5,
-          bold: true,
-          color: WARN,
         });
       }
       doc.setDrawColor(...SIGN_LINE);

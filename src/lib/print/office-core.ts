@@ -322,8 +322,6 @@ export type SignatureRow = {
   place: number;
   amount: number;
   name: string | null;
-  /** Stejný čas jako sousední řádek (dělené místo – rozhodne hlavní rozhodčí). */
-  tie: boolean;
 };
 
 export type SignatureBlock = { categoryId: string; name: string; rows: SignatureRow[] };
@@ -332,8 +330,45 @@ export type SignaturePage = { sex: "M" | "F"; blocks: SignatureBlock[] };
 const NAME_COLLATOR = new Intl.Collator("cs", { sensitivity: "base" });
 
 /**
- * Podpisový arch: muži a ženy zvlášť (v PDF dva sloupce na jedné A4), uvnitř v pořadí odměn.
- * Jména z výsledků podle času; bez výsledků zůstane řádek prázdný na ruční vyplnění.
+ * Soutěžní pořadí (1, 2, 2, 4): shodný čas sdílí místo, další se přeskakuje.
+ * Stejná logika jako oficiální výsledky (`/results/[year]`, PDF) a živé (`virtualRank`).
+ */
+export function competitionPlaces(times: readonly number[]): number[] {
+  const order = times.map((_, index) => index).sort((a, b) => times[a]! - times[b]!);
+  const places = Array.from({ length: times.length }, () => 0);
+  let rank = 1;
+  order.forEach((index, position) => {
+    if (position > 0 && times[index] !== times[order[position - 1]!]) {
+      rank = position + 1;
+    }
+    places[index] = rank;
+  });
+  return places;
+}
+
+function signatureRows(
+  amounts: readonly number[],
+  ranked: readonly ResultEntry[] | null,
+): SignatureRow[] {
+  if (ranked === null) {
+    return amounts.map((amount, index) => ({ place: index + 1, amount, name: null }));
+  }
+  const places = competitionPlaces(ranked.map((row) => row.time));
+  const rows: SignatureRow[] = [];
+  ranked.forEach((entry, index) => {
+    const place = places[index]!;
+    if (place <= amounts.length) {
+      rows.push({ place, amount: amounts[place - 1]!, name: entry.name });
+    }
+  });
+  return rows;
+}
+
+/**
+ * Podpisový arch: muži a ženy zvlášť (v PDF dva sloupce na jedné A4), uvnitř po kategoriích.
+ * S výsledky je řádků tolik, kolik je odměněných lidí včetně shod (shoda na posledním
+ * odměněném místě přidá řádek se stejnou částkou). Bez výsledků zůstanou prázdné řádky
+ * podle počtu míst.
  */
 export function buildSignaturePages(
   categories: readonly PrizeCategory[],
@@ -352,28 +387,15 @@ export function buildSignaturePages(
   for (const sex of ["M", "F"] as const) {
     const blocks = categories
       .filter((category) => category.sex === sex)
-      .map((category) => {
-        const ranked = byCategory.get(category.categoryId) ?? [];
-        return {
-          categoryId: category.categoryId,
-          name: category.name,
-          rows: category.amounts.map((amount, index) => {
-            const entry = ranked[index];
-            const previous = index > 0 ? ranked[index - 1] : undefined;
-            const next = ranked[index + 1];
-            const tie =
-              !!entry &&
-              ((!!previous && previous.time === entry.time) ||
-                (!!next && next.time === entry.time));
-            return {
-              place: index + 1,
-              amount,
-              name: entry?.name ?? null,
-              tie,
-            };
-          }),
-        };
-      });
+      .map((category) => ({
+        categoryId: category.categoryId,
+        name: category.name,
+        rows: signatureRows(
+          category.amounts,
+          results === null ? null : (byCategory.get(category.categoryId) ?? []),
+        ),
+      }))
+      .filter((block) => block.rows.length > 0);
     if (blocks.length > 0) pages.push({ sex, blocks });
   }
   return pages;

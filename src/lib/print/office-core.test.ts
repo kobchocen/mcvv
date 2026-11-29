@@ -11,6 +11,7 @@ import {
   noteTotals,
   notesText,
   paymentState,
+  competitionPlaces,
   prizeCategories,
   prizeList,
   prizeTotal,
@@ -190,7 +191,14 @@ describe("signature sheet", () => {
     );
   });
 
-  it("groups men and women separately, ranks by time and flags ties", () => {
+  it("uses competition places (1, 2, 2, 4) like official and live results", () => {
+    assert.deepEqual(competitionPlaces([100, 200, 200, 300]), [1, 2, 2, 4]);
+    assert.deepEqual(competitionPlaces([50, 50, 50]), [1, 1, 1]);
+    assert.deepEqual(competitionPlaces([300, 100, 200]), [3, 1, 2]);
+    assert.deepEqual(competitionPlaces([]), []);
+  });
+
+  it("shares a place and its prize on a tie, skips the next place, and ranks each category alone", () => {
     const all = [
       ...CATEGORIES,
       { id: "D", name: "muži nad 60 let", age: 60, sex: "M", sort: 4 },
@@ -201,36 +209,73 @@ describe("signature sheet", () => {
     const pages = buildSignaturePages(groups, [
       { categoryId: "A", time: 900, name: "Druhý Petr", club: "SK" },
       { categoryId: "A", time: 880, name: "První Jan", club: "SK" },
+      { categoryId: "A", time: 900, name: "Třetí Tomáš", club: "SK" },
+      { categoryId: "A", time: 950, name: "Čtvrtý Jan", club: "SK" },
       { categoryId: "B", time: 1000, name: "Veterán A", club: "" },
-      { categoryId: "B", time: 1000, name: "Veterán B", club: "" },
+      { categoryId: "B", time: 1100, name: "Veterán B", club: "" },
+      { categoryId: "B", time: 1200, name: "Veterán C", club: "" },
+      { categoryId: "B", time: 1200, name: "Veterán D", club: "" },
+      { categoryId: "F", time: 900, name: "První Lucie", club: "SK" },
       { categoryId: "J", time: 700, name: "Žák", club: "" },
     ]);
     assert.deepEqual(
       pages.map((page) => [page.sex, page.blocks.map((block) => block.categoryId).join("")]),
       [
-        ["M", "ABCDE"],
-        ["F", "FGHI"],
+        ["M", "AB"],
+        ["F", "F"],
       ],
     );
     const men = pages[0].blocks;
+    // Open men: 1., 2., 2., 4. — 3. místo (1000 Kč) se přeskočí.
     assert.deepEqual(
-      men[0].rows.slice(0, 3).map((row) => [row.place, row.amount, row.name]),
+      men[0].rows.map((row) => [row.place, row.amount, row.name]),
       [
         [1, 3000, "První Jan"],
         [2, 2000, "Druhý Petr"],
-        [3, 1000, null],
+        [2, 2000, "Třetí Tomáš"],
+        [4, 500, "Čtvrtý Jan"],
       ],
     );
-    // Muži nad 40 let are the second men’s block (open, then veterans by age).
+    // Muži nad 40 let: shoda na posledním odměněném místě přidá řádek, oba berou 3. odměnu.
     assert.equal(men[1].categoryId, "B");
     assert.deepEqual(
-      men[1].rows.map((row) => row.tie),
-      [true, true, false],
+      men[1].rows.map((row) => [row.place, row.amount, row.name]),
+      [
+        [1, 500, "Veterán A"],
+        [2, 300, "Veterán B"],
+        [3, 200, "Veterán C"],
+        [3, 200, "Veterán D"],
+      ],
+    );
+    // Stejný čas jako muži, ale ženy mají vlastní pořadí i odměnu.
+    assert.deepEqual(
+      pages[1].blocks[0].rows.map((row) => [row.place, row.amount, row.name]),
+      [[1, 3000, "První Lucie"]],
     );
     const blank = buildSignaturePages(groups, null);
+    assert.deepEqual(
+      blank.map((page) => page.blocks.map((block) => [block.categoryId, block.rows.length])),
+      [
+        [
+          ["A", 5],
+          ["B", 3],
+          ["C", 3],
+          ["D", 3],
+          ["E", 3],
+        ],
+        [
+          ["F", 5],
+          ["G", 3],
+          ["H", 3],
+          ["I", 3],
+        ],
+      ],
+    );
     assert.ok(
       blank.every((page) =>
-        page.blocks.every((block) => block.rows.every((row) => row.name === null)),
+        page.blocks.every((block) =>
+          block.rows.every((row, index) => row.name === null && row.place === index + 1),
+        ),
       ),
     );
   });

@@ -85,6 +85,31 @@ export async function applyFinishOps(
   return results;
 }
 
+/** Typ zápisu v cíli pro ověření smazání (jen záznamy daného ročníku). */
+export async function loadFinishDeleteTargets(
+  entryKeys: readonly string[],
+  year: number,
+): Promise<Map<string, "punch" | "bib" | "ambiguous">> {
+  const keys = [...new Set(entryKeys.filter((key) => key.length > 0))];
+  const targets = new Map<string, "punch" | "bib" | "ambiguous">();
+  if (keys.length === 0) return targets;
+  const [punches, bibs] = await Promise.all([
+    prisma.finishPunch.findMany({
+      where: { year, entryKey: { in: keys } },
+      select: { entryKey: true },
+    }),
+    prisma.finishBib.findMany({
+      where: { year, entryKey: { in: keys } },
+      select: { entryKey: true },
+    }),
+  ]);
+  for (const row of punches) targets.set(row.entryKey, "punch");
+  for (const row of bibs) {
+    targets.set(row.entryKey, targets.has(row.entryKey) ? "ambiguous" : "bib");
+  }
+  return targets;
+}
+
 async function applyOne(
   op: FinishOp,
   year: number,

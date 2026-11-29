@@ -10,6 +10,7 @@ import { starterScope } from "@/lib/admin/permissions";
 import { getSession } from "@/lib/auth/session";
 import { getStartCorridor } from "@/lib/live/starter";
 import { starterAccessFor } from "@/lib/live/starter-api-core";
+import { previewOpensAssignment } from "@/lib/admin/view-as-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 
 type PageProps = Readonly<{
@@ -40,8 +41,9 @@ export default async function StarterPage({ params, searchParams }: PageProps) {
     return null;
   }
   const t = await getTranslations({ locale, namespace: "Starter" });
+  const account = await getAccess();
   const access = starterAccessFor(
-    starterScope(allowsFor(await getAccess())),
+    previewOpensAssignment(Boolean(account.preview), starterScope(allowsFor(account))),
     await getStartCorridor(session.id),
     koridor,
   );

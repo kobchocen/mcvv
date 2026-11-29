@@ -2341,7 +2341,8 @@
     "forbiddenText": "Zadávání mezičasů je jen pro obsluhu stanovišť (role splitmaker) a pořadatele.",
     "noStationTitle": "Nemáš přiřazené stanoviště",
     "noStationText": "Požádej administrátora, ať ti v administraci (Den závodu → Živě → Splitmakeři a stanoviště) přiřadí stanoviště. Pak tuhle stránku načti znovu.",
-    "home": "Na úvod"
+    "home": "Na úvod",
+    "courseOverview": "Přehled trati"
   },
   "LiveResults": {
     "title": "Den závodu",
@@ -2386,7 +2387,7 @@
     "zeroOverride": "Zkušební nula (generálka)",
     "zeroOverrideHint": "Prázdné = den závodu {time}. Pro zkoušku nastavte např. dnešek a čas. Po zkoušce smažte!",
     "startLimit": "Práh odchylky na Startu",
-    "startLimitHint": "Nad jakou odchylkou od plánovaného startu ukáže splitmaker místo času „víc než … před / po plánu“. Sekundy nebo minuty: např. 90, 45 s, 2 min, 1:30 (mm:ss). Prázdné = výchozí 2 min. Stejný práh určuje štítek „pozdní start“ v online výsledcích.",
+    "startLimitHint": "Nad jakou odchylkou od plánovaného startu se v online výsledcích ukáže štítek „pozdní start“. Sekundy nebo minuty: např. 90, 45 s, 2 min, 1:30 (mm:ss). Prázdné = výchozí 2 min.",
     "dnsGrace": "Lhůta DNS v online výsledcích",
     "dnsGraceHint": "Běžec bez záznamu stanice Start i bez mezičasu se tak dlouho po plánovaném startu ukáže v online výsledcích jako DNS; když záznam přijde později (pozdní start), vrátí se mezi běžce. Platí, jakmile ročník (nebo test) má aspoň jeden záznam Startu. Formát jako u prahu výše. Prázdné = výchozí 5 min.",
     "dnsGraceFallback": "Lhůta DNS bez stanice Start",
@@ -2751,7 +2752,8 @@
     "onsiteBibWarn_started": "Start tohoto čísla už proběhl.",
     "onsite_bib_invalid": "Neplatné startovní číslo (celé číslo 1–9999, nejvýš 999. místo ve startu).",
     "onsite_bib_warning": "Číslo má varování – potvrďte ho zaškrtnutím, nebo zvolte jiné.",
-    "onsite_runner_mismatch": "Vybraný běžec z evidence nesedí na zadané údaje – vyberte ho znovu."
+    "onsite_runner_mismatch": "Vybraný běžec z evidence nesedí na zadané údaje – vyberte ho znovu.",
+    "receiptRegistration": "Přihláška {year}-{id}"
   },
   "AdminUsers": {
     "title": "Uživatelé a role",
@@ -2825,7 +2827,9 @@
     "staffRole_prestarter": "Předstartér",
     "staffRole_splitmaker": "Mezičasy",
     "staffRole_race_office": "Závodní kancelář",
-    "staffRole_resultboard": "Resultboard"
+    "staffRole_resultboard": "Resultboard",
+    "staffRole_finish_watch": "Cíl – stopky",
+    "staffRole_finish_bibs": "Cíl – čísla"
   },
   "RoleChangeMail": {
     "subject": "MCVV: vaše role na webu je nyní „{role}“",
@@ -3784,7 +3788,10 @@
     "toastUnmarked": "{bib} – označení zrušeno",
     "toastOntime": "{bib} vyběhl včas",
     "toastLate": "{bib} odstartován teď",
-    "navLink": "Startér"
+    "navLink": "Startér",
+    "soundWhenOff": "Bez zvuku",
+    "soundWhenDue": "Zvuk jen když má někdo startovat",
+    "soundWhenAlways": "Zvuk stále (i prázdný interval)"
   },
   "Prestarter": {
     "metaTitle": "Předstartér",
@@ -4048,7 +4055,18 @@
     },
     "forbiddenTitle": "Bez oprávnění",
     "forbiddenText": "Stanice v cíli jsou jen pro Měření a řízení závodu.",
-    "home": "Na úvod"
+    "home": "Na úvod",
+    "printBackup": "Záložní tisk",
+    "printBluetooth": "Cashino 58 mm (Bluetooth)",
+    "printUsb": "Epson TM-T20 80 mm (USB)",
+    "printPaper58": "Tiskárna počítače, 58 mm",
+    "printPaper80": "Tiskárna počítače, 80 mm",
+    "printError": "Tisk se nepodařil ({code}). Zkuste jiný způsob nebo tisk z prohlížeče.",
+    "printTitle": "MCVV cíl",
+    "kindWatch": "Stopky",
+    "kindBibs": "Čísla",
+    "metaTitleWatch": "Cíl – stopky",
+    "metaTitleBibs": "Cíl – čísla"
   },
   "FinishAdmin": {
     "title": "Cíl – párování",

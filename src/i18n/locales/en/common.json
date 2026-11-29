@@ -2341,7 +2341,8 @@
     "forbiddenText": "Split entry is only for station operators (splitmaker role) and organizers.",
     "noStationTitle": "No station assigned",
     "noStationText": "Ask an administrator to assign you a station (Race day → Live → Split operators and stations), then reload this page.",
-    "home": "Home"
+    "home": "Home",
+    "courseOverview": "Course overview"
   },
   "LiveResults": {
     "title": "Race day",
@@ -2386,7 +2387,7 @@
     "zeroOverride": "Test zero time (rehearsal)",
     "zeroOverrideHint": "Empty = race day {time}. For a rehearsal set e.g. today and a time. Clear it afterwards!",
     "startLimit": "Start offset threshold",
-    "startLimitHint": "Above which offset from the planned start the splitmaker sees “over … before / after plan” instead of the time. Seconds or minutes: e.g. 90, 45 s, 2 min, 1:30 (mm:ss). Empty = default 2 min. The same threshold marks a “late start” in the online results.",
+    "startLimitHint": "Above which offset from the planned start the online results show a “late start” label. Seconds or minutes: e.g. 90, 45 s, 2 min, 1:30 (mm:ss). Empty = default 2 min.",
     "dnsGrace": "DNS grace in online results",
     "dnsGraceHint": "A runner with neither a Start record nor a split is shown as DNS in the online results this long after the planned start; when a record arrives later (late start), the runner returns among the runners. Applies once the year (or test) has at least one Start record. Same format as the threshold above. Empty = default 5 min.",
     "dnsGraceFallback": "DNS grace without the Start station",
@@ -2751,7 +2752,8 @@
     "onsiteBibWarn_started": "This bib's start time has already passed.",
     "onsite_bib_invalid": "Invalid bib (whole number 1–9999, at most 999th place in the start).",
     "onsite_bib_warning": "The bib has a warning – confirm it with the tick box or choose another.",
-    "onsite_runner_mismatch": "The selected runner does not match the entered details – select them again."
+    "onsite_runner_mismatch": "The selected runner does not match the entered details – select them again.",
+    "receiptRegistration": "Entry {year}-{id}"
   },
   "AdminUsers": {
     "title": "Users and roles",
@@ -2825,7 +2827,9 @@
     "staffRole_prestarter": "Pre-starter",
     "staffRole_splitmaker": "Splits",
     "staffRole_race_office": "Race office",
-    "staffRole_resultboard": "Resultboard"
+    "staffRole_resultboard": "Resultboard",
+    "staffRole_finish_watch": "Finish – stopwatch",
+    "staffRole_finish_bibs": "Finish – bibs"
   },
   "RoleChangeMail": {
     "subject": "MCVV: your role on the website is now “{role}”",
@@ -3784,7 +3788,10 @@
     "toastUnmarked": "{bib} – mark removed",
     "toastOntime": "{bib} started on time",
     "toastLate": "{bib} started now",
-    "navLink": "Starter"
+    "navLink": "Starter",
+    "soundWhenOff": "No sound",
+    "soundWhenDue": "Sound only when someone is due to start",
+    "soundWhenAlways": "Sound always (even on an empty interval)"
   },
   "Prestarter": {
     "metaTitle": "Pre-starter",
@@ -4048,7 +4055,18 @@
     },
     "forbiddenTitle": "No access",
     "forbiddenText": "Finish stations are for Timing and race control only.",
-    "home": "Home"
+    "home": "Home",
+    "printBackup": "Backup print",
+    "printBluetooth": "Cashino 58 mm (Bluetooth)",
+    "printUsb": "Epson TM-T20 80 mm (USB)",
+    "printPaper58": "Computer printer, 58 mm",
+    "printPaper80": "Computer printer, 80 mm",
+    "printError": "Printing failed ({code}). Try another method or print from the browser.",
+    "printTitle": "MCVV finish",
+    "kindWatch": "Stopwatch",
+    "kindBibs": "Bibs",
+    "metaTitleWatch": "Finish – stopwatch",
+    "metaTitleBibs": "Finish – bibs"
   },
   "FinishAdmin": {
     "title": "Finish – pairing",

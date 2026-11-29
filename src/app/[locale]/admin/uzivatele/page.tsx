@@ -11,6 +11,7 @@ import { changeStartCorridor, changeUserRoles } from "@/lib/admin/users";
 import { isRoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { isUserRole, USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import { isStaffRoleCode, STAFF_ROLES, type StaffRole } from "@/lib/auth/staff-roles";
+import { parseUserRoleFilter, userRoleFilterWhere } from "@/lib/admin/users-filter";
 import { prisma } from "@/lib/db/client";
 import { formatDate } from "@/lib/format/date";
 import { hasStartCorridorRole } from "@/lib/live/prestarter-core";
@@ -67,13 +68,13 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
       }));
   const sp = await searchParams;
 
-  const roleFilter = isUserRole(sp.role) ? sp.role : undefined;
+  const roleFilter = parseUserRoleFilter(sp.role, access.v2);
   const verifiedFilter = sp.overeno === "ano" || sp.overeno === "ne" ? sp.overeno : undefined;
   const q = (sp.q ?? "").trim().slice(0, 80);
   const page = Math.max(1, Number.parseInt(sp.strana ?? "", 10) || 1);
 
   const where: Prisma.UserWhereInput = {
-    ...(roleFilter ? { role: roleFilter } : {}),
+    ...(userRoleFilterWhere(roleFilter) as Prisma.UserWhereInput),
     ...(verifiedFilter === "ano" ? { emailVerified: { not: null } } : {}),
     ...(verifiedFilter === "ne" ? { emailVerified: null } : {}),
     ...(q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }] } : {}),
@@ -133,11 +134,16 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     const key = (row.email ?? "").toLowerCase();
     countByEmail.set(key, (countByEmail.get(key) ?? 0) + row._count._all);
   }
-  const roles = USER_ROLES.map((role) => ({ value: role, label: copy(roleKey(role)) }));
+  const roles = (access.v2 ? STAFF_ROLES : USER_ROLES).map((role) => ({
+    value: role,
+    label: access.v2
+      ? copy(`staffRole_${role}` as "staffRole_admin")
+      : copy(roleKey(role as (typeof USER_ROLES)[number])),
+  }));
   const roleLabel = (role: string) => (isUserRole(role) ? copy(roleKey(role)) : role);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filterQuery: Record<string, string> = {
-    ...(roleFilter ? { role: roleFilter } : {}),
+    ...(roleFilter ? { role: roleFilter.role } : {}),
     ...(verifiedFilter ? { overeno: verifiedFilter } : {}),
     ...(q ? { q } : {}),
   };
@@ -217,7 +223,7 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
             <span className="text-race-muted">{copy("filterRole")}</span>
             <select
               name="role"
-              defaultValue={roleFilter ?? ""}
+              defaultValue={roleFilter?.role ?? ""}
               className="h-10 border border-race-line bg-race-surface px-2"
             >
               <option value="">{copy("all")}</option>

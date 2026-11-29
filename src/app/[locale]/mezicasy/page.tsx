@@ -10,7 +10,7 @@ import { resolveSplitStation, stationsForScope } from "@/lib/live/assignment-cor
 import { getStations } from "@/lib/live/race-context";
 import { loadFieldSnapshot } from "@/lib/live/splits-field";
 import { getLiveRaceContext } from "@/lib/testmode/run";
-import { getAccess, splitAllows } from "@/lib/admin/access";
+import { can, getAccess, splitAllows } from "@/lib/admin/access";
 import { splitScope } from "@/lib/admin/permissions";
 import { McvvTestModeBanner } from "@/components/molecules/mcvv-test-mode-banner";
 
@@ -66,7 +66,13 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
   ]);
   // Splitmaker vidí jen přiřazená stanoviště (server zápis na jiné odmítne).
   // Start už tu není (MD-49 bod 26): evidenci startu zapisuje jen obrazovka Start.
-  const stations = stationsForScope(splitScope(allows), assigned, allStations);
+  const scope = splitScope(allows);
+  const preview = Boolean(access.preview);
+  let stations = stationsForScope(scope, assigned, allStations);
+  // Náhled role Mezičasy bez přiřazeného stanoviště: výchozí první mezičas a možnost výběru.
+  if (stations.length === 0 && preview && allStations.length > 0) {
+    stations = allStations;
+  }
   if (stations.length === 0) {
     return (
       <main className="min-h-screen bg-race-deep px-4 py-16 text-foreground">
@@ -83,7 +89,6 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
       </main>
     );
   }
-  const scope = splitScope(allows);
   const query = await searchParams;
   const urlCode = firstQuery(query.split);
   const initialStation =
@@ -111,7 +116,8 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
         stations={stations}
         initialStation={initialStation}
         urlStation={urlStation}
-        canChooseStation={scope.all}
+        canChooseStation={scope.all || preview}
+        courseHref={can(access, "raceControl.course", "read") ? "/admin/den-zavodu/trat" : null}
         initialField={field.counts}
         initialBibs={field.bibs}
         year={ctx.year}

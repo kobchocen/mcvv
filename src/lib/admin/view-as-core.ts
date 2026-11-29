@@ -147,3 +147,15 @@ const UNPREFIXED_SKIPPED = new RegExp(
 export function regularProxyPath(pathname: string): boolean {
   return LOCALE_GUARDED.test(pathname) || !UNPREFIXED_SKIPPED.test(pathname);
 }
+
+/**
+ * Náhled role s koridorem nebo stanovištěm (MD-49 bod 8): místo chyby „není přiřazeno“
+ * nabídne výběr (jako řízení závodu) a výchozí první hodnotu.
+ */
+export function previewOpensAssignment(
+  preview: boolean,
+  scope: { any: boolean; own: boolean },
+): { any: boolean; own: boolean } {
+  if (preview && scope.own) return { any: true, own: true };
+  return scope;
+}

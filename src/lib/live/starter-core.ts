@@ -118,7 +118,10 @@ export const DEFAULT_STARTER_SETTINGS: StarterSettings = {
 /** Nejvýš tolik řádků ve frontě. */
 export const QUEUE_SIZE = 4;
 /** Fronta předstartéra (#379, Pavel 26. 11.): 6 stejně velkých řádků, jen řadí, nestartuje. */
-export const PRESTARTER_QUEUE_SIZE = 6;
+/** Kolik dlaždic se načte a jde posouvat (MD-49 bod 9). */
+export const PRESTARTER_QUEUE_SIZE = 24;
+/** Minimální počet viditelných řádků, když je fronta kratší. */
+export const PRESTARTER_QUEUE_MIN_ROWS = 6;
 
 export type Zone = "now" | "next" | "later" | "red" | "gone";
 

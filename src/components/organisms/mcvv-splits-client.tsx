@@ -73,6 +73,8 @@ type Props = {
   organizerShiftSeconds?: number;
   zeroOverridden: boolean;
   locale: string;
+  /** Šéf trati: popisek tlačítka zpět na Přehled trati (MD-49 bod 1). */
+  courseHref?: "/admin/den-zavodu/trat" | null;
 };
 
 type Problem = "login" | "forbidden" | null;
@@ -131,6 +133,7 @@ export function McvvSplitsClient({
   organizerShiftSeconds = 0,
   zeroOverridden,
   locale,
+  courseHref,
 }: Props) {
   const t = useTranslations("Splits");
   const storageKey = queueKey(year, userId);
@@ -538,15 +541,25 @@ export function McvvSplitsClient({
     >
       <header className="flex flex-col gap-1.5 sm:gap-2">
         <div className="flex items-center gap-2">
-          <Link
-            href="/"
-            data-testid="back-link"
-            aria-label={t("backAria")}
-            className="inline-flex h-8 shrink-0 items-center text-sm font-semibold text-race-accent hover:underline"
-          >
-            <span className="sm:hidden">←</span>
-            <span className="hidden sm:inline">← mcvv.org</span>
-          </Link>
+          {courseHref ? (
+            <Link
+              href={courseHref}
+              data-testid="course-overview-link"
+              className="inline-flex h-8 shrink-0 items-center text-sm font-semibold text-race-accent hover:underline"
+            >
+              ← {t("courseOverview")}
+            </Link>
+          ) : (
+            <Link
+              href="/"
+              data-testid="back-link"
+              aria-label={t("backAria")}
+              className="inline-flex h-8 shrink-0 items-center text-sm font-semibold text-race-accent hover:underline"
+            >
+              <span className="sm:hidden">←</span>
+              <span className="hidden sm:inline">← mcvv.org</span>
+            </Link>
+          )}
           <h1
             className={
               desktop

@@ -4,7 +4,7 @@
  */
 
 import { isPromotionOptOut } from "../entries/promotion";
-import { renderBrandHeaderRow } from "@/lib/mail/layout";
+import { organizerSocialCopy, renderBrandHeaderRow } from "@/lib/mail/layout";
 
 import { BANNER_DISPLAY_WIDTH, type NewsletterBanner } from "./banner";
 
@@ -369,6 +369,7 @@ ${renderMarkdown(input.body)}
 </td></tr>
 <tr><td style="padding:18px 28px;background:#f7f9f6;color:#5d6d63;font-size:12px;line-height:1.5">
 Tento e-mail dostáváte, protože jste se registrovali na <a href="${site}" style="color:#5d6d63">mcvv.org</a> nebo jste se v minulosti přihlásili na závod MCVV.<br>
+${organizerSocialCopy("cs").html}<br>
 Nechcete už od nás novinky? <a href="${unsub}" style="color:#e2531c">Odhlásit odběr jedním kliknutím</a>.
 </td></tr>
 </table></td></tr></table></body></html>`;
@@ -378,6 +379,7 @@ Nechcete už od nás novinky? <a href="${unsub}" style="color:#e2531c">Odhlásit
 --
 MCVV – Malá cena Velké Verandy, ${input.siteUrl}
 Tento e-mail dostáváte, protože jste se registrovali na mcvv.org nebo jste se v minulosti přihlásili na závod MCVV.
+${organizerSocialCopy("cs").text}
 Odhlášení z odběru: ${input.unsubscribeUrl}
 `;
   return { subject: input.subject, html, text };

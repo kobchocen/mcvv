@@ -3,6 +3,9 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { RACE_WORDMARK_BOTTOM, RACE_WORDMARK_TOP } from "@/components/atoms/race-brand";
+import { Link } from "@/i18n/routing";
+
 import {
   LeaderBanner,
   LeaderChip,
@@ -59,8 +62,8 @@ type Props = Readonly<{
   initialInfo: ResultboardInfo;
   initialInfoEtag: string;
   /**
-   * Testovací náhled `?test=1` (ověřeno na serveru): data testu B+ z
-   * `/api/live/resultboard/test`; jediný znak testu je podbarvený nadpis (layout beze změny).
+   * Testovací režim (ověřeno na serveru přes getLiveRaceContext): data testu B+ z
+   * `/api/live/resultboard/test`; jediný znak testu je podbarvený nadpis.
    */
   test: boolean;
   /** QR kód na `/vysledky/online` (SVG vygenerované na serveru) a text pod ním. */
@@ -86,7 +89,7 @@ export function McvvResultboard(props: Props) {
     updatedMs,
     stale,
   } = useLiveSnapshot<OnlineWire>(
-    props.test ? "/api/live/resultboard/test" : "/api/live/results",
+    "/api/live/resultboard/test",
     props.initial,
     props.initialEtag,
     props.serverNowMs,
@@ -146,13 +149,26 @@ export function McvvResultboard(props: Props) {
   return (
     <div className={s.root} data-testid="resultboard">
       <header className={s.hdr}>
-        <div className={s.brand}>
-          <div className={s.mark}>{t("brandMark")}</div>
+        <Link
+          href="/admin/den-zavodu"
+          className={s.brand}
+          title={t("adminHome")}
+          data-testid="resultboard-logo"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo/mcvv-logo-hlavicka-tmava.svg"
+            alt=""
+            width={108}
+            height={52}
+            className={s.mark}
+            aria-hidden="true"
+          />
           <div className={s.bt}>
-            {t("brandTop")}
-            <span>{t("brandBottom")}</span>
+            {RACE_WORDMARK_TOP}
+            <span>{RACE_WORDMARK_BOTTOM}</span>
           </div>
-        </div>
+        </Link>
         <div
           className={cx(s.title, props.test && s.testTitle)}
           data-preview={props.test || undefined}

@@ -2,7 +2,8 @@
    v jednotkách --u = 1/120 šířky okna (16 px @1920, 32 px @3840), aby se 4K a 1080p
    zobrazily stejně, jen v jiném měřítku. Barvy z tmavého tématu webu. */
 .root {
-  --u: calc(100vw / 120);
+  /* 16 px @1920×1080; na nižších obrazovkách se vejde i na výšku (1024×768, 1280×800). */
+  --u: min(100vw / 120, 100vh / 67.5);
   --deep: oklch(0.13 0.03 150);
   --forest: oklch(0.19 0.042 150);
   --forest2: oklch(0.25 0.055 150);
@@ -65,16 +66,14 @@
   gap: calc(0.55 * var(--u));
   flex: none;
   white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
 }
 .mark {
-  width: calc(2.2 * var(--u));
-  height: calc(2.2 * var(--u));
-  border-radius: calc(0.5 * var(--u));
-  background: var(--accent);
-  color: #fff;
-  font: 700 calc(1.35 * var(--u))/1 var(--fo);
-  display: grid;
-  place-items: center;
+  display: block;
+  flex: none;
+  width: auto;
+  height: calc(2.4 * var(--u));
 }
 .bt {
   font: 600 calc(0.95 * var(--u))/1.02 var(--fo);
@@ -89,6 +88,17 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  flex: none;
+}
+.title:hover,
+.title:focus-visible {
+  color: var(--accent-hi);
+  outline: none;
 }
 /* Testovací náhled (?test=1): jen podbarvený nadpis – bez prvku navíc, layout beze změny
    (pozadí + stín místo paddingu nic neposune). */
@@ -99,13 +109,12 @@
 }
 .legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: calc(0.9 * var(--u));
-  font-size: calc(0.92 * var(--u));
+  gap: calc(0.7 * var(--u)) calc(1.1 * var(--u));
+  font-size: calc(1.05 * var(--u));
   color: var(--muted);
-  white-space: nowrap;
   min-width: 0;
-  overflow: hidden;
 }
 .legend > span {
   display: flex;
@@ -165,37 +174,6 @@
 .clock {
   font: 600 calc(2.4 * var(--u))/1 var(--fo);
   letter-spacing: 0.02em;
-}
-.testbadge {
-  display: none;
-}
-.test .hdr {
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklch, var(--test) 30%, transparent) 0 calc(1.2 * var(--u)),
-    transparent calc(1.2 * var(--u)) calc(2.4 * var(--u))
-  );
-  border-bottom: calc(0.2 * var(--u)) solid var(--test);
-}
-.test .testbadge {
-  display: flex;
-  align-items: center;
-  gap: calc(0.7 * var(--u));
-  background: var(--test);
-  color: #fff;
-  font: 700 calc(2.3 * var(--u))/1 var(--fo);
-  letter-spacing: 0.14em;
-  padding: calc(0.25 * var(--u)) calc(1.2 * var(--u));
-  border-radius: calc(0.35 * var(--u));
-  box-shadow: 0 0 0 calc(0.15 * var(--u)) #fff3;
-}
-.test .testbadge small {
-  font: 500 calc(0.9 * var(--u))/1.1 var(--frc);
-  letter-spacing: 0.02em;
-  max-width: calc(9 * var(--u));
-}
-.root.test {
-  box-shadow: inset 0 0 0 calc(0.3 * var(--u)) var(--test);
 }
 .grid {
   flex: 1;
@@ -761,10 +739,119 @@
   box-shadow: inset 0 0 0 calc(0.16 * var(--u)) var(--gold);
 }
 
-.teams {
-  grid-column: 1 / -1;
-  padding: 0.4rem 0.6rem 0.7rem;
-  border-bottom: 1px solid color-mix(in oklab, currentColor 20%, transparent);
+.teamSum {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.1 * var(--u));
+  min-width: 0;
+  font-size: calc(0.95 * var(--u));
+  color: var(--muted);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.teamSum span:last-child {
+  color: var(--fg);
+  font: 600 calc(1.05 * var(--u))/1.15 var(--fo);
+}
+.teamSum.teamFlash {
+  animation: teamFlash 1.6s ease-out 3;
+}
+@keyframes teamFlash {
+  0%,
+  100% {
+    background: transparent;
+  }
+  30% {
+    background: color-mix(in oklch, var(--gold) 45%, transparent);
+    box-shadow: 0 0 0 0.25em color-mix(in oklch, var(--gold) 45%, transparent);
+  }
+}
+.soundBtn {
+  flex: none;
+  width: calc(2.4 * var(--u));
+  height: calc(2.4 * var(--u));
+  display: grid;
+  place-items: center;
+  border: calc(0.08 * var(--u)) solid var(--line);
+  border-radius: calc(0.35 * var(--u));
+  background: var(--forest);
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+}
+.soundBtn svg {
+  width: calc(1.5 * var(--u));
+  height: calc(1.5 * var(--u));
+}
+.soundBtn.soundOn {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.soundBtn:hover,
+.soundBtn:focus-visible {
+  color: var(--fg);
+  outline: none;
+  border-color: var(--accent);
+}
+.catBtn {
+  cursor: pointer;
+}
+.catBtn:focus-visible {
+  outline: calc(0.12 * var(--u)) solid var(--accent);
+  outline-offset: calc(0.08 * var(--u));
+}
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.62);
+  display: grid;
+  place-items: center;
+  padding: calc(1.2 * var(--u));
+}
+.modalBox {
+  width: min(72vw, calc(72 * var(--u)));
+  max-height: min(86vh, calc(58 * var(--u)));
   overflow: auto;
-  max-height: 32vh;
+  background: var(--forest2);
+  color: var(--fg);
+  border: calc(0.1 * var(--u)) solid var(--line);
+  border-radius: calc(0.5 * var(--u));
+  padding: calc(1 * var(--u)) calc(1.2 * var(--u));
+  box-shadow: 0 calc(0.6 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.45);
+}
+.catModal {
+  width: min(96vw, calc(114 * var(--u)));
+  max-height: min(92vh, calc(64 * var(--u)));
+  padding: calc(0.7 * var(--u)) calc(0.9 * var(--u));
+}
+.modalTop {
+  display: flex;
+  align-items: center;
+  gap: calc(0.8 * var(--u));
+  margin-bottom: calc(0.7 * var(--u));
+}
+.modalTop h2 {
+  flex: 1;
+  font: 600 calc(1.7 * var(--u))/1.1 var(--fo);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.modalClose {
+  flex: none;
+  font: 600 calc(0.95 * var(--u))/1 var(--frc);
+  color: var(--fg);
+  background: var(--forest);
+  border: calc(0.08 * var(--u)) solid var(--line);
+  border-radius: calc(0.3 * var(--u));
+  padding: calc(0.35 * var(--u)) calc(0.7 * var(--u));
+  cursor: pointer;
+}
+.modalTable {
+  overflow: auto;
+  max-height: min(78vh, calc(54 * var(--u)));
+}
+.modalTable table {
+  width: 100%;
 }

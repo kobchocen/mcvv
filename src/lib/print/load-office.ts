@@ -1,6 +1,10 @@
+import { getClubIndex, type ClubIndex } from "@/lib/clubs/cached";
+import { createClubResolver } from "@/lib/clubs/core";
 import { prisma } from "@/lib/db/client";
 import { ORGANIZER_REGISTRATION_NUMBER } from "@/lib/entries/organizer-registration-core";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
+import { runnerNameFor } from "@/lib/format/runner-name";
+import { loadOfficialPreview } from "@/lib/race/official";
 
 import {
   capitalize,
@@ -12,6 +16,7 @@ import {
   type CategoryYearsRow,
   type PrizeCategory,
   type PrizeSettings,
+  type ResultEntry,
 } from "./office-core";
 import type { OfficeAlphabetRow, OfficeMeta, OfficeRegistrationBlock } from "./office-pdf";
 import { buildAlphabetRows, buildPresentationBlocks } from "./presentation-core";
@@ -146,3 +151,56 @@ export async function loadAlphabetRows(): Promise<OfficeAlphabetRow[]> {
     registrationId: row.registrationId,
   }));
 }
+
+export type ResultsSource = "official" | "live" | "none";
+
+/**
+ * Aktuální výsledky ročníku pro podpisový arch: zveřejněné (`mcvv_time`), jinak náhled
+ * z cílových časů (stejný výpočet jako Oficiální výsledky). Nic → prázdný arch.
+ */
+export async function loadCurrentResults(
+  year: number,
+  loadClubs: () => Promise<ClubIndex> = getClubIndex,
+): Promise<{ source: ResultsSource; rows: ResultEntry[] }> {
+  const clubs = createClubResolver(await loadClubs());
+  const official = await prisma.result.findMany({
+    where: { year },
+    select: {
+      categoryId: true,
+      time: true,
+      runnerName: true,
+      clubId: true,
+      clubName: true,
+      runner: { select: { name: true } },
+      club: { select: { name: true } },
+    },
+  });
+  if (official.length > 0) {
+    return {
+      source: "official",
+      rows: official.map((row) => ({
+        categoryId: row.categoryId,
+        time: row.time,
+        name: runnerNameFor("results", row.runnerName, row.runner?.name) ?? "—",
+        club: clubs.display(row.clubId, year, row.club?.name || row.clubName),
+      })),
+    };
+  }
+  const preview = await loadOfficialPreview(year);
+  if (preview.rows.length === 0) return { source: "none", rows: [] };
+  return {
+    source: "live",
+    rows: preview.rows.map((row) => ({
+      categoryId: row.categoryId,
+      time: row.time,
+      name: row.runnerName,
+      club: clubs.display(row.clubId, year, row.clubName),
+    })),
+  };
+}
+
+export const RESULTS_SOURCE_LABEL: Record<ResultsSource, string> = {
+  official: "Jména z oficiálních výsledků ročníku.",
+  live: "Jména z aktuálních (zatím nezveřejněných) výsledků z cíle – před výplatou zkontrolujte.",
+  none: "Výsledky ročníku zatím nejsou, arch je bez jmen (k ručnímu vyplnění).",
+};

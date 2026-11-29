@@ -8,14 +8,7 @@
 import { YOUTH_MAX_AGE } from "@/lib/entries/category";
 
 /** Sestavy sekce Tisky (`/api/admin/tisky?sestava=…`). */
-export const OFFICE_PRINTS = [
-  "prihlasky",
-  "abeceda",
-  "kategorie",
-  "podpisy",
-  "obalka",
-  "poukazky",
-] as const;
+export const OFFICE_PRINTS = ["prihlasky", "abeceda", "kategorie", "podpisy", "obalka"] as const;
 export type OfficePrint = (typeof OFFICE_PRINTS)[number];
 
 export function isOfficePrint(value: string | null | undefined): value is OfficePrint {
@@ -45,6 +38,7 @@ export type PrizeCategory = {
   categoryId: string;
   name: string;
   kind: "open" | "veteran";
+  sex: "M" | "F";
   /** Částky podle umístění (index 0 = 1. místo), jen kladné částky v pořadí míst. */
   amounts: number[];
 };
@@ -96,6 +90,11 @@ function sexRank(sex: string): number {
   return SEX_ORDER[sex.toUpperCase()] ?? 2;
 }
 
+/** Pohlaví kategorie (číselník používá M/F). */
+export function categorySex(sex: string): "M" | "F" {
+  return sexRank(sex) === 0 ? "M" : "F";
+}
+
 /**
  * Kategorie s finančními odměnami v pořadí vyhlašování: nejdřív muži a ženy (otevřené),
  * pak veteráni podle věku (40, 50, …) a v rámci věku muži před ženami.
@@ -117,12 +116,14 @@ export function prizeCategories(
       categoryId: category.id,
       name: capitalize(category.name),
       kind: "open" as const,
+      sex: categorySex(category.sex),
       amounts: adult,
     })),
     ...veterans.map((category) => ({
       categoryId: category.id,
       name: capitalize(category.name),
       kind: "veteran" as const,
+      sex: categorySex(category.sex),
       amounts: veteran,
     })),
   ].filter((category) => category.amounts.length > 0);
@@ -179,7 +180,7 @@ export function prizeTotal(prizes: readonly { amount: number }[]): number {
 const THIN_NBSP = "\u202F";
 const NBSP = "\u00A0";
 
-/** „3 000“ (úzká nezlomitelná mezera po tisících, jako na poukázkách). */
+/** „3 000“ (úzká nezlomitelná mezera po tisících). */
 export function formatThousands(value: number): string {
   const sign = value < 0 ? "-" : "";
   return sign + String(Math.abs(Math.round(value))).replace(/\B(?=(\d{3})+(?!\d))/g, THIN_NBSP);
@@ -299,4 +300,83 @@ export function formatRaceDate(date: Date | null): string {
   if (!date) return "";
   const days = ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"];
   return `${days[date.getUTCDay()]} ${date.getUTCDate()}. ${date.getUTCMonth() + 1}. ${date.getUTCFullYear()}`;
+}
+
+/** Místo na podpisovém archu jako na loňském vzoru. */
+export const SIGNATURE_VENUE = "Velká Veranda";
+
+/** „MCVV 2026 · neděle 6. 12. 2026 · Velká Veranda“. */
+export function signatureBanner(year: number, raceDate: string): string {
+  return [`MCVV ${year}`, raceDate, SIGNATURE_VENUE].filter(Boolean).join(" · ");
+}
+
+export type ResultEntry = {
+  categoryId: string;
+  /** Čas v sekundách. */
+  time: number;
+  name: string;
+  club: string;
+};
+
+export type SignatureRow = {
+  place: number;
+  amount: number;
+  name: string | null;
+  club: string | null;
+  /** Stejný čas jako sousední řádek (dělené místo – rozhodne hlavní rozhodčí). */
+  tie: boolean;
+};
+
+export type SignatureBlock = { categoryId: string; name: string; rows: SignatureRow[] };
+export type SignaturePage = { sex: "M" | "F"; blocks: SignatureBlock[] };
+
+const NAME_COLLATOR = new Intl.Collator("cs", { sensitivity: "base" });
+
+/**
+ * Podpisový arch: muži a ženy každý na vlastní straně, uvnitř v pořadí odměn.
+ * Jména z výsledků podle času; bez výsledků zůstane řádek prázdný na ruční vyplnění.
+ */
+export function buildSignaturePages(
+  categories: readonly PrizeCategory[],
+  results: readonly ResultEntry[] | null,
+): SignaturePage[] {
+  const byCategory = new Map<string, ResultEntry[]>();
+  for (const row of results ?? []) {
+    const list = byCategory.get(row.categoryId) ?? [];
+    list.push(row);
+    byCategory.set(row.categoryId, list);
+  }
+  for (const list of byCategory.values()) {
+    list.sort((a, b) => a.time - b.time || NAME_COLLATOR.compare(a.name, b.name));
+  }
+  const pages: SignaturePage[] = [];
+  for (const sex of ["M", "F"] as const) {
+    const blocks = categories
+      .filter((category) => category.sex === sex)
+      .map((category) => {
+        const ranked = byCategory.get(category.categoryId) ?? [];
+        return {
+          categoryId: category.categoryId,
+          name: category.name,
+          rows: category.amounts.map((amount, index) => {
+            const entry = ranked[index];
+            const previous = index > 0 ? ranked[index - 1] : undefined;
+            const next = ranked[index + 1];
+            const tie =
+              !!entry &&
+              ((!!previous && previous.time === entry.time) ||
+                (!!next && next.time === entry.time));
+            return {
+              place: index + 1,
+              amount,
+              name: entry?.name ?? null,
+              club: entry?.club ?? null,
+              tie,
+            };
+          }),
+        };
+      });
+    if (blocks.length > 0) pages.push({ sex, blocks });
+  }
+  return pages;
 }

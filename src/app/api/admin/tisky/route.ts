@@ -2,29 +2,31 @@ import { sectionRouteAccess } from "@/lib/admin/access";
 import { NO_STORE, pdfResponse } from "@/lib/print/http";
 import { loadBibFonts } from "@/lib/print/bib-fonts";
 import {
+  RESULTS_SOURCE_LABEL,
   loadAlphabetRows,
   loadCategoryRows,
+  loadCurrentResults,
   loadOfficeContext,
   loadRegistrationBlocks,
 } from "@/lib/print/load-office";
 import { loadOfficialLogoPng } from "@/lib/print/official-logo";
+import { buildSignaturePages, isOfficePrint, signatureBanner } from "@/lib/print/office-core";
 import {
   renderAlphabetListPdf,
   renderCashEnvelopePdf,
   renderCategoriesPdf,
   renderPrizeSignaturesPdf,
   renderRegistrationsListPdf,
-  renderVouchersPdf,
   type OfficeFonts,
 } from "@/lib/print/office-pdf";
-import { isOfficePrint } from "@/lib/print/office-core";
 import { loadReceiptFonts } from "@/lib/receipts/fonts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/admin/tisky?sestava=prihlasky|abeceda|kategorie|podpisy|obalka|poukazky[&rub=0]
+ * GET /api/admin/tisky?sestava=prihlasky|abeceda|kategorie|podpisy|obalka
+ * `podpisy&jmena=0` = prázdný arch bez jmen.
  * Tisky pro závodní kancelář (MD-47, #398) – sekce „Tisky“, výchozí přístup jen admin.
  */
 export async function GET(request: Request): Promise<Response> {
@@ -59,22 +61,28 @@ export async function GET(request: Request): Promise<Response> {
         renderCategoriesPdf(await loadCategoryRows(context), meta, fonts, logos),
         `mcvv-kategorie-${meta.year}.pdf`,
       );
-    case "podpisy":
+    case "podpisy": {
+      const blank = params.get("jmena") === "0";
+      const results = blank
+        ? { source: "none" as const, rows: [] }
+        : await loadCurrentResults(meta.year);
+      const source = blank
+        ? "Arch bez jmen, k ručnímu vyplnění."
+        : RESULTS_SOURCE_LABEL[results.source];
       return pdfResponse(
-        renderPrizeSignaturesPdf(context.prizeCategories, meta, fonts, logos),
+        renderPrizeSignaturesPdf(
+          buildSignaturePages(context.prizeCategories, blank ? null : results.rows),
+          { ...meta, banner: signatureBanner(meta.year, meta.raceDate), source },
+          fonts,
+          logos,
+        ),
         `mcvv-podpisy-odmeny-${meta.year}.pdf`,
       );
+    }
     case "obalka":
       return pdfResponse(
         renderCashEnvelopePdf(context.prizeCategories, meta, fonts, logos),
         `mcvv-obalka-odmeny-${meta.year}.pdf`,
-      );
-    case "poukazky":
-      return pdfResponse(
-        renderVouchersPdf(context.prizeCategories, meta, fonts, logos, {
-          backs: params.get("rub") !== "0",
-        }),
-        `mcvv-poukazky-A3-${meta.year}.pdf`,
       );
   }
 }

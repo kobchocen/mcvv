@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  buildSignaturePages,
   categoryBirthYears,
   categoryYearsRows,
   formatKc,
@@ -14,6 +15,7 @@ import {
   prizeList,
   prizeTotal,
   registrationKind,
+  signatureBanner,
   splitNotes,
 } from "./office-core";
 
@@ -172,8 +174,64 @@ describe("registrations", () => {
   it("formats the race date and validates report ids", () => {
     assert.equal(formatRaceDate(new Date(Date.UTC(2026, 11, 6))), "neděle 6. 12. 2026");
     assert.equal(formatRaceDate(null), "");
-    assert.equal(isOfficePrint("poukazky"), true);
+    assert.equal(isOfficePrint("podpisy"), true);
+    assert.equal(isOfficePrint("obalka"), true);
+    assert.equal(isOfficePrint("poukazky"), false);
     assert.equal(isOfficePrint("cisla"), false);
     assert.equal(isOfficePrint(null), false);
+  });
+});
+
+describe("signature sheet", () => {
+  it("builds the banner like last year’s sample", () => {
+    assert.equal(
+      signatureBanner(2026, "neděle 6. 12. 2026"),
+      "MCVV 2026 · neděle 6. 12. 2026 · Velká Veranda",
+    );
+  });
+
+  it("puts men and women on separate pages, ranks by time and flags ties", () => {
+    const all = [
+      ...CATEGORIES,
+      { id: "D", name: "muži nad 60 let", age: 60, sex: "M", sort: 4 },
+      { id: "H", name: "ženy nad 50 let", age: 50, sex: "F", sort: 8 },
+      { id: "I", name: "ženy nad 60 let", age: 60, sex: "F", sort: 9 },
+    ];
+    const groups = prizeCategories(all, SETTINGS_2026);
+    const pages = buildSignaturePages(groups, [
+      { categoryId: "A", time: 900, name: "Druhý Petr", club: "SK" },
+      { categoryId: "A", time: 880, name: "První Jan", club: "SK" },
+      { categoryId: "B", time: 1000, name: "Veterán A", club: "" },
+      { categoryId: "B", time: 1000, name: "Veterán B", club: "" },
+      { categoryId: "J", time: 700, name: "Žák", club: "" },
+    ]);
+    assert.deepEqual(
+      pages.map((page) => [page.sex, page.blocks.map((block) => block.categoryId).join("")]),
+      [
+        ["M", "ABCDE"],
+        ["F", "FGHI"],
+      ],
+    );
+    const men = pages[0].blocks;
+    assert.deepEqual(
+      men[0].rows.slice(0, 3).map((row) => [row.place, row.amount, row.name]),
+      [
+        [1, 3000, "První Jan"],
+        [2, 2000, "Druhý Petr"],
+        [3, 1000, null],
+      ],
+    );
+    // Muži nad 40 let are the second men’s block (open, then veterans by age).
+    assert.equal(men[1].categoryId, "B");
+    assert.deepEqual(
+      men[1].rows.map((row) => row.tie),
+      [true, true, false],
+    );
+    const blank = buildSignaturePages(groups, null);
+    assert.ok(
+      blank.every((page) =>
+        page.blocks.every((block) => block.rows.every((row) => row.name === null)),
+      ),
+    );
   });
 });

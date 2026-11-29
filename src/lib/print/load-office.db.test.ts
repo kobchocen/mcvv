@@ -99,6 +99,7 @@ describe("office prints loaders (database)", { skip }, () => {
   });
 
   async function cleanup() {
+    await db.result.deleteMany({ where: { year: YEAR } });
     await db.payment.deleteMany({ where: { year: YEAR } });
     await db.registrationLine.deleteMany({ where: { year: YEAR } });
     await db.registration.deleteMany({ where: { year: YEAR } });
@@ -156,6 +157,43 @@ describe("office prints loaders (database)", { skip }, () => {
       [
         ["Zz Čermáková Žofie", 7, "1980"],
         ["Zz Švadlena Pavel", 7, "1975"],
+      ],
+    );
+  });
+
+  it("takes signature names from official results, otherwise reports none", async () => {
+    const { loadCurrentResults } = await import("./load-office");
+    const clubs = async () => ({ names: [] });
+    assert.deepEqual(await loadCurrentResults(YEAR, clubs), { source: "none", rows: [] });
+    await db.result.createMany({
+      data: [
+        {
+          year: YEAR,
+          runnerId: "19800102",
+          clubId: "ZZT",
+          categoryId: "F",
+          time: 950,
+          runnerName: "Druhá Žofie",
+        },
+        {
+          year: YEAR,
+          runnerId: "19750101",
+          clubId: "ZZT",
+          categoryId: "B",
+          time: 900,
+          runnerName: null,
+        },
+      ],
+    });
+    const results = await loadCurrentResults(YEAR, clubs);
+    assert.equal(results.source, "official");
+    assert.deepEqual(
+      results.rows
+        .sort((a, b) => a.time - b.time)
+        .map((row) => [row.categoryId, row.time, row.name, row.club]),
+      [
+        ["B", 900, "Zz Švadlena Pavel", "K.O.B. Choceň (test)"],
+        ["F", 950, "Druhá Žofie", "K.O.B. Choceň (test)"],
       ],
     );
   });

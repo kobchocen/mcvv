@@ -5,8 +5,8 @@
  * 1. Seznam přihlášek (hlavička přihlášky + přihlášení běžci)
  * 2. Abecední seznam závodníků
  * 3. Kategorie s ročníky narození (1 strana A4)
- * 4. Podpisový arch finančních odměn (1 strana A4)
- * 6c. Obálka A4 na hotovost (šablona + souhrn bankovek) a poukázky A3
+ * 4. Podpisový arch finančních odměn (A4, muži a ženy každý na vlastní straně)
+ * 6c. Obálka A4 na hotovost (šablona + souhrn bankovek)
  */
 import { jsPDF } from "jspdf";
 import { autoTable, type CellDef, type RowInput } from "jspdf-autotable";
@@ -33,8 +33,8 @@ import {
   type CategoryYearsRow,
   type PaymentState,
   type PrizeCategory,
+  type SignaturePage,
 } from "./office-core";
-import { A3_H, A3_W, drawVouchers } from "./office-voucher";
 
 const FONT = "DejaVu";
 const DISPLAY = "Oswald";
@@ -525,81 +525,114 @@ export function renderCategoriesPdf(
 // 4. Podpisový arch finančních odměn
 // ---------------------------------------------------------------------------
 
-/** Výšky řádku a pruhu kategorie, aby se arch vešel na jednu A4. */
-export function signatureRowHeights(
-  rows: number,
-  bars: number,
-  available: number,
-): { row: number; bar: number } {
-  const unit = available / (rows + 0.7 * bars);
-  const row = Math.min(9, unit);
-  return { row, bar: Math.min(6.3, row * 0.7) };
-}
+const SEX_TITLE: Record<"M" | "F", string> = { M: "Muži", F: "Ženy" };
+const SIGN_ROW = 9.2;
+const SIGN_BAR = 6.6;
+const WARN: Rgb = [177, 61, 12];
 
+export type SignatureSheetMeta = OfficeMeta & {
+  /** Pruh jako na loňském vzoru: „MCVV 2026 · neděle 6. 12. 2026 · Velká Veranda“. */
+  banner: string;
+  /** Původ jmen (oficiální výsledky / živé / prázdný arch). */
+  source: string;
+};
+
+/** Podpisový arch: muži a ženy každý na vlastní straně, jména z výsledků nebo prázdné řádky. */
 export function renderPrizeSignaturesPdf(
-  categories: readonly PrizeCategory[],
-  meta: OfficeMeta,
+  pages: readonly SignaturePage[],
+  meta: SignatureSheetMeta,
   fonts: OfficeFonts,
   logos: OfficeLogos,
 ): Uint8Array {
   const title = "Podpisový arch – finanční odměny";
   const doc = createDoc(fonts, title);
-  let y = header(doc, meta, title, logos, true) + 6;
-  put(
-    doc,
-    "Svým podpisem níže potvrzuji, že jsem od pořadatele závodu obdržel(a) finanční odměnu v uvedené výši.",
-    PAGE_W / 2,
-    y,
-    { size: 8.6, color: INK, align: "center" },
-  );
-  y += 5.5;
-  const cols = { place: MARGIN + 2, amount: MARGIN + 52, name: MARGIN + 58, sign: MARGIN + 124 };
-  put(doc, "POŘADÍ", cols.place, y, { size: 6.8, bold: true, color: MUTED });
-  put(doc, "ODMĚNA", cols.amount, y, { size: 6.8, bold: true, color: MUTED, align: "right" });
-  put(doc, "JMÉNO A PŘÍJMENÍ (HŮLKOVÝM PÍSMEM)", cols.name + 2, y, {
-    size: 6.8,
-    bold: true,
-    color: MUTED,
-  });
-  put(doc, "PODPIS", cols.sign + 2, y, { size: 6.8, bold: true, color: MUTED });
-  y += 1.6;
-  const prizes = prizeList(categories);
-  const bottom = PAGE_H - 22;
-  const { row, bar } = signatureRowHeights(prizes.length, categories.length, bottom - y);
-  for (const category of categories) {
+  const colPlace = MARGIN + 4;
+  const colAmount = MARGIN + 46;
+  const colName = MARGIN + 52;
+  const colSign = MARGIN + 124;
+  const right = PAGE_W - MARGIN;
+  if (pages.length === 0) {
+    header(doc, meta, title, logos, true);
+    put(doc, "Ročník nemá nastavené finanční odměny.", MARGIN, 50, { size: 11, color: MUTED });
+    footers(doc, meta, `Finanční odměny ${meta.year} · podle nastavení ročníku`);
+    return output(doc);
+  }
+  pages.forEach((page, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    const heading = `${title} · ${SEX_TITLE[page.sex]}`;
+    let y = header(doc, meta, heading, logos, true) + 5;
     doc.setFillColor(...INK);
-    doc.rect(MARGIN, y, CONTENT_W, bar, "F");
-    put(doc, category.name.toLocaleUpperCase("cs"), PAGE_W / 2, y + bar / 2 + 1.35, {
-      font: DISPLAY,
-      style: "semibold",
-      size: Math.min(11, bar * 2.1),
+    doc.rect(MARGIN, y, CONTENT_W, 9, "F");
+    put(doc, meta.banner, PAGE_W / 2, y + 6.1, {
+      size: 11.5,
+      bold: true,
       color: WHITE,
       align: "center",
     });
-    y += bar;
-    category.amounts.forEach((amount, index) => {
-      const base = y + row * 0.68;
-      put(doc, `${index + 1}. místo`, cols.place, base, { size: 9.4 });
-      put(doc, formatKc(amount), cols.amount, base, { size: 9.4, bold: true, align: "right" });
-      doc.setDrawColor(150, 168, 156);
-      doc.setLineWidth(0.2);
-      doc.setLineDashPattern([0.6, 0.8], 0);
-      doc.line(cols.name, y + row - 1.1, cols.sign - 4, y + row - 1.1);
-      doc.line(cols.sign, y + row - 1.1, PAGE_W - MARGIN - 1, y + row - 1.1);
-      doc.setLineDashPattern([], 0);
-      doc.setDrawColor(...LINE);
-      doc.setLineWidth(0.15);
-      doc.line(MARGIN, y + row, PAGE_W - MARGIN, y + row);
-      y += row;
-    });
-  }
-  put(
-    doc,
-    `Celkem ${prizes.length} odměn · ${formatKc(prizeTotal(prizes))}`,
-    PAGE_W - MARGIN,
-    y + 4.5,
-    { size: 8.6, bold: true, align: "right" },
-  );
+    y += 14.5;
+    put(
+      doc,
+      "Svým podpisem níže potvrzuji, že jsem od pořadatele závodu obdržel(a) finanční odměnu v uvedené výši.",
+      PAGE_W / 2,
+      y,
+      { size: 8.6, align: "center" },
+    );
+    y += 7;
+    put(doc, "pořadí", colPlace, y, { size: 7.5, color: MUTED });
+    put(doc, "odměna", colAmount, y, { size: 7.5, color: MUTED, align: "right" });
+    put(doc, "jméno", colName, y, { size: 7.5, color: MUTED });
+    put(doc, "podpis", colSign, y, { size: 7.5, color: MUTED });
+    y += 2;
+    for (const block of page.blocks) {
+      doc.setFillColor(...INK);
+      doc.rect(MARGIN, y, CONTENT_W, SIGN_BAR, "F");
+      put(doc, block.name.toLocaleUpperCase("cs"), PAGE_W / 2, y + SIGN_BAR / 2 + 1.5, {
+        size: 10.5,
+        bold: true,
+        color: WHITE,
+        align: "center",
+      });
+      y += SIGN_BAR;
+      for (const row of block.rows) {
+        const base = y + SIGN_ROW - 2.6;
+        put(doc, `${row.place}. místo`, colPlace, base, { size: 10 });
+        put(doc, formatKc(row.amount), colAmount, base, { size: 10, bold: true, align: "right" });
+        if (row.name) {
+          put(doc, row.name, colName, base, { size: 10, bold: true });
+          doc.setFont(FONT, "bold");
+          doc.setFontSize(10);
+          const nameW = doc.getTextWidth(row.name);
+          if (row.club && row.club.trim() && row.club !== "—") {
+            doc.setFont(FONT, "normal");
+            doc.setFontSize(7.2);
+            const room = colSign - 3 - (colName + nameW + 2);
+            let club = row.club;
+            while (club.length > 1 && doc.getTextWidth(club) > room) club = club.slice(0, -1);
+            if (club !== row.club) club = `${club.trimEnd()}…`;
+            if (room > 8) {
+              put(doc, club, colName + nameW + 2, base, { size: 7.2, color: MUTED });
+            }
+          }
+          if (row.tie) {
+            put(doc, "shodný čas", colSign - 3, y + 2.6, {
+              size: 6,
+              bold: true,
+              color: WARN,
+              align: "right",
+            });
+          }
+        }
+        doc.setDrawColor(150, 168, 156);
+        doc.setLineWidth(0.25);
+        doc.setLineDashPattern([0.6, 0.9], 0);
+        doc.line(colName, base + 1.2, colSign - 3, base + 1.2);
+        doc.line(colSign, base + 1.2, right, base + 1.2);
+        doc.setLineDashPattern([], 0);
+        y += SIGN_ROW;
+      }
+    }
+    put(doc, meta.source, MARGIN, Math.min(y + 6, PAGE_H - 16), { size: 7.2, color: MUTED });
+  });
   footers(doc, meta, `Finanční odměny ${meta.year} · podle nastavení ročníku`);
   return output(doc);
 }
@@ -1082,34 +1115,5 @@ export function renderCashEnvelopePdf(
     color: MUTED,
     align: "right",
   });
-  return output(doc);
-}
-
-export function renderVouchersPdf(
-  categories: readonly PrizeCategory[],
-  meta: OfficeMeta,
-  fonts: OfficeFonts,
-  logos: OfficeLogos,
-  options: { backs?: boolean } = {},
-): Uint8Array {
-  const doc = createDoc(fonts, "Poukázky na finanční odměny", "a3", "landscape");
-  const prizes = prizeList(categories);
-  if (prizes.length === 0) {
-    put(doc, "V nastavení ročníku nejsou finanční odměny.", A3_W / 2, A3_H / 2, {
-      size: 16,
-      color: MUTED,
-      align: "center",
-    });
-    return output(doc);
-  }
-  drawVouchers(
-    doc,
-    prizes,
-    { logoDark: logos.dark, logoLight: logos.light, display: DISPLAY, text: FONT },
-    {
-      backs: options.backs ?? true,
-      label: `MCVV ${meta.year}`,
-    },
-  );
   return output(doc);
 }

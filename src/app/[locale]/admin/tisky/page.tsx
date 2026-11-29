@@ -5,7 +5,11 @@ import { setRequestLocale } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { requireSection } from "@/lib/admin/access";
 import { type Locale } from "@/i18n/routing";
-import { loadOfficeContext } from "@/lib/print/load-office";
+import {
+  loadCurrentResults,
+  loadOfficeContext,
+  RESULTS_SOURCE_LABEL,
+} from "@/lib/print/load-office";
 import {
   adultPrizeAmounts,
   formatKc,
@@ -54,26 +58,20 @@ const PRIZE_CARDS: PrintCard[] = [
   {
     id: "podpisy",
     title: "Podpisový arch finančních odměn",
-    hint: "Pořadí, odměna, jméno a podpis po kategoriích na vyhlášení. 1 strana A4.",
+    hint: "A4, muži a ženy každý na vlastní straně: pořadí, odměna, jméno a podpis. Jména se doplní z výsledků, pokud už jsou k dispozici.",
     needsPrizes: true,
+    extra: (
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="jmena" value="0" />
+        prázdný arch bez jmen
+      </label>
+    ),
   },
   {
     id: "obalka",
     title: "Obálka na hotovost",
     hint: "Strana 1: šablona obálky A4 k vystřižení (matice kategorie × místo, rozpis bankovek, podpisy). Strana 2: výběr z banky po bankovkách a rozpis po kategoriích.",
     needsPrizes: true,
-  },
-  {
-    id: "poukazky",
-    title: "Poukázky A3",
-    hint: "1 poukázka = 1 list A3 naležato, ořezové značky, za každou přední stranou rub (oboustranný tisk). Tisk 100 %, bez přizpůsobení.",
-    needsPrizes: true,
-    extra: (
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="rub" value="0" />
-        jen přední strany (bez rubu)
-      </label>
-    ),
   },
 ];
 
@@ -105,6 +103,8 @@ export default async function AdminPrintsPage({ params }: PageProps) {
   const adult = settings ? adultPrizeAmounts(settings) : [];
   const veteran = settings ? veteranPrizeAmounts(settings) : [];
   const noPrizes = prizes.length === 0;
+  const results = noPrizes ? null : await loadCurrentResults(meta.year);
+  const resultsText = results ? RESULTS_SOURCE_LABEL[results.source] : null;
 
   return (
     <main className="px-4 py-12 sm:px-6 lg:px-8">
@@ -134,13 +134,16 @@ export default async function AdminPrintsPage({ params }: PageProps) {
             {amounts(veteran)}. Celkem {prizes.length} odměn v {context.prizeCategories.length}{" "}
             kategoriích, {formatKc(prizeTotal(prizes))}.
           </p>
+          {resultsText ? (
+            <p className="mt-2 max-w-3xl text-sm text-race-muted">{resultsText}</p>
+          ) : null}
           {noPrizes ? (
             <p
               className="mt-3 max-w-3xl border border-race-line bg-race-surface p-3 text-sm text-foreground"
               role="status"
             >
               Ročník nemá vyplněné finanční odměny. Doplňte je v Ročníky → úprava ročníku, jinak se
-              arch, obálka ani poukázky nevytvoří.
+              arch ani obálka nevytvoří.
             </p>
           ) : null}
           <div className="mt-4 grid gap-6 md:grid-cols-3">

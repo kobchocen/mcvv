@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { loadReceiptFonts } from "@/lib/receipts/fonts";
 
 import { loadBibFonts } from "./bib-fonts";
-import { prizeCategories } from "./office-core";
+import { buildSignaturePages, prizeCategories, signatureBanner } from "./office-core";
 import { loadOfficialLogoPng } from "./official-logo";
 import {
   renderAlphabetListPdf,
@@ -12,8 +12,6 @@ import {
   renderCategoriesPdf,
   renderPrizeSignaturesPdf,
   renderRegistrationsListPdf,
-  renderVouchersPdf,
-  signatureRowHeights,
 } from "./office-pdf";
 
 function pages(pdf: Uint8Array): number {
@@ -22,10 +20,6 @@ function pages(pdf: Uint8Array): number {
       .toString("latin1")
       .match(/\/Type \/Page\b/g) ?? []
   ).length;
-}
-
-function isA3Landscape(pdf: Uint8Array): boolean {
-  return /\/MediaBox \[0 0 1190\.55\d* 841\.88\d*\]/.test(Buffer.from(pdf).toString("latin1"));
 }
 
 const CATEGORIES = ["", " nad 40 let", " nad 50 let", " nad 60 let"].flatMap((suffix, index) => [
@@ -94,14 +88,25 @@ describe("office prints", () => {
       prizes: [],
     }));
     assert.equal(pages(renderCategoriesPdf(rows, META, fonts, logos)), 1);
-    assert.equal(pages(renderPrizeSignaturesPdf(prizes, META, fonts, logos)), 1);
-  });
-
-  it("keeps signature rows writable even for many categories", () => {
-    const { row, bar } = signatureRowHeights(31, 9, 240);
-    assert.ok(row >= 5.5 && row <= 9, `row ${row}`);
-    assert.ok(bar < row);
-    assert.equal(signatureRowHeights(5, 1, 240).row, 9);
+    const sheet = renderPrizeSignaturesPdf(
+      buildSignaturePages(prizes, [
+        { categoryId: "M0", time: 900, name: "Kovář Jáchym", club: "K.O.B. Choceň" },
+        { categoryId: "M0", time: 900, name: "Novák Petr", club: "AC Pardubice" },
+      ]),
+      {
+        ...META,
+        banner: signatureBanner(META.year, META.raceDate),
+        source: "Jména z oficiálních výsledků ročníku.",
+      },
+      fonts,
+      logos,
+    );
+    assert.equal(pages(sheet), 2);
+    assert.match(Buffer.from(sheet).toString("latin1"), /Identity-H/);
+    assert.equal(
+      pages(renderPrizeSignaturesPdf([], { ...META, banner: "", source: "" }, fonts, logos)),
+      1,
+    );
   });
 
   it("renders the envelope template plus the cash summary (2 pages A4)", async () => {
@@ -109,17 +114,6 @@ describe("office prints", () => {
     const pdf = renderCashEnvelopePdf(prizeCategories(CATEGORIES, SETTINGS), META, fonts, logos);
     assert.equal(pages(pdf), 2);
     assert.match(Buffer.from(pdf).toString("latin1"), /Identity-H/);
-  });
-
-  it("renders one A3 landscape voucher per prize, each followed by its back", async () => {
-    const { fonts, logos } = await assets();
-    const prizes = prizeCategories(CATEGORIES, SETTINGS);
-    const count = prizes.reduce((sum, prize) => sum + prize.amounts.length, 0);
-    const duplex = renderVouchersPdf(prizes, META, fonts, logos);
-    assert.equal(pages(duplex), 2 * count);
-    assert.ok(isA3Landscape(duplex));
-    assert.equal(pages(renderVouchersPdf(prizes, META, fonts, logos, { backs: false })), count);
-    assert.equal(pages(renderVouchersPdf([], META, fonts, logos)), 1);
   });
 
   it("renders the registration list and the alphabetical list", async () => {

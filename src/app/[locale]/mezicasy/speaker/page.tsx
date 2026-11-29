@@ -8,10 +8,10 @@ import { canAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
 import { resultboardInfoCache, type ResultboardInfo } from "@/lib/live/resultboard";
 import { speakerCache } from "@/lib/live/speaker";
-import { speakerTestCache } from "@/lib/live/test-preview-caches";
 import type { SpeakerSnapshot } from "@/lib/live/speaker-core";
-import { getTestPreviewContext } from "@/lib/testmode/preview";
-import { testPreviewTitle, wantsTestPreview } from "@/lib/testmode/preview-core";
+import { speakerTestCache } from "@/lib/live/test-preview-caches";
+import { testPreviewTitle } from "@/lib/testmode/preview-core";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 
 // Písmo tabulek obrazovky speakera (úzké, čitelné z dálky); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -25,27 +25,25 @@ type PageProps = Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>;
 
-export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ locale }, query] = await Promise.all([params, searchParams]);
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "Speaker" });
-  const preview = (await getTestPreviewContext(query.test)) !== null;
+  const ctx = await getLiveRaceContext();
   const title = t("metaTitle");
   return {
-    title: preview ? testPreviewTitle(title) : title,
+    title: ctx.testRunId != null ? testPreviewTitle(title) : title,
     robots: { index: false, follow: false },
   };
 }
 
 /** Celoobrazovkové průběžné výsledky pro speakera na TV (#188). Jen admin a pořadatel. */
-export default async function SpeakerPage({ params, searchParams }: PageProps) {
-  const [{ locale: requestedLocale }, query] = await Promise.all([params, searchParams]);
-  const wantsPreview = wantsTestPreview(query.test);
+export default async function SpeakerPage({ params }: PageProps) {
+  const { locale: requestedLocale } = await params;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   const session = await getSession();
   if (!session) {
-    const next = wantsPreview ? "/mezicasy/speaker?test=1" : "/mezicasy/speaker";
-    redirect({ href: { pathname: "/prihlaseni", query: { next } }, locale });
+    redirect({ href: { pathname: "/prihlaseni", query: { next: "/mezicasy/speaker" } }, locale });
     return null;
   }
   const t = await getTranslations({ locale, namespace: "Speaker" });
@@ -65,15 +63,15 @@ export default async function SpeakerPage({ params, searchParams }: PageProps) {
       </main>
     );
   }
-  // Testovací náhled jen pro přístup k Den závodu během běžícího testu, jinak ostrá data.
-  const wantsTest = wantsPreview && (await getTestPreviewContext(true)) !== null;
-  const [testCached, info] = await Promise.all([
-    wantsTest ? speakerTestCache.get() : null,
+  // Za běžícího testu automaticky stínový ročník 9026 (getLiveRaceContext), bez ?test=1.
+  const ctx = await getLiveRaceContext();
+  const [testCached, official, info] = await Promise.all([
+    ctx.testRunId != null ? speakerTestCache.get() : null,
+    ctx.testRunId == null ? speakerCache.get() : null,
     resultboardInfoCache.get(),
   ]);
-  // test mezitím skončil (snímek `null`) → ostrá data
-  const preview = testCached !== null && testCached.body !== "null";
-  const cached = preview ? testCached : await speakerCache.get();
+  const preview = testCached != null && testCached.body !== "null";
+  const cached = preview ? testCached : (official ?? (await speakerCache.get()));
   return (
     <div className={robotoCondensed.variable}>
       <McvvSpeakerScreen

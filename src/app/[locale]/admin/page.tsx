@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { can, getAccess, requireSection, screenAllows, type Access } from "@/lib/admin/access";
 import { raceDayTiles } from "@/lib/admin/raceday-home";
+import { getLiveRaceContext } from "@/lib/testmode/run";
 import { requireStaff } from "@/lib/admin/staff";
 import { adminAccess } from "@/lib/auth/roles";
 import { mailPolicy } from "@/lib/mail/queue";
@@ -94,9 +95,26 @@ async function RaceDayHome({ locale, access }: { locale: Locale; access: Access 
   const copy = await getTranslations({ locale, namespace: "Admin" });
   // Flag vypnutý: can() = canAccessRaceDay / canAccessSplits / canAccessStarter / canUseCashDesk,
   // Mezičasy a Předstartér i jako další role z mcvv_user_role (#379).
-  const tiles = raceDayTiles(await screenAllows(access)).map((tile) => ({
-    href: tile.href,
-    title: copy(tile.key),
+  const testRunning = (await getLiveRaceContext()).testRunId != null;
+  const tiles = raceDayTiles(await screenAllows(access), {
+    grants: access.grants,
+    testRunning,
+  }).map((tile) => ({
+    href:
+      tile.href === "/resultboard/[tv]"
+        ? {
+            pathname: tile.href,
+            params: { tv: String(tile.tv ?? 1) },
+            ...(tile.query ? { query: tile.query } : {}),
+          }
+        : tile.query
+          ? { pathname: tile.href, query: tile.query }
+          : tile.href,
+    external: !tile.href.startsWith("/admin"),
+    key: `${tile.href}-${tile.tv ?? ""}-${JSON.stringify(tile.query ?? {})}`,
+    testid: `raceday-tile-${tile.key}${tile.tv && tile.key === "navResultboardTv" ? `-${tile.tv}` : ""}`,
+    title:
+      tile.tv && tile.key === "navResultboardTv" ? copy(tile.key, { n: tile.tv }) : copy(tile.key),
   }));
   return (
     <main className="px-4 py-16 sm:px-6 lg:px-8">
@@ -110,12 +128,13 @@ async function RaceDayHome({ locale, access }: { locale: Locale; access: Access 
         <div className="mt-10 grid gap-4 sm:grid-cols-2" data-testid="raceday-home">
           {tiles.map((tile) => (
             <Link
-              key={tile.href}
+              key={tile.key}
               href={tile.href}
+              data-testid={tile.testid}
               className="border border-race-line/55 bg-race-surface p-6 transition-colors hover:border-race-accent/50"
             >
               <p className="font-display text-2xl font-semibold text-foreground dark:text-white">
-                {tile.title} {tile.href.startsWith("/admin") ? "" : "↗"}
+                {tile.title} {tile.external ? "↗" : ""}
               </p>
             </Link>
           ))}

@@ -154,7 +154,12 @@ function NavLink({
 }) {
   return (
     <Link
-      href={item.href as AdminNavHref}
+      href={
+        item.query
+          ? // stanice v cíli: `/cil?kind=watch|bibs` (jediná položka s query)
+            { pathname: item.href as "/cil", query: item.query }
+          : (item.href as AdminNavHref)
+      }
       aria-current={active ? "page" : undefined}
       title={item.external ? external : undefined}
       className={className}

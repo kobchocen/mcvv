@@ -14,7 +14,11 @@ import {
   startTestModeNowAction,
 } from "@/lib/testmode/actions";
 import { testPhase } from "@/lib/testmode/config-core";
-import { TEST_PREVIEW_PAGES, testPreviewHref } from "@/lib/testmode/preview-core";
+import {
+  TEST_LIVE_RESULTS_HREF,
+  TEST_PREVIEW_PAGES,
+  testPreviewHref,
+} from "@/lib/testmode/preview-core";
 import type { TestReport } from "@/lib/testmode/run";
 import { testRunCountView } from "@/lib/testmode/run-counts";
 import {
@@ -116,6 +120,17 @@ export default async function TestModePage({ params, searchParams }: PageProps) 
                   runners: active._count.starts,
                   onsite: active._count.onsites,
                 })}
+              </p>
+              <p>
+                <a
+                  href={`/${locale}${TEST_LIVE_RESULTS_HREF}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex h-10 items-center border border-race-accent bg-race-surface px-4 text-sm font-semibold text-race-accent hover:bg-race-accent/10"
+                  data-testid="testmode-live-results"
+                >
+                  {t("liveResultsOpen")} ↗
+                </a>
               </p>
               <div className="grid gap-2" data-testid="testmode-preview">
                 <p className="text-sm font-semibold">{t("previewTitle")}</p>

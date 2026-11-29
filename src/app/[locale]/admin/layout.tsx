@@ -14,6 +14,8 @@ import { isSectionId } from "@/lib/admin/permissions";
 import { togglePin } from "@/lib/admin/pin-actions";
 import { defaultPins, storedPins } from "@/lib/admin/pins";
 import { navTree, visibleSectionsBy } from "@/lib/admin/sections";
+import { finishStationAccess } from "@/lib/live/finish-access";
+import { expandFinishPins, isFinishNavId, withFinishStations } from "@/lib/live/finish-links";
 import { staffUnreadCount } from "@/lib/messages/store";
 import { withFooterYear, type McvvHomepageContent } from "@/components/templates";
 import { prisma } from "@/lib/db/client";
@@ -51,12 +53,16 @@ export default async function AdminLayout({ children, params }: LayoutProps) {
     : 0;
   // Flag vypnutý: can() = dnešní predikáty rolí, navigace je stejná jako dřív.
   // Editor oprávnění (P8) jen při zapnutém přepínači.
-  const visible = visibleSectionsBy((item) =>
-    item.id === "permissions" && !access.v2
-      ? false
-      : isSectionId(item.id)
-        ? can(access, item.id, "read")
-        : (item.allowed?.(session.role) ?? false),
+  // Stanice v cíli: odkaz Cíl – stopky / Cíl – čísla jen pro stanici, kterou účet smí.
+  const finishStation = finishStationAccess(access.grants, can(access, "screens.finish", "read"));
+  const visible = visibleSectionsBy(
+    withFinishStations(finishStation, (item) =>
+      item.id === "permissions" && !access.v2
+        ? false
+        : isSectionId(item.id)
+          ? can(access, item.id, "read")
+          : (item.allowed?.(session.role) ?? false),
+    ),
   );
   const groups = navTree(visible, (key) => navCopy(key), {
     unreadMessages,
@@ -67,8 +73,8 @@ export default async function AdminLayout({ children, params }: LayoutProps) {
     const rows = await prisma.userPin
       .findMany({ where: { userId: session.id }, select: { sectionId: true, pos: true } })
       .catch(() => []);
-    pins = (storedPins(rows) ?? defaultPins(access.grants)).filter(
-      (id) => isSectionId(id) && can(access, id, "read"),
+    pins = expandFinishPins(storedPins(rows) ?? defaultPins(access.grants), finishStation).filter(
+      (id) => isFinishNavId(id) || (isSectionId(id) && can(access, id, "read")),
     );
   }
   const latestYearRow = await prisma.result.findFirst({

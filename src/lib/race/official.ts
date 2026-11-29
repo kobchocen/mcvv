@@ -9,6 +9,8 @@ import { raceStartFor } from "@/lib/race/phase";
 import { loadRoster } from "@/lib/race/roster";
 import { STATS_CACHE_TAG } from "@/lib/stats/overview-query";
 import { recalculateCategoryRecords } from "@/lib/stats/records";
+import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
+import { getActiveTestModeRun } from "@/lib/testmode/run";
 
 import {
   buildOfficialPreview,
@@ -18,7 +20,9 @@ import {
   officialPublishedKey,
   parseLiveWindow,
   parseStamp,
+  officialResultsVisible,
   publishBlock,
+  stampForRun,
   type LiveWindowMode,
   type LiveWindowState,
   type OfficialPreview,
@@ -54,6 +58,8 @@ export async function loadLiveWindow(now = new Date()): Promise<LiveWindow> {
 
 export type OfficialState = {
   year: number;
+  /** Běžící test: stránka pracuje se stínovým ročníkem (nic se nezapisuje do `mcvv_time`). */
+  testRunId: number | null;
   preview: OfficialPreview;
   check: OfficialStamp | null;
   published: OfficialStamp | null;
@@ -89,31 +95,58 @@ export async function loadOfficialPreview(year: number): Promise<OfficialPreview
   return previewFor(prisma, year);
 }
 
-async function stamps(db: Db, year: number) {
+async function stamps(db: Db, year: number, runId: number | null = null) {
   const rows = await db.setting.findMany({
     where: { key: { in: [officialCheckKey(year), officialPublishedKey(year)] } },
     select: { key: true, text: true },
   });
   const text = (key: string) => rows.find((row) => row.key === key)?.text ?? null;
   return {
-    check: parseStamp(text(officialCheckKey(year))),
-    published: parseStamp(text(officialPublishedKey(year))),
+    check: stampForRun(parseStamp(text(officialCheckKey(year))), runId),
+    published: stampForRun(parseStamp(text(officialPublishedKey(year))), runId),
   };
+}
+
+/**
+ * Zveřejnění oficiálních výsledků testu (`/results/9026?test=1`): razítko běhu testu, nebo
+ * null. Stejná brána jako ostře – bez kontroly a zveřejnění v tomto běhu nic neukážeme.
+ */
+export async function loadTestOfficialPublished(runId: number): Promise<OfficialStamp | null> {
+  return (await stamps(prisma, TEST_SHADOW_YEAR, runId)).published;
+}
+
+/** Smí se ukázat `/results/9026?test=1` (a PDF)? Jen po zveřejnění v běžícím testu `runId`. */
+export async function testOfficialResultsVisible(runId: number | null): Promise<boolean> {
+  if (runId == null) return false;
+  return officialResultsVisible({
+    test: true,
+    runId,
+    published: await loadTestOfficialPublished(runId),
+  });
+}
+
+/** Ročník stránky Oficiální výsledky: za běžícího testu stínový (9026), jinak ostrý. */
+async function officialTarget(): Promise<{ year: number; testRunId: number | null }> {
+  const run = await getActiveTestModeRun();
+  if (run) return { year: TEST_SHADOW_YEAR, testRunId: run.id };
+  return { year: (await currentRaceYear()).year, testRunId: null };
 }
 
 /** Stav pro stránku Oficiální výsledky: náhled, kontrola, zveřejnění a okno živých výsledků. */
 export async function loadOfficialState(now = new Date()): Promise<OfficialState> {
-  const window = await loadLiveWindow(now);
-  const year = window.year;
+  const [window, { year, testRunId }] = await Promise.all([loadLiveWindow(now), officialTarget()]);
   const [preview, { check, published }, existingResults, { run }] = await Promise.all([
     previewFor(prisma, year),
-    stamps(prisma, year),
-    prisma.result.count({ where: { year } }),
+    stamps(prisma, year, testRunId),
+    // v testu se do mcvv_time nikdy nezapisuje (zveřejnění = jen razítko běhu)
+    testRunId == null ? prisma.result.count({ where: { year } }) : Promise.resolve(0),
     peekStoredTestRun(now),
   ]);
-  const testRunning = run !== null;
+  // starý test (#186) blokuje ostré zveřejnění; v testu B+ se zveřejňuje jen do testu
+  const testRunning = testRunId == null && run !== null;
   return {
     year,
+    testRunId,
     preview,
     check,
     published,
@@ -146,6 +179,7 @@ export async function markOfficialChecked(
     by: actorLabel(actor),
     hash: state.preview.hash,
     count: state.preview.rows.length,
+    ...(state.testRunId != null ? { run: state.testRunId } : {}),
   };
   const key = officialCheckKey(state.year);
   const text = JSON.stringify(stamp);
@@ -178,8 +212,9 @@ export async function publishOfficialResults(
   expectedHash: string,
   now = new Date(),
 ): Promise<PublishResult> {
-  const race = await currentRaceYear();
-  const year = race.year;
+  const target = await officialTarget();
+  if (target.testRunId != null) return publishTestOfficialResults(actor, expectedHash, now);
+  const year = target.year;
   const { run } = await peekStoredTestRun(now);
   const result = await prisma.$transaction(
     async (tx) => {
@@ -232,6 +267,45 @@ export async function publishOfficialResults(
   );
   if (result.ok) revalidateTag(STATS_CACHE_TAG, "max");
   return result;
+}
+
+/**
+ * Zveřejnění v testu: stejné podmínky jako ostře (kontrola rozhodčím nad stejným náhledem),
+ * ale jen razítko běhu testu – žádný zápis do `mcvv_time` ani přepočet rekordů. Razítko smaže
+ * likvidace testu; další běh ho nepřevezme (`stampForRun`).
+ */
+async function publishTestOfficialResults(
+  actor: AuditActor,
+  expectedHash: string,
+  now: Date,
+): Promise<PublishResult> {
+  const state = await loadOfficialState(now);
+  if (state.testRunId == null) return { ok: false, error: "changed" };
+  if (state.block) return { ok: false, error: state.block };
+  if (state.preview.hash !== expectedHash) return { ok: false, error: "changed" };
+  const stamp: OfficialStamp = {
+    at: now.toISOString(),
+    by: actorLabel(actor),
+    hash: state.preview.hash,
+    count: state.preview.rows.length,
+    run: state.testRunId,
+  };
+  const key = officialPublishedKey(state.year);
+  const text = JSON.stringify(stamp);
+  await prisma.$transaction(async (tx) => {
+    await tx.setting.upsert({ where: { key }, update: { text }, create: { key, text } });
+    await writeAudit(
+      {
+        actor,
+        action: "results.official_published",
+        target: `year:${state.year}`,
+        detail: { ...stamp, checkedBy: state.check?.by ?? null, test: true },
+        meta: { year: state.year, entity: "results" },
+      },
+      tx,
+    );
+  });
+  return { ok: true, count: stamp.count };
 }
 
 /** Ruční otevření / nouzové zavření okna živých výsledků (jen admin, audit). */

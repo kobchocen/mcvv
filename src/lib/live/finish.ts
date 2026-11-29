@@ -447,3 +447,25 @@ export async function correctFinish(
   await syncFinish(plan, actor, now);
   return "ok";
 }
+
+/** Kdo klikl (jméno účtu) podle id zápisu kliku – pro společnou frontu Stopek. */
+export async function loadPunchOperators(
+  entryKeys: readonly string[],
+): Promise<Map<string, string>> {
+  if (entryKeys.length === 0) return new Map();
+  const punches = await prisma.finishPunch.findMany({
+    where: { entryKey: { in: [...entryKeys] } },
+    select: { entryKey: true, userId: true },
+  });
+  const ids = [...new Set(punches.map((p) => p.userId).filter((id): id is number => id !== null))];
+  const users = ids.length
+    ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
+    : [];
+  const names = new Map(users.map((u) => [u.id, u.name]));
+  const out = new Map<string, string>();
+  for (const p of punches) {
+    const name = p.userId !== null ? names.get(p.userId) : undefined;
+    if (name) out.set(p.entryKey, name);
+  }
+  return out;
+}

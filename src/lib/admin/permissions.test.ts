@@ -80,17 +80,18 @@ describe("permissions engine – ekvivalence s dnešními rolemi", () => {
     );
     // Kapitoly bez vlastní stránky (jen rozbalovací) nemají vlastní sekci.
     for (const item of items.filter((entry) => entry.href !== undefined)) {
+      // Cíl – stopky / Cíl – čísla: jedna sekce `screens.finish`, viditelnost podle stanice.
+      if ("finishStation" in item && item.finishStation) {
+        for (const role of ROLES) {
+          assert.equal(item.allowed!(role), legacyAllows(role, "screens.finish", "read"), role);
+        }
+        continue;
+      }
       assert.ok(item.id in SECTION_RULES, `sekce ${item.id} chybí v SECTION_RULES`);
       if (!item.allowed) continue;
       for (const role of ROLES) {
         const canRead = legacyAllows(role, item.id as keyof typeof SECTION_RULES, "read");
         const inNav: boolean = item.allowed(role);
-        // Role Resultboard smí otevřít /resultboard, ale v administraci se nesmí objevit.
-        if (role === "resultboard" && item.id === "screens.resultboard") {
-          assert.equal(canRead, true, `${role} ${item.id} read`);
-          assert.equal(inNav, false, `${role} ${item.id} nav`);
-          continue;
-        }
         assert.equal(canRead, inNav, `${role} ${item.id}`);
       }
     }
@@ -329,18 +330,22 @@ describe("permissions editor (P8)", () => {
     assert.ok(EDITABLE_ROLES.includes("resultboard"));
     assert.equal(defaultLevel("resultboard", "screens.resultboard"), "read");
     assert.equal(v2Allows(["resultboard"], "screens.resultboard", "write"), false);
+    // Pavel 29. 11.: rozcestník administrace (Přehled) s odkazy na TV, nic dalšího.
+    assert.notEqual(defaultLevel("resultboard", "overview"), "none");
     for (const id of SECTION_IDS) {
-      if (id === "screens.resultboard") continue;
+      if (id === "screens.resultboard" || id === "overview") continue;
       assert.equal(defaultLevel("resultboard", id), "none", id);
     }
   });
 });
 
 describe("staff cookie (permissions v2 + Resultboard)", () => {
-  it("does not mark a Resultboard-only account as staff", () => {
-    assert.equal(v2HasAdminHome(["resultboard"]), false);
+  it("Resultboard opens the admin home (Pavel 29. 11.), by its own role without the cookie flag", () => {
+    assert.equal(v2HasAdminHome(["resultboard"]), true);
+    // sloupec role už do administrace pustí, příznak staff netřeba
     assert.equal(staffCookieFromGrants("resultboard", ["resultboard"]), false);
-    assert.equal(staffCookieFromGrants("registrar", ["resultboard"]), false);
+    // závodník s grantem Resultboard: rozcestník přes příznak staff
+    assert.equal(staffCookieFromGrants("registrar", ["resultboard"]), true);
   });
 
   it("still marks a registrar with v2 admin roles as staff", () => {

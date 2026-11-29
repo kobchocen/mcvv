@@ -46,7 +46,7 @@ export function McvvThermalPrintButton({ doc }: Props) {
         data-testid="finish-print"
         onClick={() => setOpen((value) => !value)}
         disabled={!doc || busy}
-        className="h-9 border border-race-line/60 bg-race-surface px-3 text-sm font-semibold text-foreground hover:border-race-accent disabled:opacity-50"
+        className="h-9 whitespace-nowrap border border-race-line/60 bg-race-surface px-3 text-sm font-semibold text-foreground hover:border-race-accent disabled:opacity-50"
       >
         {t("printBackup")}
       </button>

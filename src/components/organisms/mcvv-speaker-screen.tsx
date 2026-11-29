@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { RACE_WORDMARK_BOTTOM, RACE_WORDMARK_TOP } from "@/components/atoms/race-brand";
+
 import {
   LeaderBanner,
   LeaderChip,
@@ -13,16 +15,18 @@ import { RecordBadge, RecordOverlay } from "@/components/molecules/record-alert"
 import { useLeaderAlerts } from "@/hooks/use-leader-alerts";
 import { useTeamLeaderAlerts } from "@/hooks/use-team-leader-alerts";
 import { liveTeamCompetition } from "@/lib/teams/live";
-import { McvvLiveTeamBlock } from "@/components/organisms/mcvv-live-team-block";
 import { useRecordAlerts } from "@/hooks/use-record-alerts";
+import { useSpeakerSounds } from "@/hooks/use-speaker-sounds";
 import { useTrDemo } from "@/hooks/use-tr-demo";
 import { useLiveSnapshot } from "@/hooks/use-live-snapshot";
 import { useResultboardInfo } from "@/hooks/use-resultboard-info";
+import { Link } from "@/i18n/routing";
 import { leaderPassages } from "@/lib/live/leader-core";
 import type { ResultboardInfo } from "@/lib/live/resultboard";
 import {
   buildSearchIndex,
   byCategory,
+  categoryModalRows,
   categoryState,
   formatDayTime,
   formatMinutes,
@@ -35,9 +39,11 @@ import {
   runnerStatus,
   searchRunners,
   type PointKey,
+  type SpeakerInternalPoint,
   type SpeakerRunner,
   type SpeakerSnapshot,
 } from "@/lib/live/speaker-core";
+import type { SpeakerSoundFrame } from "@/lib/live/speaker-events";
 
 import s from "./mcvv-speaker-screen.module.css";
 
@@ -50,8 +56,8 @@ type Props = Readonly<{
   initialInfo: ResultboardInfo;
   initialInfoEtag: string;
   /**
-   * Testovací náhled `?test=1` (ověřeno na serveru): data testu B+ z `/api/live/speaker/test`;
-   * jediný znak testu je podbarvený nadpis (layout beze změny).
+   * Testovací režim (ověřeno na serveru přes getLiveRaceContext): data testu B+ z
+   * `/api/live/speaker`; jediný znak testu je podbarvený nadpis, bez pruhu navíc.
    */
   preview?: boolean;
 }>;
@@ -74,11 +80,12 @@ export function McvvSpeakerScreen({
 }: Props) {
   const t = useTranslations("Speaker");
   const { snapshot, nowMs, updatedMs, stale } = useLiveSnapshot(
-    preview ? "/api/live/speaker/test" : "/api/live/speaker",
+    "/api/live/speaker",
     initial,
     initialEtag,
     serverNowMs,
   );
+  const testMode = preview || snapshot.test;
   const { config } = useResultboardInfo(initialInfo, initialInfoEtag);
   const leaderPoints = config.leader.points;
   const alerts = useLeaderAlerts({
@@ -98,6 +105,8 @@ export function McvvSpeakerScreen({
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const [cardBib, setCardBib] = useState<number | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [catOpen, setCatOpen] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -158,6 +167,13 @@ export function McvvSpeakerScreen({
   // Enter/Esc na kartě → zpět do hledání; psaní kdekoli → do hledání
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && (legendOpen || catOpen !== null)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (catOpen !== null) setCatOpen(null);
+        else setLegendOpen(false);
+        return;
+      }
       if (cardBib !== null && (e.key === "Enter" || e.key === "Escape")) {
         e.preventDefault();
         e.stopPropagation();
@@ -175,12 +191,12 @@ export function McvvSpeakerScreen({
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [cardBib, closeCard]);
+  }, [cardBib, catOpen, closeCard, legendOpen]);
 
-  const timeCells = (r: SpeakerRunner, hit: boolean) => {
+  const timeCells = (r: SpeakerRunner, hit: boolean, keys: readonly PointKey[] = points) => {
     const cur = lastPoint(r);
     const next = nextPoint(r, points);
-    return points.map((k) => {
+    return keys.map((k) => {
       const value = r[k];
       if (value != null) {
         return (
@@ -373,57 +389,99 @@ export function McvvSpeakerScreen({
   const passages = recentPassages(snapshot.runners, now);
   const stars = leaderPassages(passages, snapshot.runners);
 
+  const soundFrame = useMemo((): SpeakerSoundFrame => {
+    const leaders: string[] = [];
+    for (const [cat, alert] of alerts) leaders.push(`${cat}:${alert.bib}`);
+    const finals: string[] = [];
+    for (const c of snapshot.categories) {
+      const state = categoryState(grouped.get(c.id) ?? [], now);
+      if (state.done) finals.push(`${c.id}:done`);
+      for (const row of state.shown) {
+        if (row.final && row.runner.bib) finals.push(`${c.id}:${row.runner.bib}`);
+      }
+    }
+    return {
+      leaders,
+      courseRecords: snapshot.tr.map((m) => `${m.bib}:${m.rec}`),
+      personalRecords: [],
+      teamLeader: teamCompetition.official[0]?.clubId ?? null,
+      finals,
+    };
+  }, [alerts, grouped, now, snapshot.categories, snapshot.tr, teamCompetition.official]);
+  const { soundEnabled, setSoundEnabled } = useSpeakerSounds(soundFrame, nowMs);
+
+  const openCat = catOpen ? snapshot.categories.find((c) => c.id === catOpen) : undefined;
+  const internalPts: SpeakerInternalPoint[] = snapshot.ixPts ?? [];
+
   return (
-    <div className={cx(s.root, snapshot.test && s.test)} data-testid="speaker-screen">
+    <div className={s.root} data-testid="speaker-screen">
       <header className={s.hdr}>
-        <div className={s.brand}>
-          <div className={s.mark}>{t("brandMark")}</div>
+        <Link
+          href="/admin/den-zavodu"
+          className={s.brand}
+          title={t("adminHome")}
+          data-testid="speaker-logo"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo/mcvv-logo-hlavicka-tmava.svg"
+            alt=""
+            width={108}
+            height={52}
+            className={s.mark}
+            aria-hidden="true"
+          />
           <div className={s.bt}>
-            {t("brandTop")}
-            <span>{t("brandBottom")}</span>
+            {RACE_WORDMARK_TOP}
+            <span>{RACE_WORDMARK_BOTTOM}</span>
           </div>
-        </div>
-        <h1 className={cx(s.title, preview && s.testTitle)} data-preview={preview || undefined}>
+        </Link>
+        <button
+          type="button"
+          className={cx(s.title, testMode && s.testTitle)}
+          data-preview={testMode || undefined}
+          data-testid="speaker-title"
+          onClick={() => setLegendOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={legendOpen}
+        >
           {t("title")}
-        </h1>
-        <div className={s.legend}>
-          <span>
-            <i className={s.lgNew} />
-            {t("legendNew")}
-          </span>
-          {config.leader.speaker ? (
-            <span>
-              <i className={s.lgLead} />
-              <b className={leaderStyles.star}>★</b> {t("legendLeader")}
+        </button>
+        <div className={cx(s.teamSum, teamAlert && s.teamFlash)} data-testid="speaker-teams">
+          <span>{t("teamClassified", { n: teamCompetition.official.length })}</span>
+          {teamCompetition.official[0] ? (
+            <span data-testid="speaker-team-lead">
+              {t("teamLead", { name: teamCompetition.official[0].team })}
             </span>
-          ) : null}
-          {records.badges.size ? (
-            <span>
-              <RecordBadge kind="tr" />
-              {t("legendRecord")}
-            </span>
-          ) : null}
-          <span>{t.rich("legendRank", { b: (c) => <b className={s.lgB}>{c}</b> })}</span>
-          <span>
-            <b className={s.lgMuted}>{t("legendOnWord")}</b>
-            {t("legendOn")}
-          </span>
-          <span>
-            {t.rich("legendCatFinal", { badge: (c) => <span className={s.kbadge}>{c}</span> })}
-          </span>
-          <span>{t.rich("legendFinal", { ok: (c) => <b className={s.lgOk}>{c}</b> })}</span>
-          <span>
-            <span className={cx(s.runv, s.num)}>12:34</span>
-            {t("legendRun")}
-          </span>
+          ) : (
+            <span>{t("teamNone")}</span>
+          )}
         </div>
         <div className={s.spacer} />
-        {snapshot.test ? (
-          <div className={s.testbadge} data-testid="speaker-test">
-            {t("testBadge")}
-            <small>{t("testNote")}</small>
-          </div>
-        ) : null}
+        <button
+          type="button"
+          className={cx(s.soundBtn, soundEnabled && s.soundOn)}
+          data-testid="speaker-sound"
+          aria-pressed={soundEnabled}
+          title={soundEnabled ? t("soundDisable") : t("soundEnable")}
+          onClick={() => setSoundEnabled(!soundEnabled)}
+        >
+          {soundEnabled ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1-3.29-2.5-4.03v8.05c1.5-.73 2.5-2.24 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"
+              />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M16.5 12c0-1.77-1-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"
+              />
+            </svg>
+          )}
+        </button>
         <div className={cx(s.upd, stale && s.stale)} aria-live="polite">
           <span className={s.dot} />
           {t.rich("updated", {
@@ -438,9 +496,6 @@ export function McvvSpeakerScreen({
         </div>
       </header>
       <main className={s.grid}>
-        <div className={s.teams} data-testid="speaker-teams">
-          <McvvLiveTeamBlock competition={teamCompetition} alert={teamAlert} compact />
-        </div>
         {snapshot.categories.map((c) => {
           const state = categoryState(grouped.get(c.id) ?? [], now);
           const count =
@@ -451,9 +506,19 @@ export function McvvSpeakerScreen({
           return (
             <section
               key={c.id}
-              className={cx(s.cat, state.done && s.done, leaderBoxClass(alert, nowMs))}
+              className={cx(s.cat, s.catBtn, state.done && s.done, leaderBoxClass(alert, nowMs))}
               data-testid={`speaker-cat-${c.id}`}
               data-lead={alert ? alert.point : undefined}
+              role="button"
+              tabIndex={0}
+              aria-haspopup="dialog"
+              onClick={() => setCatOpen(c.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setCatOpen(c.id);
+                }
+              }}
             >
               <div className={cx(s.ch, c.sex === "F" && s.f, state.done && s.done)}>
                 <h2>{c.name}</h2>
@@ -678,6 +743,138 @@ export function McvvSpeakerScreen({
           {card ? renderCard(card) : null}
         </section>
       </main>
+      {legendOpen ? (
+        <div
+          className={s.modal}
+          role="presentation"
+          data-testid="speaker-legend-modal"
+          onClick={() => setLegendOpen(false)}
+        >
+          <div
+            className={s.modalBox}
+            role="dialog"
+            aria-labelledby="speaker-legend-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={s.modalTop}>
+              <h2 id="speaker-legend-title">{t("title")}</h2>
+              <button type="button" className={s.modalClose} onClick={() => setLegendOpen(false)}>
+                {t("closeModal")}
+              </button>
+            </div>
+            <div className={s.legend}>
+              <span>
+                <i className={s.lgNew} />
+                {t("legendNew")}
+              </span>
+              {config.leader.speaker ? (
+                <span>
+                  <i className={s.lgLead} />
+                  <b className={leaderStyles.star}>★</b> {t("legendLeader")}
+                </span>
+              ) : null}
+              {records.badges.size ? (
+                <span>
+                  <RecordBadge kind="tr" />
+                  {t("legendRecord")}
+                </span>
+              ) : null}
+              <span>{t.rich("legendRank", { b: (c) => <b className={s.lgB}>{c}</b> })}</span>
+              <span>
+                <b className={s.lgMuted}>{t("legendOnWord")}</b>
+                {t("legendOn")}
+              </span>
+              <span>
+                {t.rich("legendCatFinal", { badge: (c) => <span className={s.kbadge}>{c}</span> })}
+              </span>
+              <span>{t.rich("legendFinal", { ok: (c) => <b className={s.lgOk}>{c}</b> })}</span>
+              <span>
+                <span className={cx(s.runv, s.num)}>12:34</span>
+                {t("legendRun")}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {openCat ? (
+        <div
+          className={s.modal}
+          role="presentation"
+          data-testid="speaker-cat-modal"
+          onClick={() => setCatOpen(null)}
+        >
+          <div
+            className={cx(s.modalBox, s.catModal)}
+            role="dialog"
+            aria-labelledby="speaker-cat-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={s.modalTop}>
+              <h2 id="speaker-cat-title">{openCat.name}</h2>
+              <button type="button" className={s.modalClose} onClick={() => setCatOpen(null)}>
+                {t("closeModal")}
+              </button>
+            </div>
+            <div className={s.modalTable}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("colRank")}</th>
+                    <th>{t("colBib")}</th>
+                    <th className={s.nmh}>{t("colName")}</th>
+                    {splitPoints.map((k) => (
+                      <th key={k}>{colLabel(k)}</th>
+                    ))}
+                    {internalPts.map((pt) => (
+                      <th key={pt.c} title={pt.l}>
+                        {pt.l}
+                      </th>
+                    ))}
+                    <th>{t("colFin")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categoryModalRows(grouped.get(openCat.id) ?? [], now).map((row) => (
+                    <tr
+                      key={row.runner.bib}
+                      className={cx(
+                        s.r,
+                        row.recent && s.new,
+                        row.final && s.final,
+                        row.rank === null && s.on,
+                      )}
+                    >
+                      <td className={cx(s.rk, s.num)}>
+                        {row.rank !== null ? (
+                          <>
+                            {row.final ? <span className={s.okc}>✓</span> : null}
+                            {row.rank}.
+                          </>
+                        ) : null}
+                      </td>
+                      <td className={cx(s.bib, s.num)}>{row.runner.bib}</td>
+                      <td className={s.nm} title={row.runner.name}>
+                        <RecordBadge kind={records.badges.get(row.runner.bib)} />
+                        {row.runner.name}
+                      </td>
+                      {timeCells(row.runner, row.recent, splitPoints)}
+                      {internalPts.map((pt) => {
+                        const val = row.runner.ix?.find((item) => item.c === pt.c)?.t;
+                        return (
+                          <td key={pt.c} className={cx(val != null ? s.t : s.na, s.num)}>
+                            {val != null ? formatMinutes(val) : "–"}
+                          </td>
+                        );
+                      })}
+                      {timeCells(row.runner, row.recent, ["fin"])}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <RecordOverlay
         batch={records.batch}
         mode="speaker"

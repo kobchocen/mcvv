@@ -3,6 +3,7 @@ import { buildResultsPdf } from "@/lib/results/load-results-pdf";
 import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 import { getTestPreviewContext } from "@/lib/testmode/preview";
 import { isPublicYear } from "@/lib/testmode/public-year";
+import { testOfficialResultsVisible } from "@/lib/race/official";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +26,9 @@ export async function GET(
   const test = new URL(request.url).searchParams.get("test");
   let preview = false;
   if (year === TEST_SHADOW_YEAR) {
-    preview = (await getTestPreviewContext(test)) !== null;
+    // jen po zveřejnění v běžícím testu (stejná brána jako stránka výsledků)
+    const ctx = await getTestPreviewContext(test);
+    preview = ctx !== null && (await testOfficialResultsVisible(ctx.testRunId ?? null));
     if (!preview) {
       return new Response("Not found", { status: 404, headers: NO_STORE });
     }

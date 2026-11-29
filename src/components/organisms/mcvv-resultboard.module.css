@@ -65,16 +65,14 @@
   gap: calc(0.55 * var(--u));
   flex: none;
   white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
 }
 .mark {
-  width: calc(2.2 * var(--u));
-  height: calc(2.2 * var(--u));
-  border-radius: calc(0.5 * var(--u));
-  background: var(--accent);
-  color: #fff;
-  font: 700 calc(1.35 * var(--u))/1 var(--fo);
-  display: grid;
-  place-items: center;
+  display: block;
+  flex: none;
+  width: auto;
+  height: calc(2.6 * var(--u));
 }
 .bt {
   font: 600 calc(0.95 * var(--u))/1.02 var(--fo);

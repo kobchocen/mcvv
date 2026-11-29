@@ -12,6 +12,7 @@ import {
   officialPublishAction,
 } from "@/lib/race/official-actions";
 import { officialResultsPath, type OfficialIssue } from "@/lib/race/official-core";
+import { testPreviewHref } from "@/lib/testmode/preview-core";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -92,6 +93,14 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
             {t("heading", { year: state.year })}
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{t("intro")}</p>
+          {state.testRunId != null ? (
+            <p
+              className="mt-3 max-w-3xl border border-amber-500/60 p-3 text-sm"
+              data-testid="official-test-note"
+            >
+              {t("testNote", { year: state.year })}
+            </p>
+          ) : null}
           {isOneOf(ERRORS, sp.error) ? (
             <p className="mt-4 border border-red-500/60 p-3 text-sm text-red-600 dark:text-red-400">
               {t(`error.${sp.error as ErrorKey}`)}
@@ -219,12 +228,23 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
                 at: when(published.at),
                 count: published.count,
               })}{" "}
-              <Link
-                href={officialResultsPath(state.year) as never}
-                className="text-race-accent hover:underline"
-              >
-                {t("toResults")}
-              </Link>
+              {state.testRunId != null ? (
+                <a
+                  href={`/${locale}${testPreviewHref(officialResultsPath(state.year))}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="text-race-accent hover:underline"
+                >
+                  {t("toResults")}
+                </a>
+              ) : (
+                <Link
+                  href={officialResultsPath(state.year) as never}
+                  className="text-race-accent hover:underline"
+                >
+                  {t("toResults")}
+                </Link>
+              )}
             </p>
           ) : block ? (
             <p className="text-sm text-race-muted">{t(`error.${block}`)}</p>

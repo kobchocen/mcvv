@@ -17,6 +17,8 @@ export type OfficialStamp = {
   by: string;
   hash: string;
   count: number;
+  /** Běh testovacího režimu (stínový ročník): razítko platí jen pro tento běh. */
+  run?: number;
 };
 
 export function parseStamp(raw: string | null | undefined): OfficialStamp | null {
@@ -31,7 +33,14 @@ export function parseStamp(raw: string | null | undefined): OfficialStamp | null
     ) {
       return null;
     }
-    return { at: value.at, by: value.by, hash: value.hash, count: value.count };
+    const stamp: OfficialStamp = {
+      at: value.at,
+      by: value.by,
+      hash: value.hash,
+      count: value.count,
+    };
+    if (typeof value.run === "number") stamp.run = value.run;
+    return stamp;
   } catch {
     return null;
   }
@@ -71,6 +80,32 @@ export function liveWindowState(input: {
 }
 
 /** Oficiální výsledky ročníku (cíl přesměrování po zveřejnění). */
+/**
+ * Razítko (kontrola / zveřejnění) stínového ročníku platí jen pro běžící test, ve kterém
+ * vzniklo – starší běh se nepočítá. Ostrý ročník (`runId` null) bere razítko jak je.
+ */
+export function stampForRun(
+  stamp: OfficialStamp | null,
+  runId: number | null,
+): OfficialStamp | null {
+  if (runId == null) return stamp;
+  return stamp && stamp.run === runId ? stamp : null;
+}
+
+/**
+ * Smí se ukázat oficiální výsledky ročníku (`/results/<rok>`)? Ostrý ročník jen s řádky
+ * v `mcvv_time` (ty vzniknou až zveřejněním po kontrole hlavním rozhodčím), test (`?test=1`)
+ * jen po zveřejnění v tomtéž běhu testu – stejná brána jako ostře, nic se neobchází.
+ */
+export function officialResultsVisible(
+  input:
+    | { test: false; existingResults: number }
+    | { test: true; published: OfficialStamp | null; runId: number | null },
+): boolean {
+  if (!input.test) return input.existingResults > 0;
+  return input.runId != null && stampForRun(input.published, input.runId) !== null;
+}
+
 export function officialResultsPath(year: number): `/results/${number}` {
   return `/results/${year}`;
 }

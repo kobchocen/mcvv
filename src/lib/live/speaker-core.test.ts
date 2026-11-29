@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   beats,
   buildSearchIndex,
+  categoryModalRows,
   categoryState,
   combinedOrder,
   formatMinutes,
@@ -230,4 +231,20 @@ test("search: case and diacritics insensitive, bib prefix, runners without recor
 test("formatMinutes", () => {
   assert.equal(formatMinutes(618), "10:18");
   assert.equal(formatMinutes(5), "0:05");
+});
+
+test("categoryModalRows: všichni se záznamem i ti před startem, nejen top 10", () => {
+  const now = T0 + 4000;
+  const runners = [];
+  for (let i = 1; i <= 12; i += 1) {
+    runners.push(runner(i, 0, { fin: 1000 + i }));
+  }
+  runners.push(runner(20, 5000)); // ještě nestartoval
+  const rows = categoryModalRows(runners, now);
+  assert.equal(rows.length, 13);
+  assert.equal(rows[0]?.runner.bib, 1);
+  assert.equal(rows[11]?.runner.bib, 12);
+  assert.equal(rows[12]?.runner.bib, 20);
+  assert.equal(rows[0]?.rank, 1);
+  assert.equal(rows[12]?.rank, null);
 });

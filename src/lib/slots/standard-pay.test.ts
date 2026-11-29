@@ -35,6 +35,7 @@ test("only unpaid paid-fee standard entries need the doplatek", () => {
   assert.equal(needsStandardPayment({ ...base, fee: 0 }), false); // startovné zdarma
   assert.equal(needsStandardPayment({ ...base, paid: 300 }), false);
   assert.equal(needsStandardPayment({ ...base, status: 3 }), false);
+  assert.equal(needsStandardPayment({ ...base, status: 6, paid: 100 }), true);
   assert.equal(needsStandardPayment({ ...base, status: 0 }), false);
   assert.equal(needsStandardPayment({ ...base, paid: 100 }), true); // částečně zaplaceno
 });

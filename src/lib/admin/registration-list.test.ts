@@ -38,8 +38,18 @@ describe("admin entry list formatting", () => {
 
   it("maps every entry status to a badge tone", () => {
     assert.deepEqual(
-      [0, 1, 2, 3, 4, 5, null, 9].map((status) => entryStatusTone(status)),
-      ["cancelled", "empty", "unpaid", "paid", "overpaid", "confirmed", "unknown", "unknown"],
+      [0, 1, 2, 3, 4, 5, 6, null, 9].map((status) => entryStatusTone(status)),
+      [
+        "cancelled",
+        "empty",
+        "unpaid",
+        "paid",
+        "overpaid",
+        "confirmed",
+        "partial",
+        "unknown",
+        "unknown",
+      ],
     );
   });
 });

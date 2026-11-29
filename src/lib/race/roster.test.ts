@@ -93,6 +93,7 @@ const lines: Line[] = [
 const payments = [
   { year: YEAR, registrationId: "1", amount: 300 },
   { year: YEAR, registrationId: "2", amount: 100 },
+  { year: YEAR, registrationId: "4", amount: 300 },
   { year: YEAR, registrationId: "005", amount: 300 },
 ];
 
@@ -128,7 +129,12 @@ const fake = {
           ...reg,
           lines: lines
             .filter((line) => line.registrationId === reg.id)
-            .map((line) => ({ entryFee: line.entryFee, category: { entryFee: 300 } })),
+            .map((line) => ({
+              runnerId: line.runnerId,
+              entryFee: line.entryFee,
+              created: null,
+              category: { entryFee: 300 },
+            })),
         })),
   },
   payment: {

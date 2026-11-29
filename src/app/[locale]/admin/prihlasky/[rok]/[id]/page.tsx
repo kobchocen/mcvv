@@ -16,6 +16,7 @@ import {
 import { entryPrices } from "@/lib/slots/core";
 import { loadSlots } from "@/lib/slots/load";
 import { canCancelRegistration } from "@/lib/entries/empty-registrations";
+import { paidRunnerIdSet, allocatePayments } from "@/lib/entries/line-payment";
 import { ENTRY_STATUS } from "@/lib/entries/status";
 import { freeAutoConfirmedIds, showFreeAutoBadge } from "@/lib/entries/auto-confirm";
 import { registrationFee } from "@/lib/entries/fee-total";
@@ -207,6 +208,17 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
   const internalNote = showInternalNote(registration.note, year, !!thread);
   const fee = registration.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
   const paid = relatedPayments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
+  const paidIds = paidRunnerIdSet(
+    allocatePayments(
+      registration.lines.map((line) => ({
+        runnerId: line.runnerId,
+        fee: line.entryFee ?? 0,
+        created: line.created,
+      })),
+      paid,
+    ),
+  );
+
   const receiptReady = isReceiptEligible({
     status: registration.status,
     lineCount: registration.lines.length,
@@ -236,7 +248,9 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
                       ? copy("status4")
                       : registration.status === 5
                         ? copy("status5")
-                        : "—"}
+                        : registration.status === 6
+                          ? copy("status6")
+                          : "—"}
             {showFreeAutoBadge({
               status: registration.status,
               fee,
@@ -458,7 +472,7 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
           </div>
           <McvvAdminPartnerOptions options={partnerOptions}>
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[60rem] border-collapse text-left text-sm">
+              <table className="w-full min-w-[66rem] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
                     <th className="py-2 pr-3">{copy("regsName")}</th>
@@ -466,6 +480,7 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
                     <th className="py-2 pr-3">{copy("regsClub")}</th>
                     <th className="py-2 pr-3">{copy("regsCategory")}</th>
                     <th className="py-2 pr-3">{copy("regsFee")}</th>
+                    <th className="py-2 pr-3">{copy("regsPaid")}</th>
                     <th className="py-2 pr-3">{copy("regsBib")}</th>
                     <th className="py-2 pr-3">{copy("sexChangeSex")}</th>
                     <th className="py-2 pr-3">{nationalityOptions.label}</th>
@@ -482,6 +497,17 @@ export default async function AdminRegistrationDetailPage({ params, searchParams
                       </td>
                       <td className="py-2.5 pr-3">{line.category.name}</td>
                       <td className="py-2.5 pr-3">{line.entryFee ?? ""}</td>
+                      <td className="py-2.5 pr-3">
+                        <span
+                          className={
+                            paidIds.has(line.runnerId)
+                              ? "text-emerald-700 dark:text-emerald-300"
+                              : "text-red-700 dark:text-red-300"
+                          }
+                        >
+                          {paidIds.has(line.runnerId) ? copy("runnerPaid") : copy("runnerUnpaid")}
+                        </span>
+                      </td>
                       <td className="py-2.5 pr-3">{line.bib ?? ""}</td>
                       <td className="py-2.5 pr-3">
                         <span className="mr-2">

@@ -32,7 +32,10 @@ export type StandardPayCandidate = {
 /** Nezaplacená (stav 2) placená standardní přihláška se zbývající částkou. */
 export function needsStandardPayment(c: StandardPayCandidate): boolean {
   return (
-    c.status === ENTRY_STATUS.unpaid && c.fee > 0 && c.fee - c.paid > 0 && isStandardSlot(c.slot)
+    (c.status === ENTRY_STATUS.unpaid || c.status === ENTRY_STATUS.partial) &&
+    c.fee > 0 &&
+    c.fee - c.paid > 0 &&
+    isStandardSlot(c.slot)
   );
 }
 

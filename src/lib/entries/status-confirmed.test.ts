@@ -9,9 +9,11 @@ import { test } from "node:test";
 import { ENTRY_STATUS } from "./status-codes";
 import { nextStatus } from "./status";
 
-test("potvrzená + přidaný běžec → nedoplaceno (i když byla potvrzená)", () => {
-  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, true), ENTRY_STATUS.unpaid);
-  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, false), ENTRY_STATUS.unpaid);
+test("potvrzená + přidaný běžec → částečně zaplacená (zaplacení běžci zůstávají)", () => {
+  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, true), ENTRY_STATUS.partial);
+  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 250, false), ENTRY_STATUS.partial);
+  assert.equal(nextStatus(ENTRY_STATUS.confirmed, 2, 500, 0, true), ENTRY_STATUS.unpaid);
+  assert.equal(nextStatus(ENTRY_STATUS.unpaid, 2, 500, 250), ENTRY_STATUS.partial);
 });
 
 test("dřív potvrzená po doplacení → zase Potvrzená (5), ne Zaplacená", () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 
+import { ConfirmSubmitButton } from "@/components/molecules/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { getAccess, requireSection } from "@/lib/admin/access";
 import { McvvAdminSectionFrame } from "@/components/organisms/mcvv-admin-section-frame";
@@ -17,7 +18,7 @@ import { latePaymentPending } from "@/lib/cron/cadence";
 import { nextBankCheck } from "@/lib/cron/cadence-core";
 import { fioMode, paymentsDryRun } from "@/lib/payments/job";
 import { REASON_LABELS, type BankTxReason } from "@/lib/payments/match";
-import { loadCancelledEntryRefunds } from "@/lib/payments/refunds";
+import { formatRefundKc, loadEntryRefunds, refundStatusLabel } from "@/lib/payments/refunds";
 
 type PageProps = Readonly<{ params: Promise<{ locale: string }> }>;
 
@@ -68,7 +69,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
     }),
     prisma.jobRun.findMany({ where: { job: "payments" }, orderBy: { id: "desc" }, take: 5 }),
     prisma.bankTx.count({ where: { status: "dry_run" } }),
-    loadCancelledEntryRefunds(),
+    loadEntryRefunds(),
   ]);
   // Poslední / další kontrola banky (část 8): dotaz na Fio a adaptivní interval cronu (část 6).
   const now = new Date();
@@ -84,6 +85,12 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
   // Platby na zrušené přihlášky mají vlastní sekci (k vrácení); zrušenou přihlášku nelze obnovit.
   const cancelledTx = unmatchedAll.filter((tx) => tx.reason === "cancelled");
   const unmatched = unmatchedAll.filter((tx) => tx.reason !== "cancelled");
+  const entryRefundKeys = new Set(entryRefunds.map((row) => `${row.year}:${row.registrationId}`));
+  // Přeplatek už uvedený u přihlášky v bloku „K vrácení“ se v „Přeplatcích“ neopakuje.
+  const overpaidOnly = overpaid.filter((tx) => {
+    if (tx.year == null || tx.registrationId == null) return true;
+    return !entryRefundKeys.has(`${tx.year}:${tx.registrationId}`);
+  });
   const lastOk = lastRuns.find((r) => r.ok);
   const access = await getAccess();
 
@@ -95,8 +102,8 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
           access.v2
             ? [
                 { id: "nesparovane", label: "Nespárované" },
-                { id: "preplatky", label: "Přeplatky" },
-                { id: "zrusene", label: "Zrušené – k vrácení" },
+                { id: "preplatky", label: "Přeplatky na pohybu" },
+                { id: "zrusene", label: "K vrácení" },
                 { id: "sparovane", label: "Poslední spárované" },
               ]
             : null
@@ -201,7 +208,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
           </div>
 
           <h2 id="preplatky" className="mt-10 scroll-mt-16 font-display text-2xl font-semibold">
-            Přeplatky k vrácení ({overpaid.length})
+            Přeplatky k vrácení ({overpaidOnly.length})
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
@@ -216,7 +223,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                 </tr>
               </thead>
               <tbody>
-                {overpaid.map((tx) => (
+                {overpaidOnly.map((tx) => (
                   <tr key={tx.id} className="border-b border-race-line/50">
                     <td className={td}>{fmtDate(tx.date)}</td>
                     <td className={td}>
@@ -242,50 +249,83 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
           </div>
 
           <h2 id="zrusene" className="mt-10 scroll-mt-16 font-display text-2xl font-semibold">
-            Platby na zrušené přihlášky – k vrácení ({cancelledTx.length + entryRefunds.length})
+            K vrácení ({cancelledTx.length + entryRefunds.length})
           </h2>
           <p className="mt-2 text-sm text-race-muted">
-            Zrušená přihláška se neobnovuje. Peníze vraťte na protiúčet a označte „Vráceno“. Pokud
-            plátce jen zadal špatný VS, přiřaďte platbu ke správné přihlášce.
+            Odhlášky a přeplatky, u kterých je co vracet. Peníze vraťte na protiúčet a označte
+            „Vráceno“. Platba, která přišla až po zrušení přihlášky, sem patří zvlášť (lze ji i
+            přiřadit k jiné přihlášce, pokud šlo o chybný VS).
+          </p>
+          <p className="mt-2 flex flex-wrap gap-3 text-sm">
+            <a
+              href="/api/admin/platby/refunds.csv"
+              className="font-medium text-race-accent hover:underline"
+              data-testid="refunds-csv"
+            >
+              Stáhnout CSV
+            </a>
+            <a
+              href="/api/admin/platby/refunds.abo"
+              className="font-medium text-race-accent hover:underline"
+              data-testid="refunds-abo"
+            >
+              Stáhnout ABO pro Fio
+            </a>
           </p>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
+            <table className="w-full min-w-[72rem] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
-                  <th className={th}>Datum</th>
                   <th className={th}>Přihláška</th>
-                  <th className={th}>Částka</th>
-                  <th className={th}>Protistrana / e-mail</th>
+                  <th className={th}>Kontakt</th>
+                  <th className={th}>Zaplaceno</th>
+                  <th className={th}>Poplatek</th>
+                  <th className={th}>K vrácení</th>
+                  <th className={th}>Protiúčet</th>
+                  <th className={th}>Datum odhlášky</th>
+                  <th className={th}>Stav</th>
                   <th className={th}>Akce</th>
                 </tr>
               </thead>
               <tbody>
                 {cancelledTx.length + entryRefunds.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-6 text-race-muted">
+                    <td colSpan={9} className="py-6 text-race-muted">
                       Nic k vrácení.
                     </td>
                   </tr>
                 ) : null}
                 {cancelledTx.map((tx) => (
                   <tr key={`tx-${tx.id}`} className="border-b border-race-line/50">
-                    <td className={td}>{fmtDate(tx.date)}</td>
                     <td className={td}>
-                      {tx.year}/{tx.registrationId ?? "–"} (platba po zrušení)
+                      {tx.year}/{tx.registrationId ?? "–"}
+                    </td>
+                    <td className={td}>
+                      {tx.counterName ?? "–"}
+                      {tx.message ? <div className="text-race-muted">{tx.message}</div> : null}
                     </td>
                     <td className={td}>
                       {Number(tx.amount)} {tx.currency}
                     </td>
+                    <td className={td}>–</td>
                     <td className={td}>
-                      {tx.counterName ?? ""} {tx.counterAccount ? `(${tx.counterAccount})` : ""}
-                      {tx.message ? <div className="text-race-muted">{tx.message}</div> : null}
+                      {Number(tx.amount)} {tx.currency}
                     </td>
+                    <td className={td}>{tx.counterAccount ?? "–"}</td>
+                    <td className={td}>{fmtDate(tx.date)}</td>
+                    <td className={td}>Platba po zrušení</td>
                     <td className={td}>
                       <form action={refundCancelledBankTx}>
                         <input type="hidden" name="id" value={tx.id} />
-                        <Button type="submit" size="sm" variant="outline">
+                        <ConfirmSubmitButton
+                          size="sm"
+                          variant="outline"
+                          title="Označit platbu jako vrácenou?"
+                          description="Potvrďte, že částka už byla odeslána na protiúčet."
+                          confirmLabel="Vráceno"
+                        >
                           Vráceno
-                        </Button>
+                        </ConfirmSubmitButton>
                       </form>
                       <form
                         action={assignBankTx}
@@ -312,20 +352,45 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                     key={`reg-${r.year}-${r.registrationId}`}
                     className="border-b border-race-line/50"
                   >
-                    <td className={td}>{fmtTime(r.autoCancelledAt)}</td>
                     <td className={td}>
-                      {r.year}/{r.registrationId} (zaplaceno jen částečně, zrušeno automaticky)
+                      {r.year}/{r.registrationId}
+                      {r.name ? <div className="text-race-muted">{r.name}</div> : null}
                     </td>
-                    <td className={td}>{r.paid} Kč</td>
                     <td className={td}>{r.email ?? "–"}</td>
+                    <td className={td}>{formatRefundKc(r.paid)}</td>
+                    <td className={td}>{formatRefundKc(r.fee)}</td>
+                    <td className={td}>{formatRefundKc(r.refund)}</td>
+                    <td className={td}>
+                      {r.counterAccount ?? "–"}
+                      {r.counterName ? (
+                        <div className="text-race-muted">{r.counterName}</div>
+                      ) : null}
+                    </td>
+                    <td className={td}>{fmtTime(r.withdrawnAt)}</td>
+                    <td className={td}>
+                      {refundStatusLabel(r.status, "cs")}
+                      {r.kind === "overpay"
+                        ? " · přeplatek"
+                        : r.kind === "empty"
+                          ? " · bez běžců"
+                          : r.autoCancelled
+                            ? " · auto-storno"
+                            : " · odhláška"}
+                    </td>
                     <td className={td}>
                       <form action={markEntryRefunded}>
                         <input type="hidden" name="year" value={r.year} />
                         <input type="hidden" name="registrationId" value={r.registrationId} />
-                        <input type="hidden" name="amount" value={r.paid} />
-                        <Button type="submit" size="sm" variant="outline">
+                        <input type="hidden" name="amount" value={r.refund} />
+                        <ConfirmSubmitButton
+                          size="sm"
+                          variant="outline"
+                          title="Označit jako vrácené?"
+                          description={`Potvrďte, že ${formatRefundKc(r.refund)} už bylo odesláno na protiúčet u přihlášky ${r.year}/${r.registrationId}.`}
+                          confirmLabel="Vráceno"
+                        >
                           Vráceno
-                        </Button>
+                        </ConfirmSubmitButton>
                       </form>
                     </td>
                   </tr>

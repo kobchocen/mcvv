@@ -75,7 +75,6 @@ const ROW = {
 describe("office prints", () => {
   it("fits the categories and the signature sheet on one A4 page each", async () => {
     const { fonts, logos } = await assets();
-    const prizes = prizeCategories(CATEGORIES, SETTINGS);
     const rows = CATEGORIES.map((category) => ({
       id: category.id,
       name: category.name,
@@ -88,21 +87,38 @@ describe("office prints", () => {
       prizes: [],
     }));
     assert.equal(pages(renderCategoriesPdf(rows, META, fonts, logos)), 1);
+    const withSeventy = [
+      ...CATEGORIES,
+      { id: "M4", name: "muži nad 70 let", age: 70, sex: "M", sort: 4 },
+      { id: "F4", name: "ženy nad 70 let", age: 70, sex: "F", sort: 14 },
+    ];
+    const sheetMeta = {
+      ...META,
+      banner: signatureBanner(META.year, META.raceDate),
+      source: "Jména z oficiálních výsledků ročníku.",
+    };
     const sheet = renderPrizeSignaturesPdf(
-      buildSignaturePages(prizes, [
+      buildSignaturePages(prizeCategories(withSeventy, SETTINGS), [
         { categoryId: "M0", time: 900, name: "Kovář Jáchym", club: "K.O.B. Choceň" },
         { categoryId: "M0", time: 900, name: "Novák Petr", club: "AC Pardubice" },
       ]),
-      {
-        ...META,
-        banner: signatureBanner(META.year, META.raceDate),
-        source: "Jména z oficiálních výsledků ročníku.",
-      },
+      sheetMeta,
       fonts,
       logos,
     );
-    assert.equal(pages(sheet), 2);
+    assert.equal(pages(sheet), 1);
     assert.match(Buffer.from(sheet).toString("latin1"), /Identity-H/);
+    assert.equal(
+      pages(
+        renderPrizeSignaturesPdf(
+          buildSignaturePages(prizeCategories(withSeventy, SETTINGS), null),
+          { ...sheetMeta, source: "Arch bez jmen, k ručnímu vyplnění." },
+          fonts,
+          logos,
+        ),
+      ),
+      1,
+    );
     assert.equal(
       pages(renderPrizeSignaturesPdf([], { ...META, banner: "", source: "" }, fonts, logos)),
       1,

@@ -58,7 +58,7 @@ const PRIZE_CARDS: PrintCard[] = [
   {
     id: "podpisy",
     title: "Podpisový arch finančních odměn",
-    hint: "A4, muži a ženy každý na vlastní straně: pořadí, odměna, jméno a podpis. Jména se doplní z výsledků, pokud už jsou k dispozici.",
+    hint: "1 strana A4, dva sloupce (muži vlevo, ženy vpravo): pořadí, odměna, jméno a podpis. Jména se doplní z výsledků, pokud už jsou k dispozici.",
     needsPrizes: true,
     extra: (
       <label className="flex items-center gap-2 text-sm">

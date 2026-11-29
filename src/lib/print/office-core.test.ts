@@ -190,7 +190,7 @@ describe("signature sheet", () => {
     );
   });
 
-  it("puts men and women on separate pages, ranks by time and flags ties", () => {
+  it("groups men and women separately, ranks by time and flags ties", () => {
     const all = [
       ...CATEGORIES,
       { id: "D", name: "muži nad 60 let", age: 60, sex: "M", sort: 4 },

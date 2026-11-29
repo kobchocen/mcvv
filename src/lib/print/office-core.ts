@@ -322,7 +322,6 @@ export type SignatureRow = {
   place: number;
   amount: number;
   name: string | null;
-  club: string | null;
   /** Stejný čas jako sousední řádek (dělené místo – rozhodne hlavní rozhodčí). */
   tie: boolean;
 };
@@ -333,7 +332,7 @@ export type SignaturePage = { sex: "M" | "F"; blocks: SignatureBlock[] };
 const NAME_COLLATOR = new Intl.Collator("cs", { sensitivity: "base" });
 
 /**
- * Podpisový arch: muži a ženy každý na vlastní straně, uvnitř v pořadí odměn.
+ * Podpisový arch: muži a ženy zvlášť (v PDF dva sloupce na jedné A4), uvnitř v pořadí odměn.
  * Jména z výsledků podle času; bez výsledků zůstane řádek prázdný na ruční vyplnění.
  */
 export function buildSignaturePages(
@@ -370,7 +369,6 @@ export function buildSignaturePages(
               place: index + 1,
               amount,
               name: entry?.name ?? null,
-              club: entry?.club ?? null,
               tie,
             };
           }),

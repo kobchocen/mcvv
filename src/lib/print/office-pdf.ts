@@ -5,7 +5,7 @@
  * 1. Seznam přihlášek (hlavička přihlášky + přihlášení běžci)
  * 2. Abecední seznam závodníků
  * 3. Kategorie s ročníky narození (1 strana A4)
- * 4. Podpisový arch finančních odměn (A4, muži a ženy každý na vlastní straně)
+ * 4. Podpisový arch finančních odměn (1 strana A4, muži vlevo, ženy vpravo)
  * 6c. Obálka A4 na hotovost (šablona + souhrn bankovek)
  */
 import { jsPDF } from "jspdf";
@@ -526,8 +526,12 @@ export function renderCategoriesPdf(
 // ---------------------------------------------------------------------------
 
 const SEX_TITLE: Record<"M" | "F", string> = { M: "Muži", F: "Ženy" };
-const SIGN_ROW = 9.2;
-const SIGN_BAR = 6.6;
+const SIGN_ROW = 8.6;
+const SIGN_BAR = 5.8;
+const SIGN_SEX = 6.4;
+const SIGN_MIN_ROW = 7.2;
+const SIGN_GUTTER = 4;
+const SIGN_LINE: Rgb = [150, 168, 156];
 const WARN: Rgb = [177, 61, 12];
 
 export type SignatureSheetMeta = OfficeMeta & {
@@ -537,7 +541,108 @@ export type SignatureSheetMeta = OfficeMeta & {
   source: string;
 };
 
-/** Podpisový arch: muži a ženy každý na vlastní straně, jména z výsledků nebo prázdné řádky. */
+function fitLine(doc: jsPDF, text: string, maxWidth: number, size: number, bold = false): string {
+  doc.setFont(FONT, bold ? "bold" : "normal");
+  doc.setFontSize(size);
+  if (doc.getTextWidth(text) <= maxWidth) return text;
+  let out = text;
+  while (out.length > 1 && doc.getTextWidth(`${out}…`) > maxWidth) out = out.slice(0, -1);
+  return `${out.trimEnd()}…`;
+}
+
+function signatureColumnHeight(page: SignaturePage, rowH: number, barH: number): number {
+  const rows = page.blocks.reduce((sum, block) => sum + block.rows.length, 0);
+  return SIGN_SEX + 5 + page.blocks.length * barH + rows * rowH;
+}
+
+/**
+ * Jeden sloupec (muži nebo ženy): pořadí, odměna, jméno, podpis.
+ * `wide` je celá šířka stránky, když je jen jedno pohlaví.
+ */
+function drawSignatureColumn(
+  doc: jsPDF,
+  page: SignaturePage,
+  left: number,
+  width: number,
+  top: number,
+  rowH: number,
+  barH: number,
+  wide: boolean,
+) {
+  const right = left + width;
+  const colPlace = left + 2;
+  const colAmount = wide ? left + 44 : left + 24;
+  const colName = wide ? left + 50 : left + 26;
+  const colSign = wide ? left + 118 : right - 27;
+  const nameMax = colSign - 2 - colName;
+  let y = top;
+  doc.setFillColor(...INK);
+  doc.rect(left, y, width, SIGN_SEX, "F");
+  put(doc, SEX_TITLE[page.sex].toLocaleUpperCase("cs"), left + width / 2, y + SIGN_SEX / 2 + 1.4, {
+    size: 9.5,
+    bold: true,
+    color: WHITE,
+    align: "center",
+  });
+  y += SIGN_SEX + 3.6;
+  put(doc, "pořadí", colPlace, y, { size: 6.6, color: MUTED });
+  put(doc, "odměna", colAmount, y, { size: 6.6, color: MUTED, align: "right" });
+  put(doc, "jméno", colName, y, { size: 6.6, color: MUTED });
+  put(doc, "podpis", colSign, y, { size: 6.6, color: MUTED });
+  y += 1.8;
+  const placeSize = wide ? 9 : 8;
+  const nameSize = wide ? 9 : 8;
+  for (const block of page.blocks) {
+    doc.setFillColor(...INK);
+    doc.rect(left, y, width, barH, "F");
+    const label = fitLine(
+      doc,
+      block.name.toLocaleUpperCase("cs"),
+      width - 4,
+      wide ? 9.5 : 7.8,
+      true,
+    );
+    put(doc, label, left + width / 2, y + barH / 2 + 1.3, {
+      size: wide ? 9.5 : 7.8,
+      bold: true,
+      color: WHITE,
+      align: "center",
+    });
+    y += barH;
+    for (const row of block.rows) {
+      const base = y + rowH - 2.4;
+      put(doc, wide ? `${row.place}. místo` : `${row.place}.`, colPlace, base, { size: placeSize });
+      put(doc, formatKc(row.amount), colAmount, base, {
+        size: placeSize,
+        bold: true,
+        align: "right",
+      });
+      if (row.name) {
+        put(doc, fitLine(doc, row.name, nameMax, nameSize, true), colName, base, {
+          size: nameSize,
+          bold: true,
+        });
+      }
+      if (row.tie) {
+        put(doc, "shodný čas", colSign, y + 2.2, {
+          size: 5,
+          bold: true,
+          color: WARN,
+        });
+      }
+      doc.setDrawColor(...SIGN_LINE);
+      doc.setLineWidth(0.25);
+      doc.setLineDashPattern([0.55, 0.8], 0);
+      if (!row.name) doc.line(colName, base + 1.1, colSign - 2, base + 1.1);
+      doc.line(colSign, base + 1.1, right - 0.6, base + 1.1);
+      doc.setLineDashPattern([], 0);
+      y += rowH;
+    }
+  }
+  return y;
+}
+
+/** Podpisový arch: muži vlevo a ženy vpravo na jedné A4, jména z výsledků nebo prázdné řádky. */
 export function renderPrizeSignaturesPdf(
   pages: readonly SignaturePage[],
   meta: SignatureSheetMeta,
@@ -546,93 +651,51 @@ export function renderPrizeSignaturesPdf(
 ): Uint8Array {
   const title = "Podpisový arch – finanční odměny";
   const doc = createDoc(fonts, title);
-  const colPlace = MARGIN + 4;
-  const colAmount = MARGIN + 46;
-  const colName = MARGIN + 52;
-  const colSign = MARGIN + 124;
-  const right = PAGE_W - MARGIN;
   if (pages.length === 0) {
     header(doc, meta, title, logos, true);
     put(doc, "Ročník nemá nastavené finanční odměny.", MARGIN, 50, { size: 11, color: MUTED });
     footers(doc, meta, `Finanční odměny ${meta.year} · podle nastavení ročníku`);
     return output(doc);
   }
-  pages.forEach((page, pageIndex) => {
-    if (pageIndex > 0) doc.addPage();
-    const heading = `${title} · ${SEX_TITLE[page.sex]}`;
-    let y = header(doc, meta, heading, logos, true) + 5;
-    doc.setFillColor(...INK);
-    doc.rect(MARGIN, y, CONTENT_W, 9, "F");
-    put(doc, meta.banner, PAGE_W / 2, y + 6.1, {
-      size: 11.5,
-      bold: true,
-      color: WHITE,
-      align: "center",
-    });
-    y += 14.5;
-    put(
-      doc,
-      "Svým podpisem níže potvrzuji, že jsem od pořadatele závodu obdržel(a) finanční odměnu v uvedené výši.",
-      PAGE_W / 2,
-      y,
-      { size: 8.6, align: "center" },
-    );
-    y += 7;
-    put(doc, "pořadí", colPlace, y, { size: 7.5, color: MUTED });
-    put(doc, "odměna", colAmount, y, { size: 7.5, color: MUTED, align: "right" });
-    put(doc, "jméno", colName, y, { size: 7.5, color: MUTED });
-    put(doc, "podpis", colSign, y, { size: 7.5, color: MUTED });
-    y += 2;
-    for (const block of page.blocks) {
-      doc.setFillColor(...INK);
-      doc.rect(MARGIN, y, CONTENT_W, SIGN_BAR, "F");
-      put(doc, block.name.toLocaleUpperCase("cs"), PAGE_W / 2, y + SIGN_BAR / 2 + 1.5, {
-        size: 10.5,
-        bold: true,
-        color: WHITE,
-        align: "center",
-      });
-      y += SIGN_BAR;
-      for (const row of block.rows) {
-        const base = y + SIGN_ROW - 2.6;
-        put(doc, `${row.place}. místo`, colPlace, base, { size: 10 });
-        put(doc, formatKc(row.amount), colAmount, base, { size: 10, bold: true, align: "right" });
-        if (row.name) {
-          put(doc, row.name, colName, base, { size: 10, bold: true });
-          doc.setFont(FONT, "bold");
-          doc.setFontSize(10);
-          const nameW = doc.getTextWidth(row.name);
-          if (row.club && row.club.trim() && row.club !== "—") {
-            doc.setFont(FONT, "normal");
-            doc.setFontSize(7.2);
-            const room = colSign - 3 - (colName + nameW + 2);
-            let club = row.club;
-            while (club.length > 1 && doc.getTextWidth(club) > room) club = club.slice(0, -1);
-            if (club !== row.club) club = `${club.trimEnd()}…`;
-            if (room > 8) {
-              put(doc, club, colName + nameW + 2, base, { size: 7.2, color: MUTED });
-            }
-          }
-          if (row.tie) {
-            put(doc, "shodný čas", colSign - 3, y + 2.6, {
-              size: 6,
-              bold: true,
-              color: WARN,
-              align: "right",
-            });
-          }
-        }
-        doc.setDrawColor(150, 168, 156);
-        doc.setLineWidth(0.25);
-        doc.setLineDashPattern([0.6, 0.9], 0);
-        doc.line(colName, base + 1.2, colSign - 3, base + 1.2);
-        doc.line(colSign, base + 1.2, right, base + 1.2);
-        doc.setLineDashPattern([], 0);
-        y += SIGN_ROW;
-      }
-    }
-    put(doc, meta.source, MARGIN, Math.min(y + 6, PAGE_H - 16), { size: 7.2, color: MUTED });
+  let y = header(doc, meta, title, logos, true) + 4;
+  doc.setFillColor(...INK);
+  doc.rect(MARGIN, y, CONTENT_W, 8, "F");
+  put(doc, meta.banner, PAGE_W / 2, y + 5.6, {
+    size: 11,
+    bold: true,
+    color: WHITE,
+    align: "center",
   });
+  y += 12.5;
+  put(
+    doc,
+    "Svým podpisem níže potvrzuji, že jsem od pořadatele závodu obdržel(a) finanční odměnu v uvedené výši.",
+    PAGE_W / 2,
+    y,
+    { size: 8, align: "center" },
+  );
+  y += 5;
+  const bottom = PAGE_H - 22;
+  const columns = pages.length >= 2;
+  const colW = columns ? (CONTENT_W - SIGN_GUTTER) / 2 : CONTENT_W;
+  let rowH = SIGN_ROW;
+  const needed = Math.max(...pages.map((page) => signatureColumnHeight(page, rowH, SIGN_BAR)));
+  if (y + needed > bottom) {
+    const rows = Math.max(
+      ...pages.map((page) => page.blocks.reduce((sum, block) => sum + block.rows.length, 0)),
+      1,
+    );
+    const bars = Math.max(...pages.map((page) => page.blocks.length), 0);
+    const leftover = bottom - y - SIGN_SEX - 5 - bars * SIGN_BAR;
+    rowH = Math.max(SIGN_MIN_ROW, leftover / rows);
+  }
+  if (columns) {
+    drawSignatureColumn(doc, pages[0], MARGIN, colW, y, rowH, SIGN_BAR, false);
+    drawSignatureColumn(doc, pages[1], MARGIN + colW + SIGN_GUTTER, colW, y, rowH, SIGN_BAR, false);
+  } else {
+    drawSignatureColumn(doc, pages[0], MARGIN, colW, y, rowH, SIGN_BAR, true);
+  }
+  put(doc, meta.source, MARGIN, PAGE_H - 19, { size: 7.2, color: MUTED });
   footers(doc, meta, `Finanční odměny ${meta.year} · podle nastavení ročníku`);
   return output(doc);
 }

@@ -32,6 +32,8 @@ jobs:
       - name: Install dependencies and generate Prisma Client
         run: pnpm install --frozen-lockfile
       - run: pnpm verify
+        env:
+          REQUIRE_PDFTOTEXT: "1"
       - name: Check Conventional Commits on the pull request
         if: github.event_name == 'pull_request'
         env:

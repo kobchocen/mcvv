@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 
 import { ConfirmSubmitButton } from "@/components/molecules/confirm-dialog";
+import { McvvRefundQrDialog } from "@/components/organisms/mcvv-refund-qr-dialog";
 import { Button } from "@/components/ui/button";
 import { getAccess, requireSection } from "@/lib/admin/access";
 import { McvvAdminSectionFrame } from "@/components/organisms/mcvv-admin-section-frame";
@@ -18,6 +19,7 @@ import { latePaymentPending } from "@/lib/cron/cadence";
 import { nextBankCheck } from "@/lib/cron/cadence-core";
 import { fioMode, paymentsDryRun } from "@/lib/payments/job";
 import { REASON_LABELS, type BankTxReason } from "@/lib/payments/match";
+import { buildRefundQr } from "@/lib/payments/refund-qr";
 import { formatRefundKc, loadEntryRefunds, refundStatusLabel } from "@/lib/payments/refunds";
 
 type PageProps = Readonly<{ params: Promise<{ locale: string }> }>;
@@ -91,6 +93,29 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
     if (tx.year == null || tx.registrationId == null) return true;
     return !entryRefundKeys.has(`${tx.year}:${tx.registrationId}`);
   });
+  const [cancelledQr, entryQr] = await Promise.all([
+    Promise.all(
+      cancelledTx.map((tx) =>
+        buildRefundQr({
+          amount: Math.round(Number(tx.amount)),
+          counterAccount: tx.counterAccount,
+          year: tx.year,
+          registrationId: tx.registrationId,
+          vs: tx.vs,
+        }),
+      ),
+    ),
+    Promise.all(
+      entryRefunds.map((row) =>
+        buildRefundQr({
+          amount: row.refund,
+          counterAccount: row.counterAccount,
+          year: row.year,
+          registrationId: row.registrationId,
+        }),
+      ),
+    ),
+  ]);
   const lastOk = lastRuns.find((r) => r.ok);
   const access = await getAccess();
 
@@ -295,7 +320,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                     </td>
                   </tr>
                 ) : null}
-                {cancelledTx.map((tx) => (
+                {cancelledTx.map((tx, i) => (
                   <tr key={`tx-${tx.id}`} className="border-b border-race-line/50">
                     <td className={td}>
                       {tx.year}/{tx.registrationId ?? "–"}
@@ -315,18 +340,47 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                     <td className={td}>{fmtDate(tx.date)}</td>
                     <td className={td}>Platba po zrušení</td>
                     <td className={td}>
-                      <form action={refundCancelledBankTx}>
-                        <input type="hidden" name="id" value={tx.id} />
-                        <ConfirmSubmitButton
-                          size="sm"
-                          variant="outline"
-                          title="Označit platbu jako vrácenou?"
-                          description="Potvrďte, že částka už byla odeslána na protiúčet."
-                          confirmLabel="Vráceno"
-                        >
-                          Vráceno
-                        </ConfirmSubmitButton>
-                      </form>
+                      <div className="flex flex-wrap items-start gap-2">
+                        {cancelledQr[i] ? (
+                          <McvvRefundQrDialog
+                            svg={cancelledQr[i]!.svg}
+                            account={cancelledQr[i]!.account}
+                            ibanDisplay={cancelledQr[i]!.ibanDisplay}
+                            amountLabel={`${cancelledQr[i]!.amount} ${tx.currency}`}
+                            vs={cancelledQr[i]!.vs}
+                            message={cancelledQr[i]!.message}
+                          >
+                            <form action={refundCancelledBankTx}>
+                              <input type="hidden" name="id" value={tx.id} />
+                              <ConfirmSubmitButton
+                                size="sm"
+                                variant="outline"
+                                title="Označit platbu jako vrácenou?"
+                                description="Potvrďte, že částka už byla odeslána na protiúčet."
+                                confirmLabel="Vráceno"
+                              >
+                                Vráceno
+                              </ConfirmSubmitButton>
+                            </form>
+                          </McvvRefundQrDialog>
+                        ) : (
+                          <p className="text-xs text-race-muted">
+                            Bez protiúčtu nelze vygenerovat QR.
+                          </p>
+                        )}
+                        <form action={refundCancelledBankTx}>
+                          <input type="hidden" name="id" value={tx.id} />
+                          <ConfirmSubmitButton
+                            size="sm"
+                            variant="outline"
+                            title="Označit platbu jako vrácenou?"
+                            description="Potvrďte, že částka už byla odeslána na protiúčet."
+                            confirmLabel="Vráceno"
+                          >
+                            Vráceno
+                          </ConfirmSubmitButton>
+                        </form>
+                      </div>
                       <form
                         action={assignBankTx}
                         className="mt-2 flex flex-wrap items-center gap-2"
@@ -347,7 +401,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                     </td>
                   </tr>
                 ))}
-                {entryRefunds.map((r) => (
+                {entryRefunds.map((r, i) => (
                   <tr
                     key={`reg-${r.year}-${r.registrationId}`}
                     className="border-b border-race-line/50"
@@ -378,20 +432,51 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                             : " · odhláška"}
                     </td>
                     <td className={td}>
-                      <form action={markEntryRefunded}>
-                        <input type="hidden" name="year" value={r.year} />
-                        <input type="hidden" name="registrationId" value={r.registrationId} />
-                        <input type="hidden" name="amount" value={r.refund} />
-                        <ConfirmSubmitButton
-                          size="sm"
-                          variant="outline"
-                          title="Označit jako vrácené?"
-                          description={`Potvrďte, že ${formatRefundKc(r.refund)} už bylo odesláno na protiúčet u přihlášky ${r.year}/${r.registrationId}.`}
-                          confirmLabel="Vráceno"
-                        >
-                          Vráceno
-                        </ConfirmSubmitButton>
-                      </form>
+                      <div className="flex flex-wrap items-start gap-2">
+                        {entryQr[i] ? (
+                          <McvvRefundQrDialog
+                            svg={entryQr[i]!.svg}
+                            account={entryQr[i]!.account}
+                            ibanDisplay={entryQr[i]!.ibanDisplay}
+                            amountLabel={formatRefundKc(entryQr[i]!.amount)}
+                            vs={entryQr[i]!.vs}
+                            message={entryQr[i]!.message}
+                          >
+                            <form action={markEntryRefunded}>
+                              <input type="hidden" name="year" value={r.year} />
+                              <input type="hidden" name="registrationId" value={r.registrationId} />
+                              <input type="hidden" name="amount" value={r.refund} />
+                              <ConfirmSubmitButton
+                                size="sm"
+                                variant="outline"
+                                title="Označit jako vrácené?"
+                                description={`Potvrďte, že ${formatRefundKc(r.refund)} už bylo odesláno na protiúčet u přihlášky ${r.year}/${r.registrationId}.`}
+                                confirmLabel="Vráceno"
+                              >
+                                Vráceno
+                              </ConfirmSubmitButton>
+                            </form>
+                          </McvvRefundQrDialog>
+                        ) : (
+                          <p className="text-xs text-race-muted">
+                            Bez protiúčtu nelze vygenerovat QR.
+                          </p>
+                        )}
+                        <form action={markEntryRefunded}>
+                          <input type="hidden" name="year" value={r.year} />
+                          <input type="hidden" name="registrationId" value={r.registrationId} />
+                          <input type="hidden" name="amount" value={r.refund} />
+                          <ConfirmSubmitButton
+                            size="sm"
+                            variant="outline"
+                            title="Označit jako vrácené?"
+                            description={`Potvrďte, že ${formatRefundKc(r.refund)} už bylo odesláno na protiúčet u přihlášky ${r.year}/${r.registrationId}.`}
+                            confirmLabel="Vráceno"
+                          >
+                            Vráceno
+                          </ConfirmSubmitButton>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 ))}

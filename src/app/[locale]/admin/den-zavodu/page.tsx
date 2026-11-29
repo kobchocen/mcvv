@@ -5,6 +5,7 @@ import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { canAccess, requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
+import { openableSplitStations } from "@/lib/live/station-links";
 import { Link, type Locale } from "@/i18n/routing";
 
 type PageProps = Readonly<{
@@ -60,16 +61,25 @@ export default async function RaceDayPage({ params }: PageProps) {
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   await requireSection("raceControl.overview", "read");
-  const [showStart, showLive, showSpeaker, showResultboard, showFinish, showOfficial, showCourse] =
-    await Promise.all([
-      canAccess("raceControl.start", "read"),
-      canAccess("raceControl.live", "write"),
-      canAccess("screens.speaker", "read"),
-      canAccess("screens.resultboard", "read"),
-      canAccess("raceControl.finish", "read"),
-      canAccess("raceControl.official", "read"),
-      canAccess("raceControl.course", "read"),
-    ]);
+  const [
+    showStart,
+    showLive,
+    showSpeaker,
+    showResultboard,
+    showFinish,
+    showOfficial,
+    showCourse,
+    splitStations,
+  ] = await Promise.all([
+    canAccess("raceControl.start", "read"),
+    canAccess("raceControl.live", "write"),
+    canAccess("screens.speaker", "read"),
+    canAccess("screens.resultboard", "read"),
+    canAccess("raceControl.finish", "read"),
+    canAccess("raceControl.official", "read"),
+    canAccess("raceControl.course", "read"),
+    openableSplitStations(),
+  ]);
   const copy = await getTranslations({ locale, namespace: "RaceDay" });
 
   const [{ year }, history] = await Promise.all([
@@ -125,7 +135,34 @@ export default async function RaceDayPage({ params }: PageProps) {
           </section>
         ) : null}
 
-        {showFinish || showOfficial || showCourse ? (
+        {showCourse || splitStations.length > 0 ? (
+          <section
+            className="mt-8 grid gap-4 border border-race-line/60 bg-race-surface/40 p-5"
+            data-testid="course-link"
+          >
+            <h2 className="font-display text-xl font-semibold">{copy("courseTitle")}</h2>
+            <p className="text-sm leading-6 text-race-muted">{copy("courseIntro")}</p>
+            <div className="flex flex-wrap gap-3">
+              {showCourse ? (
+                <Link className={buttonClass} href="/admin/den-zavodu/trat">
+                  {copy("courseOpen")}
+                </Link>
+              ) : null}
+              {splitStations.map((station) => (
+                <Link
+                  key={station.code}
+                  className={buttonClass}
+                  href={{ pathname: "/mezicasy", query: { split: station.code } }}
+                  data-testid={`splits-open-${station.code}`}
+                >
+                  {copy("splitsOpenAt", { station: station.label })}
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showFinish || showOfficial ? (
           <section
             className="mt-8 grid gap-4 border border-race-line/60 bg-race-surface/40 p-5"
             data-testid="finish-official-link"
@@ -142,11 +179,6 @@ export default async function RaceDayPage({ params }: PageProps) {
                     {copy("finishPairing")}
                   </Link>
                 </>
-              ) : null}
-              {showCourse ? (
-                <Link className={buttonClass} href="/admin/den-zavodu/trat">
-                  {copy("courseOpen")}
-                </Link>
               ) : null}
               {showOfficial ? (
                 <Link className={buttonClass} href="/admin/den-zavodu/vysledky">

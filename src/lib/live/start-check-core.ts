@@ -1,14 +1,13 @@
-import { FUTURE_SKEW_MS, MAX_AGE_MS, type WebEntry } from "./ingest-core";
+import { FUTURE_SKEW_MS, MAX_AGE_MS } from "./ingest-core";
 import { startInstant } from "./start-time";
-import { isStartStation } from "./stations";
 
 /**
  * Evidence startu (#203) – čistá logika bez DB.
  *
- * Splitmaker na stanovišti „Start“ zadá startovní číslo stejně jako u mezičasů; systém uloží
- * okamžik, kdy číslo odstartovalo. Je to jen evidence (kdo opravdu vyběhl, kandidáti DNS):
- * výsledky s tímhle časem nepracují, dál platí plánovaný start
- * ze startovky. Proto má start vlastní tabulky (`mcvv_start_check`, `mcvv_start_check_entry`)
+ * Startér na obrazovce Start (dříve i splitmaker na stanovišti „Start“ v Mezičasech, zrušeno
+ * v MD-49 bod 26) označí číslo; systém uloží okamžik, kdy číslo odstartovalo. Je to jen
+ * evidence (kdo opravdu vyběhl, kandidáti DNS): výsledky s tímhle časem nepracují, dál platí
+ * plánovaný start ze startovky. Proto má start vlastní tabulky (`mcvv_start_check`, `mcvv_start_check_entry`)
  * a do `mcvv_split` se nikdy nezapisuje.
  */
 
@@ -19,17 +18,6 @@ export const START_OWNING: StartOutcome[] = ["applied"];
 
 export const START_MANUAL_SOURCE = "admin";
 export const START_WEB_SOURCE = "web";
-
-/** Rozdělí dávku z webového klienta na zápisy startu a mezičasů (pořadí zůstává). */
-export function partitionStartEntries(entries: readonly WebEntry[]): {
-  start: WebEntry[];
-  splits: WebEntry[];
-} {
-  const start: WebEntry[] = [];
-  const splits: WebEntry[] = [];
-  for (const entry of entries) (isStartStation(entry.split) ? start : splits).push(entry);
-  return { start, splits };
-}
 
 export type StartCheckResult = { ok: true } | { ok: false; reason: "future" | "stale" };
 

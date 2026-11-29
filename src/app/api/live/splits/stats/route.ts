@@ -7,7 +7,7 @@ import { getAssignedStations } from "@/lib/live/assignment";
 import { stationsForScope } from "@/lib/live/assignment-core";
 import { getStations } from "@/lib/live/race-context";
 import { loadFieldSnapshot } from "@/lib/live/splits-field";
-import { isStationCode, withStart } from "@/lib/live/stations";
+import { isSplitCode } from "@/lib/live/stations";
 import { enterLiveTestContext, getLiveRaceContext } from "@/lib/testmode/run";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
   }
   const split = request.nextUrl.searchParams.get("split");
-  if (!isStationCode(split)) {
+  if (!isSplitCode(split)) {
     return NextResponse.json({ error: "station" }, { status: 422, headers: noStore });
   }
   const [ctx, splitStations, assigned] = await Promise.all([
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     getAssignedStations(session.id),
   ]);
   enterLiveTestContext(ctx);
-  const stations = stationsForScope(splitScope(allows), assigned, withStart(splitStations));
+  const stations = stationsForScope(splitScope(allows), assigned, splitStations);
   if (!stations.some((station) => station.code === split)) {
     return NextResponse.json({ error: "station-not-assigned" }, { status: 403, headers: noStore });
   }

@@ -9,12 +9,9 @@ import {
   publicStations,
   formatStations,
   isSplitCode,
-  isStationCode,
-  isStartStation,
+  LEGACY_START_STATION,
   parseStations,
-  START_STATION,
   webAuthor,
-  withStart,
 } from "./stations";
 
 test("parses code=label lines and ignores junk, duplicates and finish", () => {
@@ -39,23 +36,18 @@ test("round trip, codes and authors", () => {
   assert.equal(webAuthor("3"), "spl3");
 });
 
-test("start station (#203) is not a split code and never comes from live_stations", () => {
-  assert.equal(START_STATION, "0");
-  assert.ok(isStartStation("0"));
-  assert.ok(!isSplitCode(START_STATION));
-  assert.ok(isStationCode("0"));
-  assert.ok(isStationCode("3"));
-  assert.ok(isStationCode("a"));
-  assert.ok(!isStationCode("A"));
-  assert.ok(!isStationCode("10"));
-  // řádek 0=… v nastavení stanovišť se ignoruje
+test("start (#203) is no longer a Mezičasy station (MD-49 bod 26)", () => {
+  assert.equal(LEGACY_START_STATION, "0");
+  assert.ok(!isSplitCode(LEGACY_START_STATION));
+  assert.ok(isSplitCode("3"));
+  assert.ok(isSplitCode("a"));
+  assert.ok(!isSplitCode("A"));
+  assert.ok(!isSplitCode("10"));
+  // řádek 0=… v nastavení stanovišť se ignoruje, Start se do seznamu nikdy nedostane
   assert.deepEqual(parseStations("0=Start\n1=1,3 km"), [
     { code: "1", label: "1,3 km", position: 13, public: true },
   ]);
-  assert.deepEqual(
-    withStart(DEFAULT_STATIONS).map((s) => s.code),
-    ["0", "1", "3"],
-  );
+  assert.ok(!DEFAULT_STATIONS.some((s) => s.code === LEGACY_START_STATION));
 });
 
 test("extended lines (#316): position, public flag, letter codes", () => {

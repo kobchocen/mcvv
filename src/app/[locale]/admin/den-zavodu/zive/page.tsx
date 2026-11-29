@@ -39,7 +39,6 @@ import {
   LIVE_STATIONS_MAX,
   PUBLIC_OUTPUT_SLOTS,
   publicStations,
-  withStart,
 } from "@/lib/live/stations";
 import { getActiveTestRun } from "@/lib/live/test-run";
 import { endTestRunAction } from "@/lib/live/test-run-actions";
@@ -340,7 +339,7 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
                         <strong>{user.name}</strong>{" "}
                         <span className="text-xs text-race-muted">{user.email}</span>
                       </span>
-                      {withStart(stations).map((station) => (
+                      {stations.map((station) => (
                         <label key={station.code} className="flex items-center gap-1.5">
                           <input
                             type="checkbox"

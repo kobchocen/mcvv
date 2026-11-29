@@ -1,3 +1,4 @@
+import type { SectionId } from "@/lib/admin/permissions";
 import { getSession } from "@/lib/auth/session";
 import { NO_STORE } from "@/lib/http/no-store";
 import { testPreviewApiContext } from "@/lib/testmode/preview";
@@ -16,8 +17,9 @@ export async function testPreviewResponse(
   request: Request,
   cache: Cache,
   extra?: () => Promise<boolean>,
+  screen?: SectionId,
 ): Promise<Response> {
-  const ctx = await testPreviewApiContext(extra);
+  const ctx = await testPreviewApiContext(extra, screen);
   if (ctx === 401) return new Response("Unauthorized", { status: 401, headers: NO_STORE });
   if (ctx === 403) return new Response("Forbidden", { status: 403, headers: NO_STORE });
   if (ctx === 404) return new Response("No test running", { status: 404, headers: NO_STORE });

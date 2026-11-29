@@ -1,0 +1,212 @@
+/**
+ * Fronta časů ze Stopek na stanici Čísla (Pavel 29. 11.): obsluha Čísel vidí, ke kterému
+ * kliku se příští opsané číslo napáruje. Jen zobrazení – párování samo je `pairFinish`
+ * (pořadím: n-tý platný klik ↔ n-té platné číslo) a tady se nemění. Čistá logika.
+ */
+import type { FinishIssue, FinishPair } from "./finish-core";
+import type { StationRecord } from "./finish-queue-core";
+
+/** Řádek fronty, jak ho posílá server (`GET /api/live/finish`). */
+export type PairingRow = {
+  /** Pořadí doběhu (1, 2, …). */
+  position: number;
+  /** Klik stopek (ms), null = číslo bez kliku. */
+  punchedAt: number | null;
+  /** Napárované číslo ze serveru, null = klik zatím bez čísla. */
+  bib: number | null;
+  issues: FinishIssue[];
+  /** Id zápisu kliku (UUID z fronty stanice) – stanice podle něj pozná své kliky. */
+  punchKey?: string | null;
+  /** Kód stanice (záložky) Stopek, ze které klik přišel; null = starší klik / ruční. */
+  station?: string | null;
+  /** Obsluha, která klikla (jméno účtu). */
+  operator?: string | null;
+  /** Klik jiné stanice do `DOUBLE_PUNCH_MS` od předchozího – možná dvojí klik (záloha). */
+  maybeDouble?: boolean;
+};
+
+/** Řádek pro obrazovku: navíc číslo, které zařízení ještě neodeslalo, a „příští“. */
+export type PairingViewRow = PairingRow & {
+  /** Číslo z fronty tohoto zařízení, které se na řádek napáruje po odeslání. */
+  pendingBib: number | null;
+  /** Na tenhle klik se napáruje příští zapsané číslo. */
+  next: boolean;
+};
+
+export type PairingView = {
+  rows: PairingViewRow[];
+  /** Pořadí, na které padne příští zapsané číslo. */
+  nextPosition: number;
+  /** Příští číslo zatím nemá klik (Stopky jsou pozadu) – napáruje se, až klik přijde. */
+  waitingForPunch: boolean;
+  /** Kliky, které ještě čekají na číslo (včetně příštího). */
+  unpairedPunches: number;
+};
+
+/**
+ * Dva kliky z různých stanic Stopek blíž než tohle jsou nejspíš jeden běžec (záloha klikla
+ * taky). Jen upozornění na obrazovce – párování je dál počítá jako dva kliky.
+ */
+export const DOUBLE_PUNCH_MS = 1000;
+
+/** Oddělovač kódu stanice v id zápisu (`A7K2~<uuid>`). */
+export const STATION_KEY_SEPARATOR = "~";
+
+/** Kód stanice z id zápisu, nebo null (starší zápis bez kódu, ruční klik). */
+export function stationOfKey(key: string | null | undefined): string | null {
+  if (!key) return null;
+  const match = /^([A-Z0-9]{4})~/.exec(key);
+  return match ? match[1]! : null;
+}
+
+/** Páry ze serveru → řádky fronty (jen co stanice potřebují: čas, číslo, stanice kliku). */
+export function pairingRows(
+  pairs: readonly FinishPair[],
+  operators: ReadonlyMap<string, string> = new Map(),
+): PairingRow[] {
+  let previous: { at: number; ident: string | null } | null = null;
+  return pairs.map((pair) => {
+    const key = pair.punch?.entryKey ?? null;
+    const station = stationOfKey(key);
+    const at = pair.punch?.punchedAt ?? null;
+    const operator = key ? (operators.get(key) ?? null) : null;
+    // stanice = kód záložky, u starších zápisů aspoň obsluha; bez obojího nelze poznat
+    const ident = station ?? operator;
+    const maybeDouble =
+      at !== null &&
+      previous !== null &&
+      at - previous.at < DOUBLE_PUNCH_MS &&
+      ident !== null &&
+      previous.ident !== null &&
+      ident !== previous.ident;
+    if (at !== null) previous = { at, ident };
+    return {
+      position: pair.position,
+      punchedAt: at,
+      bib: pair.bib?.bib ?? null,
+      issues: pair.issues.filter((issue) => issue !== "missing-bib" && issue !== "missing-punch"),
+      punchKey: key,
+      station,
+      operator,
+      maybeDouble,
+    };
+  });
+}
+
+/** Řádek fronty na stanici Stopky: globální pořadí kliků ze všech stanic + napárované číslo. */
+export type WatchQueueRow = {
+  /** Globální pořadí kliku (podle času), u neodeslaného kliku odhad. */
+  position: number;
+  at: number;
+  bib: number | null;
+  /** Klik z této stanice (záložky) – jen ten jde smazat. */
+  own: boolean;
+  /** Id místního záznamu (pro smazání), jen u vlastních. */
+  recordId: string | null;
+  station: string | null;
+  operator: string | null;
+  /** Ještě neodeslaný klik z tohoto zařízení. */
+  pending: boolean;
+  maybeDouble: boolean;
+};
+
+/**
+ * Společná fronta Stopek: kliky všech stanic ze serveru (párování pořadím, beze změny)
+ * a k nim místní neodeslané kliky, vše seřazené podle času a očíslované globálně.
+ */
+export function watchQueue(
+  serverRows: readonly PairingRow[],
+  local: readonly StationRecord[],
+  ownStation: string | null,
+): WatchQueueRow[] {
+  const localById = new Map(local.filter((r) => r.kind === "punch").map((r) => [r.id, r]));
+  const seen = new Set<string>();
+  const rows: Omit<WatchQueueRow, "position">[] = [];
+  for (const row of serverRows) {
+    if (row.punchedAt === null) continue;
+    const key = row.punchKey ?? null;
+    if (key) seen.add(key);
+    const record = key ? localById.get(key) : undefined;
+    if (record && (record.state === "deleted" || record.state === "rejected")) continue;
+    rows.push({
+      at: row.punchedAt,
+      bib: row.bib,
+      own: Boolean(record) || (ownStation !== null && row.station === ownStation),
+      recordId: record?.id ?? null,
+      station: row.station ?? null,
+      operator: row.operator ?? null,
+      pending: false,
+      maybeDouble: Boolean(row.maybeDouble),
+    });
+  }
+  for (const record of localById.values()) {
+    if (seen.has(record.id)) continue;
+    if (record.state !== "pending") continue;
+    rows.push({
+      at: record.at,
+      bib: null,
+      own: true,
+      recordId: record.id,
+      station: ownStation,
+      operator: null,
+      pending: true,
+      maybeDouble: false,
+    });
+  }
+  rows.sort((a, b) => a.at - b.at);
+  return rows.map((row, index) => ({ ...row, position: index + 1 }));
+}
+
+/** Neodeslaná čísla tohoto zařízení v pořadí opsání. */
+export function pendingBibsOf(records: readonly StationRecord[]): number[] {
+  return records
+    .filter((r) => r.kind === "bib" && r.state === "pending" && typeof r.bib === "number")
+    .sort((a, b) => a.at - b.at)
+    .map((r) => r.bib as number);
+}
+
+/**
+ * Promítne neodeslaná čísla zařízení do fronty stejně, jak je spáruje server: čísla
+ * ze serveru obsazují pořadí 1…B, neodeslaná pak B+1…B+L, příští číslo padne na B+L+1.
+ */
+export function projectPairing(
+  serverRows: readonly PairingRow[],
+  pendingBibs: readonly number[],
+): PairingView {
+  const sorted = [...serverRows].sort((a, b) => a.position - b.position);
+  const paired = sorted.filter((row) => row.bib !== null).length;
+  const nextPosition = paired + pendingBibs.length + 1;
+  const rows: PairingViewRow[] = sorted.map((row) => {
+    const offset = row.position - paired - 1;
+    const pendingBib =
+      row.bib === null && offset >= 0 && offset < pendingBibs.length ? pendingBibs[offset]! : null;
+    return { ...row, pendingBib, next: row.position === nextPosition && row.punchedAt !== null };
+  });
+  // neodeslaná čísla nad počet kliků: řádky bez kliku (párování je doplní, až klik přijde)
+  const last = rows.length ? rows[rows.length - 1]!.position : 0;
+  for (let position = Math.max(last, paired) + 1; position < nextPosition; position += 1) {
+    rows.push({
+      position,
+      punchedAt: null,
+      bib: null,
+      issues: [],
+      pendingBib: pendingBibs[position - paired - 1] ?? null,
+      next: false,
+    });
+  }
+  const waitingForPunch = !rows.some((row) => row.next);
+  const unpairedPunches = rows.filter(
+    (row) => row.punchedAt !== null && row.bib === null && row.pendingBib === null,
+  ).length;
+  return { rows, nextPosition, waitingForPunch, unpairedPunches };
+}
+
+/**
+ * Výřez fronty pro mobil (kompaktně nad seznamem): pár řádků před příštím, příští a pár za ním.
+ * Bez příštího kliku konec fronty.
+ */
+export function compactPairing(view: PairingView, before = 1, after = 2): PairingViewRow[] {
+  const index = view.rows.findIndex((row) => row.position === view.nextPosition);
+  const anchor = index === -1 ? view.rows.length : index;
+  return view.rows.slice(Math.max(0, anchor - before), anchor + after + 1);
+}

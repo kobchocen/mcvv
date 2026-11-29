@@ -38,21 +38,21 @@ const box = "grid gap-4 border border-race-line/60 bg-race-surface/40 p-4";
 const legend = "px-1 font-display text-lg font-semibold";
 
 /**
- * Testovací režim závodu (B+, bod 6): zatím jen výchozí hodnoty (otevřené otázky §9 návrhu)
- * a přehled testů ve stínovém ročníku. Spouštění testů zůstává na stránce Živě (#186).
+ * Testovací režim závodu (B+): spuštění / ukončení / likvidace testu, výchozí hodnoty a přehled
+ * testů ve stínovém ročníku. Starý testovací běh (#186) ze stránky Živé výsledky je zrušený.
  */
 export default async function TestModePage({ params, searchParams }: PageProps) {
   const { locale: requestedLocale } = await params;
   const { saved, error, run: runDone, runError } = await searchParams;
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
-  await requireSection("raceControl.live", "read");
+  await requireSection("raceControl.testRun", "read");
   const [t, admin, config, runs, canWrite] = await Promise.all([
     getTranslations({ locale, namespace: "TestMode" }),
     getTranslations({ locale, namespace: "Admin" }),
     loadTestModeConfig(),
     listTestModeRuns(),
-    canAccess("raceControl.live", "write"),
+    canAccess("raceControl.testRun", "write"),
   ]);
   const now = new Date();
   const active = runs.find((run) => run.status === "running" || run.status === "ended") ?? null;

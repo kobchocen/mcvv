@@ -43,7 +43,7 @@ async function back(query: Record<string, string>): Promise<never> {
 
 /** Uloží výchozí hodnoty testovacího režimu (otevřené otázky návrhu §9). */
 export async function saveTestModeConfigAction(formData: FormData): Promise<void> {
-  const session = await requireSection("raceControl.live", "write");
+  const session = await requireSection("raceControl.testRun", "write");
   await withSettingsAudit(
     session,
     "raceday.testmode_config_changed",
@@ -61,7 +61,7 @@ export async function saveTestModeConfigAction(formData: FormData): Promise<void
 
 /** Spustit test teď (T = teď, nula T+1h). */
 export async function startTestModeNowAction(): Promise<void> {
-  const session = await requireSection("raceControl.live", "write");
+  const session = await requireSection("raceControl.testRun", "write");
   const result = await startTestModeRun(session, {
     createdBy: session.name?.trim() || session.email,
     source: "manual",
@@ -71,7 +71,7 @@ export async function startTestModeNowAction(): Promise<void> {
 
 /** Ukončit běžící test hned (zápisy se zamknou, spočítá se report). */
 export async function endTestModeNowAction(formData: FormData): Promise<void> {
-  const session = await requireSection("raceControl.live", "write");
+  const session = await requireSection("raceControl.testRun", "write");
   const id = Number(formData.get("runId"));
   const ok = Number.isInteger(id) && (await endTestModeRun(id, session));
   await back(ok ? { run: "ended" } : { runError: "state" });
@@ -79,7 +79,7 @@ export async function endTestModeNowAction(formData: FormData): Promise<void> {
 
 /** Zlikvidovat data testu hned (stínový ročník a testovací startovka; report zůstává). */
 export async function cleanupTestModeNowAction(formData: FormData): Promise<void> {
-  const session = await requireSection("raceControl.live", "write");
+  const session = await requireSection("raceControl.testRun", "write");
   const id = Number(formData.get("runId"));
   const ok = Number.isInteger(id) && (await cleanupTestModeRun(id, session));
   await back(ok ? { run: "cleaned" } : { runError: "state" });

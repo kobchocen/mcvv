@@ -41,6 +41,7 @@ export type AdminNavLabel =
   | "raceDayOverview"
   | "start"
   | "liveResults"
+  | "testMode"
   | "manualTimes"
   | "finish"
   | "finishStations"
@@ -102,6 +103,7 @@ export type AdminNavHref =
   | "/admin/tisk"
   | "/admin/den-zavodu"
   | "/admin/den-zavodu/start"
+  | "/admin/den-zavodu/test-rezim"
   | "/admin/den-zavodu/zive"
   | "/admin/den-zavodu/zive/casy"
   | "/admin/den-zavodu/zive/cil"
@@ -233,6 +235,13 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
             label: "liveResults",
             href: "/admin/den-zavodu/zive",
             allowed: isStaffRole,
+          },
+          {
+            // Testovací režim B+ (spuštění testu nad produkčními daty): admin a Měření.
+            id: "raceControl.testRun",
+            label: "testMode",
+            href: "/admin/den-zavodu/test-rezim",
+            allowed: isAdmin,
           },
           {
             id: "raceControl.manual",

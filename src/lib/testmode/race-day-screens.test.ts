@@ -181,3 +181,38 @@ describe("startovka testu", () => {
     assert.equal(model.secondStartFrom, DEFAULT_START_MODEL.secondStartFrom);
   });
 });
+
+describe("oficiální výsledky v testu – brána zveřejnění", () => {
+  it("/results/9026?test=1 i PDF jen po zveřejnění v běhu testu", () => {
+    for (const path of [
+      "src/app/[locale]/results/[year]/page.tsx",
+      "src/app/api/results/[year]/pdf/route.ts",
+    ]) {
+      assert.match(
+        read(path),
+        /testOfficialResultsVisible\(/,
+        `${path}: chybí brána zveřejnění testu`,
+      );
+    }
+  });
+
+  it("ostrý ročník: archiv jen se zveřejněnými řádky (officialResultsVisible)", () => {
+    assert.match(
+      read("src/app/[locale]/results/[year]/page.tsx"),
+      /officialResultsVisible\(\{\s*test: false/,
+    );
+  });
+
+  it("rozcestník vede na živé výsledky (za testu ?test=1), ne na archivní /results", () => {
+    const src = read("src/app/[locale]/admin/den-zavodu/page.tsx");
+    assert.match(src, /testPreviewHref\("\/vysledky\/online"\)/);
+    assert.doesNotMatch(src, /\/results\//);
+  });
+
+  it("Den závodu – živě za testu odkazuje na živé výsledky testu (?test=1)", () => {
+    assert.match(
+      read("src/app/[locale]/admin/den-zavodu/zive/page.tsx"),
+      /testPreviewHref\("\/vysledky\/online"\)/,
+    );
+  });
+});

@@ -4,9 +4,11 @@ import { describe, it } from "node:test";
 import {
   buildOfficialPreview,
   liveWindowState,
+  officialResultsVisible,
   parseLiveWindow,
   parseStamp,
   publishBlock,
+  stampForRun,
   type OfficialStamp,
 } from "./official-core";
 
@@ -104,5 +106,42 @@ describe("publish guard", () => {
     assert.deepEqual(parseStamp(JSON.stringify(stamp)), stamp);
     assert.equal(parseStamp("{}"), null);
     assert.equal(parseStamp("x"), null);
+  });
+});
+
+describe("brána zveřejnění oficiálních výsledků (ostře i v testu)", () => {
+  const stamp = (run?: number): OfficialStamp => ({
+    at: "2026-11-29T19:00:00.000Z",
+    by: "rozhodci@example.cz",
+    hash: "3-abcdef01",
+    count: 3,
+    ...(run !== undefined ? { run } : {}),
+  });
+
+  it("ostrý ročník (2026): bez zveřejnění (žádné řádky mcvv_time) se nic neukáže", () => {
+    assert.equal(officialResultsVisible({ test: false, existingResults: 0 }), false);
+    assert.equal(officialResultsVisible({ test: false, existingResults: 412 }), true);
+  });
+
+  it("test 9026 (?test=1): bez kontroly a zveřejnění v běhu testu nic", () => {
+    assert.equal(officialResultsVisible({ test: true, runId: 7, published: null }), false);
+    assert.equal(officialResultsVisible({ test: true, runId: null, published: stamp(7) }), false);
+  });
+
+  it("test: razítko jiného (staršího) běhu nebo bez běhu neplatí", () => {
+    assert.equal(officialResultsVisible({ test: true, runId: 8, published: stamp(7) }), false);
+    assert.equal(officialResultsVisible({ test: true, runId: 8, published: stamp() }), false);
+    assert.equal(officialResultsVisible({ test: true, runId: 8, published: stamp(8) }), true);
+  });
+
+  it("stampForRun: ostrý ročník bere razítko jak je, test jen svého běhu", () => {
+    assert.deepEqual(stampForRun(stamp(), null), stamp());
+    assert.equal(stampForRun(stamp(3), 4), null);
+    assert.deepEqual(stampForRun(stamp(4), 4), stamp(4));
+  });
+
+  it("parseStamp zachová běh testu", () => {
+    assert.deepEqual(parseStamp(JSON.stringify(stamp(5))), stamp(5));
+    assert.equal(parseStamp(JSON.stringify(stamp()))?.run, undefined);
   });
 });

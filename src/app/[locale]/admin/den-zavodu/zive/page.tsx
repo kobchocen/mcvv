@@ -41,6 +41,7 @@ import {
   publicStations,
 } from "@/lib/live/stations";
 import { getActiveTestRun } from "@/lib/live/test-run";
+import { testPreviewHref } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 import { endTestRunAction } from "@/lib/live/test-run-actions";
 import { getSiteSettings } from "@/lib/settings/site";
@@ -321,6 +322,20 @@ export default async function RaceDayPage({ params, searchParams }: PageProps) {
                   /{locale}/vysledky/online
                 </a>{" "}
                 ({t("onlineLinkOwn")})
+                {live.testRunId != null ? (
+                  <>
+                    {" · "}
+                    <a
+                      href={`/${locale}${testPreviewHref("/vysledky/online")}`}
+                      target="_blank"
+                      rel="noopener"
+                      className="underline underline-offset-2"
+                      data-testid="online-link-test"
+                    >
+                      {t("onlineLinkTest")}
+                    </a>
+                  </>
+                ) : null}
               </>
             )}
           </p>

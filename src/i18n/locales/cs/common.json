@@ -4159,11 +4159,13 @@
       "bluetooth": "Bluetooth BLE (Web Bluetooth)",
       "usb": "USB Epson 80 mm (WebUSB)"
     },
+    "livePrintSerialHelpTitle": "Jak vybrat port?",
     "livePrintSerialHelp": "Tlačítkem „Vybrat port“ vždy otevřeš dialog prohlížeče a vybereš ODCHOZÍ port tiskárny. Ve Windows je v Nastavení › Bluetooth a zařízení › Další možnosti Bluetooth › Porty COM. Cashino se hlásí jako PTP-II, odchozí je např. COM6 „PTP-II ’SPP1’“, ne příchozí COM5. Rychlost 9600 Bd. Prohlížeč číslo COM portu neukáže.",
     "livePrintHint": "Každý nový zápis této stanice se hned vytiskne jedním řádkem, i bez sítě. Smazání se vytiskne jako nový řádek.",
     "livePrintError": {
       "serial-unsupported": "Prohlížeč neumí COM port (Web Serial) – použij Chrome nebo Edge na PC.",
       "serial-cancelled": "Nebyl vybrán žádný COM port.",
+      "serial-blocked": "Prohlížeč zablokoval přístup k COM portu (oprávnění stránky). Obnovte stránku a zkuste Vybrat port znovu.",
       "serial-open": "COM port nejde otevřít: drží ho jiná aplikace, tiskárna je vypnutá, nebo je to příchozí port. Vyber odchozí port (např. COM6 „PTP-II ’SPP1’“).",
       "serial-closed": "COM port se zavřel – je tiskárna zapnutá?",
       "bluetooth-unsupported": "Prohlížeč neumí Web Bluetooth – použij COM port.",

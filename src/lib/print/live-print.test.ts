@@ -353,6 +353,13 @@ describe("Web Serial (COM port, BT SPP) with a mock", () => {
       connectSerial({ serial: cancelled.serial as unknown as Serial }, 9600, true, null),
       { code: "serial-cancelled" },
     );
+    const blocked = mockSerial();
+    blocked.serial.requestPort = async () => {
+      throw Object.assign(new Error("policy"), { name: "SecurityError" });
+    };
+    await assert.rejects(requestSerialPort({ serial: blocked.serial as unknown as Serial }), {
+      code: "serial-blocked",
+    });
     const busy = mockSerial({
       open: async () => {
         throw Object.assign(new Error("x"), { name: "NetworkError" });

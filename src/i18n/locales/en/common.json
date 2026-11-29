@@ -4159,11 +4159,13 @@
       "bluetooth": "Bluetooth BLE (Web Bluetooth)",
       "usb": "USB Epson 80 mm (WebUSB)"
     },
+    "livePrintSerialHelpTitle": "How do I choose the port?",
     "livePrintSerialHelp": "The “Choose port” button always opens the browser dialog so you can pick the printer’s OUTGOING port. On Windows the port is in Settings › Bluetooth & devices › More Bluetooth settings › COM Ports. Cashino shows up as PTP-II, outgoing e.g. COM6 “PTP-II ’SPP1’”, not incoming COM5. Speed 9600 baud. The browser does not reveal the COM number.",
     "livePrintHint": "Every new entry of this station prints one line right away, even offline. A deletion prints as a new line.",
     "livePrintError": {
       "serial-unsupported": "This browser has no COM port support (Web Serial) – use Chrome or Edge on a PC.",
       "serial-cancelled": "No COM port was chosen.",
+      "serial-blocked": "The browser blocked access to the COM port (page permissions). Reload the page and try Choose port again.",
       "serial-open": "The COM port cannot be opened: another app holds it, the printer is off, or it is the incoming port. Choose the outgoing port (e.g. COM6 \"PTP-II ’SPP1’\").",
       "serial-closed": "The COM port closed – is the printer on?",
       "bluetooth-unsupported": "This browser has no Web Bluetooth – use the COM port.",

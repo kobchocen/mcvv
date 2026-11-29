@@ -66,6 +66,8 @@ describe("shared stopwatch queue across several Stopky screens", () => {
       operator: null,
       pending: true,
       maybeDouble: false,
+      runnerName: null,
+      time: null,
     });
   });
 
@@ -85,10 +87,17 @@ describe("shared stopwatch queue across several Stopky screens", () => {
       [bib(1, 7), bib(2, 8)],
       startOf,
     );
-    rows = watchQueue(pairingRows(later), [], "AAAA");
+    const names = new Map([
+      [7, "Jan Novák"],
+      [8, "Eva Malá"],
+    ]);
+    rows = watchQueue(pairingRows(later, new Map(), names), [], "AAAA");
     assert.deepEqual(
-      rows.map((r) => r.bib),
-      [7, 8],
+      rows.map((r) => [r.bib, r.runnerName, r.time]),
+      [
+        [7, "Jan Novák", 30 * 60 + 10],
+        [8, "Eva Malá", 30 * 60 + 15],
+      ],
     );
   });
 
@@ -186,6 +195,8 @@ describe("finish summary tiles", () => {
     assert.match(get, /loadRoster\(ctx\.year\)/);
     assert.match(get, /courseOverview\(/);
     assert.match(get, /finishStationAccess\(/);
+    assert.match(get, /runnerName/);
+    assert.match(get, /pairingRows\(state\.pairs, operators, names\)/);
   });
 
   it("both station screens show the summary and the stopwatch shows the shared queue", () => {
@@ -194,8 +205,14 @@ describe("finish summary tiles", () => {
       "utf8",
     );
     assert.match(client, /\{summaryTiles\}/);
-    assert.match(client, /grid grid-cols-4 gap-4/);
+    assert.match(client, /data-testid="finish-summary"/);
+    assert.match(client, /data-testid="finish-summary-clicks"/);
+    assert.match(client, /data-testid="finish-summary-clock"/);
+    assert.doesNotMatch(client, /McvvThermalPrintButton/);
+    assert.doesNotMatch(client, /role="radiogroup"/);
     assert.match(client, /<WatchQueueList/);
     assert.match(client, /watchQueue\(pairing \?\? \[\], queues\.watch\.records, station\)/);
+    assert.match(client, /row\.runnerName/);
+    assert.match(client, /row\.time/);
   });
 });

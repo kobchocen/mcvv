@@ -17,8 +17,18 @@ import {
   type LivePrintSettings,
   type LivePrintTransport,
 } from "@/lib/print/live-print-core";
-import { LivePrintRunner, type LivePrintStatus } from "@/lib/print/live-print-runner";
-import { connectLivePrinter } from "@/lib/print/live-printer";
+import {
+  LivePrintError,
+  LivePrintRunner,
+  type LivePrintStatus,
+} from "@/lib/print/live-print-runner";
+import {
+  connectLivePrinter,
+  forgetSerialPort,
+  readSavedSerialInfo,
+  requestSerialPort,
+  serialPortLabel,
+} from "@/lib/print/live-printer";
 import { FINISH_KEEP_FOCUS_ATTR, formatFinishClock } from "@/lib/live/finish-layout";
 import { isShadowYear } from "@/lib/testmode/config-core";
 
@@ -49,6 +59,9 @@ function readPrinted(key: string): Set<string> {
  * Průběžný tisk (Pavel 29. 11.): po zapnutí se každý nový zápis stanice hned vytiskne
  * jedním řádkem. Spojení zůstává otevřené, tisk běží asynchronně ve frontě a po
  * výpadku tiskárny se chybějící řádky dotisknou. Volba tiskárny a přepínač v localStorage.
+ *
+ * Výběr COM portu: `requestPort()` musí být první `await` v click handleru, jinak Chrome
+ * ztratí user gesture a dialog s porty neukáže (Pavel 29. 11. po resetu oprávnění).
  */
 export function McvvFinishLivePrint({
   kind,
@@ -65,17 +78,31 @@ export function McvvFinishLivePrint({
   const [settings, setSettings] = useState<LivePrintSettings | null>(null);
   const [status, setStatus] = useState<LivePrintStatus>(OFF);
   const [open, setOpen] = useState(false);
+  const [portLabel, setPortLabel] = useState<string | null>(null);
+  const [hasPort, setHasPort] = useState(false);
   const settingsRef = useRef<LivePrintSettings | null>(null);
   const printedRef = useRef<Set<string>>(new Set());
   const runnerRef = useRef<LivePrintRunner | null>(null);
   const sessionRef = useRef<string>("");
   const recordsRef = useRef(records);
   const headerRef = useRef({ stationLabel, userName, year });
+  const chosenPortRef = useRef<SerialPort | null>(null);
 
   useEffect(() => {
     recordsRef.current = records;
     headerRef.current = { stationLabel, userName, year };
   });
+
+  const rememberPort = (port: SerialPort | null) => {
+    chosenPortRef.current = port;
+    if (!port) {
+      setPortLabel(null);
+      setHasPort(false);
+      return;
+    }
+    setPortLabel(serialPortLabel(port.getInfo()));
+    setHasPort(true);
+  };
 
   const jobsNow = () => {
     const current = settingsRef.current;
@@ -117,10 +144,18 @@ export function McvvFinishLivePrint({
     const loaded = parseLivePrintSettings(window.localStorage.getItem(settingsKey), hasSerial);
     settingsRef.current = loaded;
     printedRef.current = readPrinted(printedKey);
+    const saved = readSavedSerialInfo(localStorage);
     const runner = new LivePrintRunner({
       connect: (prompt) => {
         const current = settingsRef.current ?? loaded;
-        return connectLivePrinter(navigator, current.transport, current.baud, prompt, localStorage);
+        return connectLivePrinter(
+          navigator,
+          current.transport,
+          current.baud,
+          prompt,
+          localStorage,
+          chosenPortRef.current,
+        );
       },
       markPrinted: (key) => {
         printedRef.current.add(key);
@@ -135,6 +170,10 @@ export function McvvFinishLivePrint({
     runnerRef.current = runner;
     void Promise.resolve().then(() => {
       setSettings(loaded);
+      if (saved) {
+        setPortLabel(serialPortLabel(saved));
+        setHasPort(true);
+      }
       if (loaded.enabled) {
         runner.setJobs(jobsNow());
         void runner.start(false);
@@ -162,15 +201,56 @@ export function McvvFinishLivePrint({
     }
   };
 
+  const startWithJobs = () => {
+    const runner = runnerRef.current;
+    if (!runner) return;
+    if (settingsRef.current) save({ ...settingsRef.current, enabled: true });
+    void runner.start(false);
+    runner.setJobs(jobsNow());
+  };
+
+  /**
+   * Serial: první await MUSÍ být requestPort() (user gesture). Až potom stop/open.
+   * BT/USB nechávají výběr zařízení na connect(true), proto ho spouštějí bez předchozího await.
+   */
+  const pickAndConnect = async () => {
+    const current = settingsRef.current;
+    const runner = runnerRef.current;
+    if (!current || !runner) return;
+    if (current.transport === "serial") {
+      let port: SerialPort;
+      try {
+        port = await requestSerialPort(navigator);
+      } catch (cause) {
+        if (cause instanceof LivePrintError && cause.code === "serial-cancelled") return;
+        await runner.stop();
+        startWithJobs();
+        return;
+      }
+      rememberPort(port);
+      await runner.stop();
+      startWithJobs();
+      return;
+    }
+    // requestDevice / requestDevice musí začít v tomto ticku, bez předchozího await
+    if (settingsRef.current) save({ ...settingsRef.current, enabled: true });
+    void runner.start(true);
+    runner.setJobs(jobsNow());
+  };
+
   const enable = () => {
     if (!settings) return;
-    // historie se netiskne, jen nové zápisy (celý seznam = Záložní tisk)
+    // historie se netiskne, jen nové zápisy
     for (const key of livePrintBaseline(recordsRef.current)) printedRef.current.add(key);
     sessionRef.current = `${Date.now().toString(36)}`;
+    if (settings.transport === "serial" && !chosenPortRef.current) {
+      void pickAndConnect();
+      return;
+    }
     save({ ...settings, enabled: true });
     const runner = runnerRef.current;
     if (!runner) return;
-    void runner.start(true);
+    void runner.start(Boolean(settings.transport !== "serial" && !chosenPortRef.current));
     runner.setJobs(jobsNow());
   };
 
@@ -180,20 +260,27 @@ export function McvvFinishLivePrint({
     void runnerRef.current?.stop();
   };
 
-  const reconnect = async () => {
+  const forgetPort = async () => {
     const runner = runnerRef.current;
-    if (!runner) return;
-    await runner.stop();
-    if (settingsRef.current) save({ ...settingsRef.current, enabled: true });
-    void runner.start(true);
-    runner.setJobs(jobsNow());
+    if (runner) await runner.stop();
+    if (settingsRef.current) save({ ...settingsRef.current, enabled: false });
+    const port = chosenPortRef.current;
+    if (port) await forgetSerialPort(port, localStorage);
+    rememberPort(null);
   };
 
   const change = (patch: Partial<LivePrintSettings>) => {
     if (!settings) return;
     const next = { ...settings, ...patch };
     save(next);
-    if (next.enabled) void reconnect();
+    if (!next.enabled) return;
+    if (patch.transport) {
+      void pickAndConnect();
+      return;
+    }
+    const runner = runnerRef.current;
+    if (!runner) return;
+    void runner.stop().then(() => startWithJobs());
   };
 
   if (!settings) return null;
@@ -206,12 +293,19 @@ export function McvvFinishLivePrint({
       : status.state === "connecting"
         ? t("livePrintConnecting")
         : t("livePrintFailing");
+  const portText =
+    hasPort && portLabel
+      ? t("livePrintPortSelected", { label: portLabel })
+      : hasPort
+        ? t("livePrintPortUnknown")
+        : t("livePrintNoPort");
+  const serial = settings.transport === "serial";
 
   return (
     <section
       data-testid="finish-live-print"
       aria-label={t("livePrintTitle")}
-      className={`flex flex-col gap-2 ${desktop ? "text-sm" : "text-xs"}`}
+      className={`relative flex flex-col gap-2 ${desktop ? "w-72 shrink-0 text-sm" : "text-xs"}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -254,26 +348,41 @@ export function McvvFinishLivePrint({
         <div
           role="alert"
           data-testid="finish-live-print-alert"
-          className="flex flex-wrap items-center gap-3 rounded-md border-2 border-red-600 bg-red-600/10 px-3 py-2 font-semibold text-red-700 dark:text-red-300"
+          className={`flex flex-wrap items-center gap-3 rounded-md border-2 border-red-600 bg-red-600/10 px-3 py-2 font-semibold text-red-700 dark:text-red-300 ${
+            desktop ? "absolute right-0 top-full z-20 mt-2 w-[min(28rem,calc(100vw-3rem))]" : ""
+          }`}
         >
           <span className="flex-1">
             {t("livePrintAlert")} {t(`livePrintError.${status.error ?? "write"}`)}{" "}
             {status.queued > 0 ? t("livePrintWillCatchUp", { count: status.queued }) : ""}
           </span>
-          <button
-            type="button"
-            data-testid="finish-live-print-reconnect"
-            onClick={() => void reconnect()}
-            className="h-9 whitespace-nowrap rounded-md bg-red-600 px-3 text-white"
-          >
-            {t("livePrintReconnect")}
-          </button>
+          {serial || status.error === "serial-open" || status.error === "no-saved-device" ? (
+            <button
+              type="button"
+              data-testid="finish-live-print-select-other"
+              onClick={() => void pickAndConnect()}
+              className="h-9 whitespace-nowrap rounded-md bg-red-600 px-3 text-white"
+            >
+              {t("livePrintSelectOtherPort")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="finish-live-print-reconnect"
+              onClick={() => void pickAndConnect()}
+              className="h-9 whitespace-nowrap rounded-md bg-red-600 px-3 text-white"
+            >
+              {t("livePrintReconnect")}
+            </button>
+          )}
         </div>
       ) : null}
       {open ? (
         <div
           {...{ [FINISH_KEEP_FOCUS_ATTR]: "" }}
-          className="grid gap-2 rounded-md border border-race-line/60 bg-race-surface p-3"
+          className={`grid gap-2 rounded-md border border-race-line/60 bg-race-surface p-3 shadow-lg ${
+            desktop ? "absolute right-0 top-full z-20 mt-2 w-[min(28rem,calc(100vw-3rem))]" : ""
+          }`}
         >
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2">
@@ -292,7 +401,7 @@ export function McvvFinishLivePrint({
                 ))}
               </select>
             </label>
-            {settings.transport === "serial" ? (
+            {serial ? (
               <label className="flex items-center gap-2">
                 {t("livePrintBaud")}
                 <select
@@ -326,15 +435,46 @@ export function McvvFinishLivePrint({
                 ))}
               </select>
             </label>
+          </div>
+          {serial ? (
+            <p
+              data-testid="finish-live-print-port"
+              className="font-semibold text-foreground dark:text-white"
+            >
+              {portText}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {serial ? (
+              <button
+                type="button"
+                data-testid="finish-live-print-select-port"
+                onClick={() => void pickAndConnect()}
+                className="h-9 whitespace-nowrap rounded-md border border-race-accent px-3 font-semibold text-race-accent"
+              >
+                {t("livePrintSelectPort")}
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => void reconnect()}
+              data-testid="finish-live-print-connect"
+              onClick={() => void pickAndConnect()}
               className="h-9 whitespace-nowrap rounded-md border border-race-accent px-3 font-semibold text-race-accent"
             >
               {t("livePrintConnect")}
             </button>
+            {serial && hasPort ? (
+              <button
+                type="button"
+                data-testid="finish-live-print-forget-port"
+                onClick={() => void forgetPort()}
+                className="h-9 whitespace-nowrap rounded-md border border-race-line/60 px-3 font-semibold text-race-muted"
+              >
+                {t("livePrintForgetPort")}
+              </button>
+            ) : null}
           </div>
-          {settings.transport === "serial" ? (
+          {serial ? (
             <p className="text-race-muted" data-testid="finish-live-print-help">
               {t("livePrintSerialHelp")}
             </p>

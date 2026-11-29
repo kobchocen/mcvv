@@ -6,9 +6,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
 import { Link } from "@/i18n/routing";
 import { McvvFinishLivePrint } from "@/components/organisms/mcvv-finish-live-print";
-import { McvvThermalPrintButton } from "@/components/organisms/mcvv-thermal-print-button";
 import type { FinishOpResult } from "@/lib/live/finish-core";
-import type { FinishPrintDocument } from "@/lib/print/escpos-core";
+import { formatRaceTime } from "@/lib/utils";
 import {
   addFinishBib,
   addFinishPunch,
@@ -524,12 +523,6 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     else setInput((value) => (value.length >= 3 ? value : (value + key).replace(/^0+/, "")));
   };
 
-  const chooseKind = (next: StationKind) => {
-    if (!canSwitch) return;
-    setChosenKind(next);
-    void saveValue("finishStation", next);
-  };
-
   const recordKind = kind === "watch" ? "punch" : "bib";
   const counts = countFinish(queue, recordKind);
   const rows = queue.records.filter((r) => r.kind === recordKind);
@@ -541,23 +534,6 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
   const other = otherStationPending(queues, kind);
   const pendingAll = pending + (canSwitch ? (other?.count ?? 0) : 0);
   const visibleOther = canSwitch ? other : null;
-  const printDoc: FinishPrintDocument = {
-    title: t("printTitle"),
-    kindLabel: t(kind === "watch" ? "kindWatch" : "kindBibs"),
-    year,
-    operator: userName,
-    printedAt: new Date().toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }),
-    total: counts.total,
-    pending: counts.pending,
-    rows: active
-      .slice()
-      .sort((a, b) => a.at - b.at)
-      .map((row) => ({
-        clock: clockTenths(row.at),
-        value: row.kind === "bib" && row.bib ? String(row.bib) : clockTenths(row.at),
-        pending: row.state === "pending",
-      })),
-  };
   const stateClass = (r: StationRecord) =>
     r.state === "applied" || r.state === "duplicate"
       ? "border-race-accent/60 text-race-accent"
@@ -569,7 +545,6 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
 
   const pairingView = projectPairing(pairing ?? [], pendingBibsOf(queues.bibs.records));
   const sharedWatch = watchQueue(pairing ?? [], queues.watch.records, station);
-  const summaryTiles = <SummaryTiles summary={summary} desktop={desktop} />;
   const recentRows = rows.slice(0, RECENT);
   const syncBadge = (
     <span
@@ -612,6 +587,18 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
       {counts.pending > 0 ? ` · ${t("countPending", { count: counts.pending })}` : ""}
       {counts.rejected > 0 ? ` · ${t("countRejected", { count: counts.rejected })}` : ""}
     </p>
+  );
+  const summaryTiles = (
+    <SummaryTiles
+      summary={summary}
+      desktop={desktop}
+      clicks={sharedWatch.length}
+      ownClicks={counts.total}
+      pending={counts.pending}
+      rejected={counts.rejected}
+      clock={now === null ? "--:--:--" : formatFinishClock(now + (offset ?? 0))}
+      status={syncBadge}
+    />
   );
   const flashLine = flash ? (
     <p
@@ -682,103 +669,52 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
       data-kind={kind}
       className={
         desktop
-          ? "mx-auto flex w-full max-w-[1800px] flex-col gap-4 px-6 pb-6 pt-4"
+          ? "mx-auto flex min-h-[100dvh] w-full max-w-[1800px] flex-col gap-3 px-6 pb-4 pt-3"
           : "mx-auto flex w-full max-w-md flex-col gap-4 px-3 pb-10 pt-4"
       }
     >
-      <header className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            href="/"
-            className="inline-flex h-9 items-center text-sm font-semibold text-race-accent hover:underline"
-          >
-            ← mcvv.org
-          </Link>
-          {syncBadge}
-        </div>
-        {/* Hlavička se nesmí měnit podle času: hodiny mají pevnou šířku, titulek se nezalamuje.
-            Na mobilu je titulek na vlastním řádku, tisk a hodiny pod ním. */}
+      <header className="flex shrink-0 flex-col gap-2">
         <div
           data-testid="finish-header"
-          className={
-            desktop
-              ? "flex items-center gap-4"
-              : "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5"
-          }
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
         >
-          <h1
-            className={`min-w-0 truncate whitespace-nowrap font-display font-bold text-foreground dark:text-white ${
-              desktop ? "flex-1 text-4xl" : "col-span-2 text-xl sm:text-2xl"
-            }`}
-          >
-            {t("title", { year })}
-            {!canSwitch ? ` · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}` : ""}
-          </h1>
-          {/* mobil: tisk vpravo (menu se otevírá doleva), hodiny vlevo */}
-          <div
-            className={`shrink-0 whitespace-nowrap ${desktop ? "" : "order-last justify-self-end"}`}
-          >
-            <McvvThermalPrintButton doc={printDoc} />
+          <div className="flex min-w-0 items-baseline gap-3">
+            <Link
+              href="/"
+              className="inline-flex h-9 shrink-0 items-center text-sm font-semibold text-race-accent hover:underline"
+            >
+              ← mcvv.org
+            </Link>
+            <h1 className="min-w-0 truncate whitespace-nowrap font-display text-base font-semibold text-foreground dark:text-white sm:text-lg">
+              {t("title", { year })}
+            </h1>
           </div>
-          <p
-            data-testid="finish-clock"
-            className={`min-w-[8.5ch] shrink-0 whitespace-nowrap font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
-              desktop ? "text-right text-6xl" : "text-left text-3xl"
-            }`}
-          >
-            <time suppressHydrationWarning>
-              {now === null ? "--:--:--" : formatFinishClock(now + (offset ?? 0))}
-            </time>
+          <p className="max-w-full text-right text-xs text-race-muted">
+            {t("operator", { name: userName })}
+            {station ? ` · ${t("stationCode", { code: station })}` : ""} ·{" "}
+            {offset === null ? t("clockUnknown") : t("clockOffset", { ms: offset })}
+            {lastSyncAt ? ` · ${t("lastSync", { time: clockTenths(lastSyncAt).slice(0, 8) })}` : ""}
           </p>
         </div>
-        {canSwitch ? (
-          <div
-            role="radiogroup"
-            aria-label={t("station")}
-            className={desktop ? "grid max-w-xl grid-cols-2 gap-2" : "grid grid-cols-2 gap-2"}
-          >
-            {(["watch", "bibs"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={value === kind}
-                onClick={() => chooseKind(value)}
-                className={`h-12 rounded-md border text-base font-semibold ${
-                  value === kind
-                    ? "border-race-accent bg-race-accent-solid text-white"
-                    : "border-race-line/60 bg-race-surface text-foreground"
-                }`}
-              >
-                {t(value === "watch" ? "stationWatch" : "stationBibs")}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {summaryTiles}
-        {desktop ? null : countsBox}
-        <p className="text-xs text-race-muted">
-          {t("operator", { name: userName })}
-          {station ? ` · ${t("stationCode", { code: station })}` : ""} ·{" "}
-          {offset === null ? t("clockUnknown") : t("clockOffset", { ms: offset })}
-          {lastSyncAt ? ` · ${t("lastSync", { time: clockTenths(lastSyncAt).slice(0, 8) })}` : ""}
-        </p>
+        <div className={desktop ? "relative flex items-start gap-3" : "flex flex-col gap-2"}>
+          {summaryTiles}
+          {loaded ? (
+            <McvvFinishLivePrint
+              key={kind}
+              kind={kind}
+              year={year}
+              userId={userId}
+              userName={userName}
+              stationLabel={`${t("title", { year })} · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}`}
+              records={queue.records}
+              desktop={desktop}
+            />
+          ) : null}
+        </div>
         {problem ? (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {t(problem === "login" ? "problemLogin" : "problemForbidden")}
           </p>
-        ) : null}
-        {loaded ? (
-          <McvvFinishLivePrint
-            key={kind}
-            kind={kind}
-            year={year}
-            userId={userId}
-            userName={userName}
-            stationLabel={`${t("title", { year })} · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}`}
-            records={queue.records}
-            desktop={desktop}
-          />
         ) : null}
       </header>
 
@@ -786,11 +722,11 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
         <div
           className={
             desktop
-              ? "grid grid-cols-[minmax(0,1fr)_minmax(22rem,34rem)] gap-6"
+              ? "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-4"
               : "flex flex-col gap-4"
           }
         >
-          <section className="flex flex-col gap-3">
+          <section className="flex shrink-0 flex-col gap-2">
             <button
               type="button"
               data-testid="finish-punch"
@@ -800,51 +736,38 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
               }}
               className={
                 desktop
-                  ? "h-[62vh] min-h-80 w-full select-none rounded-xl bg-race-accent-solid font-display text-[10rem] font-bold leading-none text-white hover:bg-race-accent-solid-hover active:scale-[0.995] active:brightness-110"
+                  ? "h-40 w-52 select-none rounded-xl bg-race-accent-solid font-display text-6xl font-bold leading-none text-white hover:bg-race-accent-solid-hover active:scale-[0.995] active:brightness-110"
                   : "h-[42vh] min-h-56 w-full select-none bg-race-accent-solid font-display text-6xl font-bold text-white active:scale-[0.99] active:brightness-110"
               }
             >
               {t("punch")}
             </button>
-            <p className={desktop ? "text-base text-race-muted" : "text-xs text-race-muted"}>
+            <p className={desktop ? "max-w-52 text-xs text-race-muted" : "text-xs text-race-muted"}>
               {t("watchHint")}
             </p>
             {desktop ? (
-              <p className="text-sm text-race-muted" data-testid="finish-shortcuts">
+              <p className="max-w-52 text-xs text-race-muted" data-testid="finish-shortcuts">
                 <Kbd>{t("keySpace")}</Kbd> / <Kbd>Enter</Kbd> {t("shortcutPunch")}
               </p>
             ) : null}
           </section>
-          {desktop ? (
-            <div className="flex min-h-0 min-w-0 flex-col gap-4">
-              {countsBox}
-              {flashLine}
-              <WatchQueueList
-                rows={sharedWatch}
-                loaded={pairing !== null}
-                desktop
-                confirmDelete={confirmDelete}
-                onDelete={(id) => {
-                  const record = queues.watch.records.find((r) => r.id === id);
-                  if (record) remove(record);
-                }}
-              />
-            </div>
-          ) : (
-            <>
-              {flashLine}
-              <WatchQueueList
-                rows={sharedWatch}
-                loaded={pairing !== null}
-                desktop={false}
-                confirmDelete={confirmDelete}
-                onDelete={(id) => {
-                  const record = queues.watch.records.find((r) => r.id === id);
-                  if (record) remove(record);
-                }}
-              />
-            </>
-          )}
+          <div
+            className={
+              desktop ? "flex min-h-0 min-w-0 flex-1 flex-col gap-2" : "flex flex-col gap-3"
+            }
+          >
+            {flashLine}
+            <WatchQueueList
+              rows={sharedWatch}
+              loaded={pairing !== null}
+              desktop={desktop}
+              confirmDelete={confirmDelete}
+              onDelete={(id) => {
+                const record = queues.watch.records.find((r) => r.id === id);
+                if (record) remove(record);
+              }}
+            />
+          </div>
         </div>
       ) : desktop ? (
         <div className="grid grid-cols-[minmax(20rem,28rem)_minmax(0,1fr)_minmax(0,1fr)] gap-6">
@@ -1082,53 +1005,118 @@ function PairingQueue({
   );
 }
 
-/** Souhrn nahoře: v cíli, časy bez čísla, na trati, na startu (živě ze serveru). */
-function SummaryTiles({ summary, desktop }: { summary: FinishSummary | null; desktop: boolean }) {
+/** Souhrn nahoře: v cíli, časy bez čísla, na trati, na startu, kliky a hodiny se stavem. */
+function SummaryTiles({
+  summary,
+  desktop,
+  clicks,
+  ownClicks,
+  pending,
+  rejected,
+  clock,
+  status,
+}: {
+  summary: FinishSummary | null;
+  desktop: boolean;
+  clicks: number;
+  ownClicks: number;
+  pending: number;
+  rejected: number;
+  clock: string;
+  status: ReactNode;
+}) {
   const t = useTranslations("Finish");
   const tiles = [
-    { key: "finished", label: t("sumFinished"), value: summary?.finished },
-    { key: "unpaired", label: t("sumUnpaired"), value: summary?.unpairedPunches },
-    { key: "onCourse", label: t("sumOnCourse"), value: summary?.onCourse },
-    { key: "atStart", label: t("sumAtStart"), value: summary?.atStart },
+    { key: "finished", label: t("sumFinished"), value: summary?.finished, accent: false },
+    {
+      key: "unpaired",
+      label: t("sumUnpaired"),
+      value: summary?.unpairedPunches,
+      accent: (summary?.unpairedPunches ?? 0) > 0,
+    },
+    { key: "onCourse", label: t("sumOnCourse"), value: summary?.onCourse, accent: false },
+    { key: "atStart", label: t("sumAtStart"), value: summary?.atStart, accent: false },
   ] as const;
   return (
     <dl
       data-testid="finish-summary"
-      className={desktop ? "grid grid-cols-4 gap-4" : "grid grid-cols-4 gap-1.5"}
+      className={
+        desktop
+          ? "grid min-w-0 flex-1 grid-cols-3 gap-2 min-[1280px]:grid-cols-6"
+          : "grid grid-cols-2 gap-1.5 sm:grid-cols-3"
+      }
     >
       {tiles.map((tile) => (
         <div
           key={tile.key}
           data-testid={`finish-summary-${tile.key}`}
           className={`flex flex-col border bg-race-surface ${
-            desktop ? "gap-1 rounded-lg px-5 py-3" : "rounded-md px-2 py-1.5"
-          } ${
-            tile.key === "unpaired" && (tile.value ?? 0) > 0
-              ? "border-amber-500/70"
-              : "border-race-line/50"
-          }`}
+            desktop ? "gap-0.5 rounded-md px-3 py-2" : "rounded-md px-2 py-1.5"
+          } ${tile.accent ? "border-amber-500/70" : "border-race-line/50"}`}
         >
           <dt
-            className={`text-race-muted ${desktop ? "text-sm font-semibold" : "text-[10px] leading-tight"}`}
+            className={`text-race-muted ${desktop ? "text-[11px] font-semibold leading-tight" : "text-[10px] leading-tight"}`}
           >
             {tile.label}
           </dt>
           <dd
             className={`font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
-              desktop ? "text-5xl" : "text-2xl"
+              desktop ? "text-3xl" : "text-2xl"
             }`}
           >
             {tile.value ?? "–"}
           </dd>
         </div>
       ))}
+      <div
+        data-testid="finish-summary-clicks"
+        className={`flex flex-col border-2 border-race-accent bg-race-accent/10 ${
+          desktop ? "gap-0.5 rounded-md px-3 py-2" : "rounded-md px-2 py-1.5"
+        }`}
+      >
+        <dt
+          className={`font-semibold text-race-accent ${desktop ? "text-[11px] leading-tight" : "text-[10px] leading-tight"}`}
+        >
+          {t("countPunchesAll")}
+        </dt>
+        <dd
+          data-testid="finish-counts"
+          className={`font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
+            desktop ? "text-3xl" : "text-2xl"
+          }`}
+        >
+          {clicks}
+        </dd>
+        <p className="text-[10px] leading-tight text-race-muted">
+          {t("countOwn", { count: ownClicks })}
+          {pending > 0 ? ` · ${t("countPending", { count: pending })}` : ""}
+          {rejected > 0 ? ` · ${t("countRejected", { count: rejected })}` : ""}
+        </p>
+      </div>
+      <div
+        data-testid="finish-summary-clock"
+        className={`flex flex-col border border-race-line/50 bg-race-surface ${
+          desktop ? "gap-1 rounded-md px-3 py-2" : "rounded-md px-2 py-1.5"
+        }`}
+      >
+        <dt className="sr-only">{t("online")}</dt>
+        <dd
+          data-testid="finish-clock"
+          className={`min-w-[8.5ch] whitespace-nowrap font-display font-bold leading-none tabular-nums text-foreground dark:text-white ${
+            desktop ? "text-3xl" : "text-2xl"
+          }`}
+        >
+          <time suppressHydrationWarning>{clock}</time>
+        </dd>
+        <div className="mt-auto">{status}</div>
+      </div>
     </dl>
   );
 }
 
 /**
  * Společná fronta Stopek: kliky všech stanic (globální pořadí podle času), u každého
- * napárované číslo ze stanice Čísla, ze které stanice klik přišel; smazat jde jen vlastní.
+ * napárované číslo, jméno závodníka a čistý čas; smazat jde jen vlastní.
  */
 function WatchQueueList({
   rows,
@@ -1149,9 +1137,9 @@ function WatchQueueList({
     <section
       aria-label={t("watchQueueTitle")}
       data-testid="watch-queue"
-      className={desktop ? "flex min-h-0 min-w-0 flex-col" : undefined}
+      className={desktop ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}
     >
-      <h2 className={`mb-2 font-display font-semibold ${desktop ? "text-2xl" : "text-lg"}`}>
+      <h2 className={`mb-2 font-display font-semibold ${desktop ? "text-xl" : "text-lg"}`}>
         {t("watchQueueTitle")}
       </h2>
       {!loaded && rows.length === 0 ? (
@@ -1159,15 +1147,19 @@ function WatchQueueList({
       ) : null}
       <ol
         className={
-          desktop ? "flex max-h-[62vh] flex-col gap-1 overflow-y-auto pr-1" : "flex flex-col gap-1"
+          desktop
+            ? "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1"
+            : "flex flex-col gap-1"
         }
       >
         {shown.map((row) => (
           <li
             key={row.recordId ?? `${row.position}-${row.at}`}
             data-testid="watch-queue-row"
-            className={`grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 border px-3 ${
-              desktop ? "py-2 text-base" : "py-1.5 text-sm"
+            className={`grid items-center gap-2 border px-3 ${
+              desktop
+                ? "grid-cols-[3.5rem_8.5rem_minmax(0,1fr)_auto] py-2 text-base"
+                : "grid-cols-[2.5rem_minmax(0,1fr)_auto] py-1.5 text-sm"
             } ${row.own ? "border-race-line/60 bg-race-surface" : "border-race-line/40 bg-race-surface/60"}`}
           >
             <span className="tabular-nums text-race-muted">{row.position}.</span>
@@ -1182,20 +1174,37 @@ function WatchQueueList({
                 {row.pending ? ` · ${t("state.pending")}` : ""}
               </span>
             </span>
-            <span className="flex items-center gap-2">
-              {row.maybeDouble ? (
-                <span className="rounded-full border border-amber-500/70 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  {t("maybeDouble")}
-                </span>
-              ) : null}
+            <span
+              className={`min-w-0 ${desktop ? "flex items-baseline gap-3" : "col-span-1 flex flex-col"}`}
+            >
               <strong
-                className={`font-display tabular-nums ${desktop ? "w-16 text-2xl" : "w-12 text-lg"} text-right ${
+                className={`font-display tabular-nums ${desktop ? "w-14 shrink-0 text-2xl" : "text-lg"} ${
                   row.bib === null ? "text-race-muted" : "text-foreground dark:text-white"
                 }`}
                 data-testid="watch-queue-bib"
               >
                 {row.bib ?? "–"}
               </strong>
+              {row.bib !== null ? (
+                <span className="min-w-0 truncate">
+                  <span data-testid="watch-queue-name">{row.runnerName ?? ""}</span>
+                  {row.time !== null ? (
+                    <span
+                      data-testid="watch-queue-time"
+                      className="ml-2 font-semibold tabular-nums text-foreground dark:text-white"
+                    >
+                      {formatRaceTime(row.time)}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
+            </span>
+            <span className="flex items-center justify-end gap-2">
+              {row.maybeDouble ? (
+                <span className="rounded-full border border-amber-500/70 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  {t("maybeDouble")}
+                </span>
+              ) : null}
               {row.own && row.recordId ? (
                 <button
                   type="button"

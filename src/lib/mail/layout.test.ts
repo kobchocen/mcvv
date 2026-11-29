@@ -44,3 +44,16 @@ test("branded e-mail header uses the same hosted official logo", () => {
   );
   assert.doesNotMatch(html, /data:image|base64|cid:/);
 });
+
+test("branded organizer e-mail mentions Instagram and X", () => {
+  const { html, text } = renderBrandedEmail({
+    subject: "Potvrzení",
+    site: "https://mcvv.org",
+    htmlBlocks: ["<p>Ahoj</p>"],
+    text: "Ahoj",
+  });
+  assert.match(html, /instagram\.com\/velkaveranda/);
+  assert.match(html, /x\.com\/velkaveranda/);
+  assert.match(text, /instagram\.com\/velkaveranda/);
+  assert.match(text, /x\.com\/velkaveranda/);
+});

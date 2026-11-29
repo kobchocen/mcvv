@@ -23,6 +23,27 @@ export function escapeHtml(value: string): string {
  * Tmavý pruh transakčních e-mailů a výchozí hlavičky newsletteru: oficiální logo
  * z HTTPS URL na webu (ne CID / data URI) a název závodu.
  */
+
+export const ORGANIZER_INSTAGRAM_URL = "https://www.instagram.com/velkaveranda/";
+export const ORGANIZER_X_URL = "https://x.com/velkaveranda";
+
+/** Krátká zmínka o IG a X v e-mailech pořadatele (MD-49 bod 28). */
+export function organizerSocialCopy(locale?: string): { html: string; text: string } {
+  const lang = documentLocale(locale ?? "cs");
+  const instagram = escapeHtml(ORGANIZER_INSTAGRAM_URL);
+  const x = escapeHtml(ORGANIZER_X_URL);
+  if (lang === "en") {
+    return {
+      html: `Follow Velká Veranda on <a href="${instagram}" style="color:#5d6d63">Instagram</a> and <a href="${x}" style="color:#5d6d63">X</a>.`,
+      text: `Follow Velká Veranda on Instagram (${ORGANIZER_INSTAGRAM_URL}) and X (${ORGANIZER_X_URL}).`,
+    };
+  }
+  return {
+    html: `Sledujte Velkou Verandu na <a href="${instagram}" style="color:#5d6d63">Instagramu</a> a na síti <a href="${x}" style="color:#5d6d63">X</a>.`,
+    text: `Sledujte Velkou Verandu na Instagramu (${ORGANIZER_INSTAGRAM_URL}) a na síti X (${ORGANIZER_X_URL}).`,
+  };
+}
+
 export function renderBrandHeaderRow(site: string): string {
   const href = escapeHtml(site);
   const src = escapeHtml(officialLogoEmailUrl(site));
@@ -116,6 +137,7 @@ export function renderBrandedEmail(input: BrandedEmailInput): { html: string; te
   const site = escapeHtml(input.site);
   const footer =
     input.footer ?? "Tento e-mail jste dostali, protože jste se přihlásili na závod MCVV na";
+  const social = organizerSocialCopy(input.locale);
   const html = `<!doctype html>
 <html lang="${escapeHtml(input.locale ?? "cs")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.subject)}</title></head>
 <body style="margin:0;padding:0;background:#f2f6f1;font-family:Arial,Helvetica,sans-serif;color:#1d2a22">
@@ -126,9 +148,9 @@ ${renderBrandHeaderRow(input.site)}
 ${input.htmlBlocks.join("\n")}
 </td></tr>
 <tr><td style="padding:18px 28px;background:#f7f9f6;color:#5d6d63;font-size:12px;line-height:1.5">
-${escapeHtml(footer)} <a href="${site}" style="color:#5d6d63">mcvv.org</a>.
+${escapeHtml(footer)} <a href="${site}" style="color:#5d6d63">mcvv.org</a>.<br>${social.html}
 </td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${input.text.trimEnd()}\n\n--\nMCVV · Malá cena Velké Verandy · ${input.site}\n`;
+  const text = `${input.text.trimEnd()}\n\n--\nMCVV · Malá cena Velké Verandy · ${input.site}\n${social.text}\n`;
   return { html, text };
 }

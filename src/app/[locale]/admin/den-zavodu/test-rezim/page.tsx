@@ -134,6 +134,17 @@ export default async function TestModePage({ params, searchParams }: PageProps) 
                     </li>
                   ))}
                 </ul>
+                <p className="text-sm">
+                  <a
+                    href={`/api/admin/startovka/pdf?rok=${TEST_SHADOW_YEAR}&lang=${locale}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="text-race-accent hover:underline"
+                    data-testid="testmode-startlist-pdf"
+                  >
+                    {t("startlistPdf")}
+                  </a>
+                </p>
                 <p className="text-xs text-race-muted">
                   {t("previewHint", { year: TEST_SHADOW_YEAR })}
                 </p>

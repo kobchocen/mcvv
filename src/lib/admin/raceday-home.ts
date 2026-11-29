@@ -7,9 +7,35 @@
 import type { AccessLevel, SectionId } from "@/lib/admin/permissions";
 
 export type RaceDayHref =
-  "/admin/den-zavodu" | "/admin/obrazovky" | "/mezicasy" | "/start" | "/predstarter" | "/kancelar";
+  | "/admin/den-zavodu"
+  | "/admin/den-zavodu/startovka"
+  | "/admin/obrazovky"
+  | "/mezicasy"
+  | "/start"
+  | "/predstarter"
+  | "/kancelar";
 export type RaceDayTileKey =
-  "navRaceDay" | "navScreens" | "navSplitEntry" | "navStarter" | "navPrestarter" | "navCashDesk";
+  | "navRaceDay"
+  | "navStartListRead"
+  | "navScreens"
+  | "navSplitEntry"
+  | "navStarter"
+  | "navPrestarter"
+  | "navCashDesk";
+
+type Allows = (id: SectionId, level: AccessLevel) => boolean;
+
+/**
+ * Startovka jen pro čtení (`/admin/den-zavodu/startovka`): role Mezičasy a Cíl (čísla) – aby
+ * věděly, koho zapisovat – a kdo startovku smí číst. Nepřidává žádné právo k zápisu.
+ */
+export function raceDayStartListAllowed(allows: Allows): boolean {
+  return (
+    allows("screens.splits", "read") ||
+    allows("screens.finish", "read") ||
+    allows("startlist.list", "read")
+  );
+}
 
 export function raceDayTiles(
   allows: (id: SectionId, level: AccessLevel) => boolean,
@@ -18,6 +44,9 @@ export function raceDayTiles(
   if (allows("raceControl.overview", "read"))
     tiles.push({ href: "/admin/den-zavodu", key: "navRaceDay" });
   if (allows("screens.splits", "read")) tiles.push({ href: "/mezicasy", key: "navSplitEntry" });
+  if (allows("screens.splits", "read") || allows("screens.finish", "read")) {
+    tiles.push({ href: "/admin/den-zavodu/startovka", key: "navStartListRead" });
+  }
   if (allows("screens.starter", "read")) tiles.push({ href: "/start", key: "navStarter" });
   if (allows("screens.prestarter", "read")) {
     tiles.push({ href: "/predstarter", key: "navPrestarter" });

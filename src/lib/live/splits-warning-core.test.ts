@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   classifySplitWarning,
   primarySplitWarning,
+  recordSplitWarning,
   splitWarningStateKey,
   webSplitNote,
   type SplitWarningField,
@@ -113,4 +114,24 @@ test("splitWarningStateKey maps to i18n state keys", () => {
   assert.equal(splitWarningStateKey("unknown-bib"), "unknownBib");
   assert.equal(splitWarningStateKey("not-started"), "notStarted");
   assert.equal(splitWarningStateKey("already-finished"), "alreadyFinished");
+});
+
+test("recordSplitWarning: deleted record shows no warning even with a journal note", () => {
+  const base = { bib: 312, split: "2", note: "not-started" };
+  assert.equal(recordSplitWarning({ ...base, state: "applied" }, field), "not-started");
+  assert.equal(recordSplitWarning({ ...base, state: "deleted" }, field), null);
+  assert.equal(
+    recordSplitWarning({ bib: 104, split: "2", state: "deleted" }, field),
+    null,
+    "smazaný zápis nemá ani odvozené varování",
+  );
+});
+
+test("recordSplitWarning: pending uses the field, applied only the journal note", () => {
+  assert.equal(
+    recordSplitWarning({ bib: 104, split: "2", state: "pending" }, field),
+    "already-finished",
+  );
+  assert.equal(recordSplitWarning({ bib: 104, split: "2", state: "applied" }, field), null);
+  assert.equal(recordSplitWarning({ bib: null, split: "2", state: "draft" }, field), null);
 });

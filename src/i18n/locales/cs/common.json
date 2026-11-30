@@ -34,7 +34,7 @@
         },
         {
           "label": "Statistiky",
-          "href": "/statistiky"
+          "href": "#results"
         },
         {
           "label": "Fotky",
@@ -1520,7 +1520,7 @@
     "settingsStartlistPublished": "Startovka zveřejněná",
     "settingsStartlistPublishedHint": "Zapne se sama potvrzením losování ve Startovce. Odškrtnutím startovku nouzově skryjete (losování ani čísla se tím nemění). Na úvodní stránce se místo Přihlášek ukáže Startovka a Pokyny (do startu závodu).",
     "settingsOnlineUrl": "URL online výsledků",
-    "settingsOnlineUrlHint": "Nouzové přebití odkazu „Online výsledky“: od startu závodu ({time}) do zveřejnění výsledků vedou tlačítko a menu na úvodní stránce na vlastní online výsledky (/vysledky/online). Vyplňte jen při výpadku – pak povedou sem. Prázdné = vlastní online výsledky.",
+    "settingsOnlineUrlHint": "Nouzové přebití odkazu „Online výsledky“: od startu závodu ({time}) do zveřejnění výsledků vede tlačítko na úvodní stránce na vlastní online výsledky (/vysledky/online). Vyplňte jen při výpadku – pak povede sem. Prázdné = vlastní online výsledky.",
     "settingsOnlineUrlInvalid": "URL online výsledků musí začínat http:// nebo https://. Nic nebylo uloženo.",
     "settingsStats": "Statistiky",
     "settingsStatsMoment": "Moment ročníku",

@@ -34,7 +34,7 @@
         },
         {
           "label": "Statistics",
-          "href": "/statistiky"
+          "href": "#results"
         },
         {
           "label": "Photos",
@@ -1520,7 +1520,7 @@
     "settingsStartlistPublished": "Start list published",
     "settingsStartlistPublishedHint": "Turned on automatically by confirming the draw in Start list. Untick to hide the start list in an emergency (the draw and bibs do not change). The homepage shows Start list and Instructions instead of Entries (until the race starts).",
     "settingsOnlineUrl": "Online results URL",
-    "settingsOnlineUrlHint": "Emergency override of the “Online results” link: from the race start ({time}) until results are published, the homepage button and menu lead to the own online results (/vysledky/online). Fill in only during an outage – they will then lead here. Empty = own online results.",
+    "settingsOnlineUrlHint": "Emergency override of the “Online results” link: from the race start ({time}) until results are published, the homepage button leads to the own online results (/vysledky/online). Fill in only during an outage – it will then lead here. Empty = own online results.",
     "settingsOnlineUrlInvalid": "The online results URL must start with http:// or https://. Nothing was saved.",
     "settingsStats": "Statistics",
     "settingsStatsMoment": "Moment of the edition",

@@ -17,6 +17,7 @@ export interface LivePrintConnection {
 export type LivePrintErrorCode =
   | "serial-unsupported"
   | "serial-cancelled"
+  | "serial-blocked"
   | "serial-open"
   | "serial-closed"
   | "bluetooth-unsupported"
@@ -105,6 +106,17 @@ export class LivePrintRunner {
   async start(prompt: boolean): Promise<void> {
     this.enabled = true;
     await this.ensureConnection(prompt);
+  }
+
+  /**
+   * Chyba z click handleru (requestPort zakázaný / zrušený). Bez automatického
+   * znovupřipojení – na to musí kliknout obsluha.
+   */
+  reportError(code: LivePrintErrorCode) {
+    this.enabled = true;
+    if (this.retryTimer !== null) this.opts.clearTimer(this.retryTimer);
+    this.retryTimer = null;
+    this.emit({ state: "error", error: code, label: null });
   }
 
   async stop(): Promise<void> {

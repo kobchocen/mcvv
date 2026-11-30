@@ -222,9 +222,10 @@ export function McvvFinishLivePrint({
       try {
         port = await requestSerialPort(navigator);
       } catch (cause) {
-        if (cause instanceof LivePrintError && cause.code === "serial-cancelled") return;
-        await runner.stop();
-        startWithJobs();
+        const code = cause instanceof LivePrintError ? cause.code : "serial-open";
+        setOpen(true);
+        if (settingsRef.current) save({ ...settingsRef.current, enabled: true });
+        runner.reportError(code);
         return;
       }
       rememberPort(port);
@@ -305,7 +306,7 @@ export function McvvFinishLivePrint({
     <section
       data-testid="finish-live-print"
       aria-label={t("livePrintTitle")}
-      className={`relative flex flex-col gap-2 ${desktop ? "w-72 shrink-0 text-sm" : "text-xs"}`}
+      className={`flex flex-col gap-2 ${desktop ? "w-72 shrink-0 text-sm" : "text-xs"}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -348,15 +349,16 @@ export function McvvFinishLivePrint({
         <div
           role="alert"
           data-testid="finish-live-print-alert"
-          className={`flex flex-wrap items-center gap-3 rounded-md border-2 border-red-600 bg-red-600/10 px-3 py-2 font-semibold text-red-700 dark:text-red-300 ${
-            desktop ? "absolute right-0 top-full z-20 mt-2 w-[min(28rem,calc(100vw-3rem))]" : ""
-          }`}
+          className="flex flex-wrap items-center gap-3 rounded-md border-2 border-red-600 bg-red-600/10 px-3 py-2 font-semibold text-red-700 dark:text-red-300"
         >
           <span className="flex-1">
             {t("livePrintAlert")} {t(`livePrintError.${status.error ?? "write"}`)}{" "}
             {status.queued > 0 ? t("livePrintWillCatchUp", { count: status.queued }) : ""}
           </span>
-          {serial || status.error === "serial-open" || status.error === "no-saved-device" ? (
+          {serial ||
+          status.error === "serial-open" ||
+          status.error === "serial-blocked" ||
+          status.error === "no-saved-device" ? (
             <button
               type="button"
               data-testid="finish-live-print-select-other"
@@ -380,9 +382,7 @@ export function McvvFinishLivePrint({
       {open ? (
         <div
           {...{ [FINISH_KEEP_FOCUS_ATTR]: "" }}
-          className={`grid gap-2 rounded-md border border-race-line/60 bg-race-surface p-3 shadow-lg ${
-            desktop ? "absolute right-0 top-full z-20 mt-2 w-[min(28rem,calc(100vw-3rem))]" : ""
-          }`}
+          className="grid gap-2 rounded-md border border-race-line/60 bg-race-surface p-3"
         >
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2">
@@ -475,9 +475,12 @@ export function McvvFinishLivePrint({
             ) : null}
           </div>
           {serial ? (
-            <p className="text-race-muted" data-testid="finish-live-print-help">
-              {t("livePrintSerialHelp")}
-            </p>
+            <details data-testid="finish-live-print-help">
+              <summary className="cursor-pointer text-race-muted underline">
+                {t("livePrintSerialHelpTitle")}
+              </summary>
+              <p className="mt-1 text-race-muted">{t("livePrintSerialHelp")}</p>
+            </details>
           ) : null}
           <p className="text-race-muted">{t("livePrintHint")}</p>
         </div>

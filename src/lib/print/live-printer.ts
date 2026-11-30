@@ -71,8 +71,13 @@ export async function requestSerialPort(nav: Nav): Promise<SerialPort> {
   try {
     return await serial.requestPort();
   } catch (cause) {
+    const name = errorName(cause);
     throw new LivePrintError(
-      errorName(cause) === "NotFoundError" ? "serial-cancelled" : "serial-open",
+      name === "NotFoundError"
+        ? "serial-cancelled"
+        : name === "SecurityError" || name === "NotAllowedError"
+          ? "serial-blocked"
+          : "serial-open",
     );
   }
 }

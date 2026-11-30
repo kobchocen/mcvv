@@ -23,6 +23,8 @@ export type EditionSlotsCopy = {
   payMail: string;
   officeOpens: string;
   onsiteUntil: string;
+  onsiteMinLead: string;
+  onsiteMinLeadHint: string;
   save: string;
 };
 
@@ -43,6 +45,7 @@ export function McvvAdminEditionSlots({
     standardPayMailS: number;
     officeOpensS: number;
     onsiteUntilS: number;
+    onsiteMinLeadMin: number;
   };
   copy: EditionSlotsCopy;
 }) {
@@ -93,6 +96,16 @@ export function McvvAdminEditionSlots({
                 name="onsiteUntil"
                 label={copy.onsiteUntil}
                 defaultValue={formatStartClock(settings.onsiteUntilS)}
+              />
+              <AdminField
+                name="onsiteMinLeadMin"
+                label={copy.onsiteMinLead}
+                type="number"
+                min={0}
+                max={120}
+                step={1}
+                defaultValue={settings.onsiteMinLeadMin}
+                hint={copy.onsiteMinLeadHint}
               />
             </div>
           ) : (

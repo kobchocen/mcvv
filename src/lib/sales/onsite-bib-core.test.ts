@@ -8,6 +8,9 @@ import {
   ONSITE_MIN_LEAD_SECONDS,
   assessOnsiteBib,
   freeOnsiteBibs,
+  onsiteMinLeadMinutes,
+  onsiteMinLeadSecondsFromMin,
+  parseOnsiteMinLeadMin,
   suggestOnsiteBib,
 } from "./onsite-bib-core";
 
@@ -137,6 +140,74 @@ describe("suggestOnsiteBib (#222)", () => {
     assert.equal(suggestOnsiteBib({ ...input, minLeadSeconds: 15 * 60 })?.bib, 301);
     assert.equal(ONSITE_MIN_LEAD_SECONDS, 30 * 60);
     assert.equal(ONSITE_MIN_LEAD_MINUTES, 30);
+  });
+
+  it("edition setting is passed through as minLeadSeconds (fallback 30)", () => {
+    const raceDate = new Date(Date.UTC(2026, 11, 6));
+    const input = {
+      ...base,
+      categoryId: "A",
+      taken: new Set<number>(),
+      raceDate,
+      now: new Date("2026-12-06T10:00:05Z"), // 11:00:05; 301 startuje 11:30:00
+    };
+    assert.equal(
+      suggestOnsiteBib({ ...input, minLeadSeconds: onsiteMinLeadSecondsFromMin(15) })?.bib,
+      301,
+    );
+    assert.equal(
+      suggestOnsiteBib({ ...input, minLeadSeconds: onsiteMinLeadSecondsFromMin(30) })?.bib,
+      302,
+    );
+    assert.equal(
+      suggestOnsiteBib({ ...input, minLeadSeconds: onsiteMinLeadSecondsFromMin(45) })?.bib,
+      362,
+    );
+    assert.equal(
+      suggestOnsiteBib({ ...input, minLeadSeconds: onsiteMinLeadSecondsFromMin(null) })?.bib,
+      302,
+    );
+    const at = { raceDate, now: new Date("2026-12-06T10:05:00Z") }; // 25,5 min do startu 303
+    const tooSoon = assessOnsiteBib(303, {
+      ...base,
+      categoryId: "A",
+      taken: new Set(),
+      ...at,
+      minLeadSeconds: onsiteMinLeadSecondsFromMin(30),
+    });
+    const allowed = assessOnsiteBib(303, {
+      ...base,
+      categoryId: "A",
+      taken: new Set(),
+      ...at,
+      minLeadSeconds: onsiteMinLeadSecondsFromMin(15),
+    });
+    assert.ok(tooSoon.ok);
+    assert.deepEqual(tooSoon.ok ? tooSoon.warnings : [], ["too_soon"]);
+    assert.ok(allowed.ok);
+    assert.deepEqual(allowed.ok ? allowed.warnings : [], []);
+  });
+
+  it("parses and normalizes the edition lead field", () => {
+    assert.equal(onsiteMinLeadMinutes(30), 30);
+    assert.equal(onsiteMinLeadMinutes(0), 0);
+    assert.equal(onsiteMinLeadMinutes(120), 120);
+    assert.equal(onsiteMinLeadMinutes(121), 30);
+    assert.equal(onsiteMinLeadMinutes(-1), 30);
+    assert.equal(onsiteMinLeadMinutes(15.5), 30);
+    assert.equal(onsiteMinLeadMinutes(null), 30);
+    assert.equal(onsiteMinLeadMinutes(undefined), 30);
+    assert.equal(onsiteMinLeadSecondsFromMin(15), 15 * 60);
+    assert.equal(onsiteMinLeadSecondsFromMin(null), 30 * 60);
+    assert.equal(parseOnsiteMinLeadMin(""), null);
+    assert.equal(parseOnsiteMinLeadMin("  "), null);
+    assert.equal(parseOnsiteMinLeadMin("0"), 0);
+    assert.equal(parseOnsiteMinLeadMin("30"), 30);
+    assert.equal(parseOnsiteMinLeadMin("120"), 120);
+    assert.equal(parseOnsiteMinLeadMin("121"), undefined);
+    assert.equal(parseOnsiteMinLeadMin("-1"), undefined);
+    assert.equal(parseOnsiteMinLeadMin("abc"), undefined);
+    assert.equal(parseOnsiteMinLeadMin("30.5"), undefined);
   });
 
   it("suggestion is consistent under a concurrent sale (re-pick sees the new taken bib)", () => {

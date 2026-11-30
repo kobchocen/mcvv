@@ -54,6 +54,11 @@ import {
 } from "@/lib/live/finish-layout";
 import { clockSample, pickOffset } from "@/lib/live/queue-core";
 import { loadValue, saveValue } from "@/lib/live/queue-store";
+import {
+  evaluateStaleFinishOutbox,
+  finishQueueAgeParts,
+  type StaleFinishOutbox,
+} from "@/lib/live/finish-stale-queue";
 
 type Props = {
   year: number;
@@ -86,6 +91,17 @@ function stampNow(offset: number): number {
 /** hh:mm:ss.d v Europe/Prague (desetiny kvůli dvojicím ve stejné sekundě). */
 function clockTenths(ms: number): string {
   return formatFinishClock(ms, true);
+}
+
+function staleQueueAgeLabel(
+  t: (key: string, values?: Record<string, string | number>) => string,
+  stale: StaleFinishOutbox,
+): string {
+  if (stale.ageMs === null) return t("staleQueueAgeUnknown");
+  const parts = finishQueueAgeParts(stale.ageMs);
+  if (parts.days > 0) return t("staleQueueAgeDays", parts);
+  if (parts.hours > 0) return t("staleQueueAgeHours", parts);
+  return t("staleQueueAgeMinutes", { count: Math.max(1, parts.minutes) });
 }
 
 /**
@@ -358,6 +374,11 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     };
   }, [flush, loaded, setQueue]);
 
+  const sendBibsNow = useCallback(() => {
+    setQueue("bibs", (s) => ({ ...s, nextAttemptAt: 0 }));
+    void flush();
+  }, [flush, setQueue]);
+
   const show = (message: string, ms = 1500) => {
     setFlash(message);
     window.setTimeout(() => setFlash((current) => (current === message ? null : current)), ms);
@@ -572,6 +593,11 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
   const other = otherStationPending(queues, kind);
   const pendingAll = pending + (canSwitch ? (other?.count ?? 0) : 0);
   const visibleOther = canSwitch ? other : null;
+  // stáří fronty bere existující tik hodin (`now`); prázdná fronta žádný interval nepřidává
+  const staleQueue =
+    kind === "bibs" && queue.outbox.length > 0 && now !== null
+      ? evaluateStaleFinishOutbox(queue.outbox, now)
+      : null;
   const stateClass = (r: StationRecord) =>
     r.state === "applied" || r.state === "duplicate"
       ? "border-race-accent/60 text-race-accent"
@@ -766,6 +792,34 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           </p>
         ) : null}
       </header>
+
+      {staleQueue ? (
+        <div
+          role="alert"
+          data-testid="stale-bib-queue"
+          className={
+            staleQueue.severity === "critical"
+              ? "grid gap-2 border border-red-500/80 bg-red-500/15 p-3 text-sm text-red-800 dark:text-red-200"
+              : "grid gap-2 border border-amber-500/70 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200"
+          }
+        >
+          <p className="font-semibold">{t("staleQueueTitle")}</p>
+          <p>
+            {t("staleQueueBody", {
+              count: staleQueue.count,
+              age: staleQueueAgeLabel(t, staleQueue),
+            })}
+          </p>
+          <button
+            type="button"
+            data-testid="stale-bib-queue-send"
+            onClick={sendBibsNow}
+            className="h-11 w-full bg-race-accent-solid font-semibold text-white hover:bg-race-accent-solid-hover"
+          >
+            {t("staleQueueSendNow")}
+          </button>
+        </div>
+      ) : null}
 
       {kind === "watch" ? (
         <div

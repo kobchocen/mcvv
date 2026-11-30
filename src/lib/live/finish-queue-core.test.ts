@@ -15,6 +15,7 @@ import {
   rejectFinishBatch,
   reviveFinishQueue,
   scheduleFinishRetry,
+  toFinishOp,
 } from "./finish-queue-core";
 
 let n = 0;
@@ -61,8 +62,9 @@ test("deleting an unsent record drops it locally, a sent one queues a delete op"
   q = addFinishBib(q, 5, T, id);
   const sent = q.records[0].id;
   q = applyFinishAck(q, [{ id: sent, outcome: "applied" }]);
-  q = deleteFinishRecord(q, sent, id);
-  assert.deepEqual(q.outbox[0], { kind: "delete", id: q.outbox[0].id, target: sent });
+  q = deleteFinishRecord(q, sent, id, new Set(), T);
+  assert.equal(q.outbox[0]!.queuedAt, T);
+  assert.deepEqual(toFinishOp(q.outbox[0]!), { kind: "delete", id: q.outbox[0].id, target: sent });
   // in-flight create: delete must go to the server as well
   let r = addFinishPunch(EMPTY_FINISH_QUEUE, T, id);
   const flying = r.records[0].id;
@@ -123,9 +125,15 @@ test("zámek mimo den závodu (A2): odmítnutá dávka z fronty zmizí a neopaku
 });
 
 test("blank bib is queued; zero stays invalid", () => {
-  const q = addFinishBib(EMPTY_FINISH_QUEUE, null, T, id);
+  const q = addFinishBib(EMPTY_FINISH_QUEUE, null, T, id, T + 50);
   assert.equal(q.records[0]!.bib, null);
-  assert.deepEqual(q.outbox[0], { kind: "bib", id: q.records[0]!.id, at: T, bib: null });
+  assert.equal(q.outbox[0]!.queuedAt, T + 50);
+  assert.deepEqual(toFinishOp(q.outbox[0]!), {
+    kind: "bib",
+    id: q.records[0]!.id,
+    at: T,
+    bib: null,
+  });
   const same = addFinishBib(q, 0, T + 1, id);
   assert.equal(same.outbox.length, 1);
 });
@@ -168,13 +176,14 @@ test("editing an already sent bib queues edit-bib and does not move other rows",
   ]);
   const atFirst = q.records.find((r) => r.id === first)!.at;
   const atSecond = q.records.find((r) => r.id === second)!.at;
-  q = editFinishBib(q, first, 22, id);
+  q = editFinishBib(q, first, 22, id, new Set(), T + 40);
   assert.equal(q.records.find((r) => r.id === first)!.bib, 22);
   assert.equal(q.records.find((r) => r.id === first)!.at, atFirst);
   assert.equal(q.records.find((r) => r.id === second)!.bib, 11);
   assert.equal(q.records.find((r) => r.id === second)!.at, atSecond);
   assert.equal(q.outbox.length, 1);
-  assert.deepEqual(q.outbox[0], {
+  assert.equal(q.outbox[0]!.queuedAt, T + 40);
+  assert.deepEqual(toFinishOp(q.outbox[0]!), {
     kind: "edit-bib",
     id: q.outbox[0]!.id,
     target: first,
@@ -197,4 +206,18 @@ test("in-flight create still gets a follow-up edit-bib", () => {
   assert.equal(q.outbox[1]!.kind, "edit-bib");
   assert.equal(q.records[0]!.bib, 9);
   assert.equal(q.records[0]!.at, T);
+});
+
+test("queuedAt is stored locally and stripped from the batch sent to the server", () => {
+  const q = addFinishBib(EMPTY_FINISH_QUEUE, 12, T, id, T + 7);
+  assert.equal(q.outbox[0]!.queuedAt, T + 7);
+  assert.deepEqual(nextFinishBatch(q), [{ kind: "bib", id: q.records[0]!.id, at: T, bib: 12 }]);
+  assert.equal("queuedAt" in nextFinishBatch(q)[0]!, false);
+  const revived = reviveFinishQueue(JSON.parse(JSON.stringify(q)));
+  assert.equal(revived.outbox[0]!.queuedAt, T + 7);
+  const legacy = reviveFinishQueue({
+    records: q.records,
+    outbox: [{ kind: "bib", id: q.records[0]!.id, at: T, bib: 12 }],
+  });
+  assert.equal(legacy.outbox[0]!.queuedAt, undefined);
 });

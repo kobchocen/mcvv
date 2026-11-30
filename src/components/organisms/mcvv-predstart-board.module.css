@@ -1,0 +1,273 @@
+/* Předstart (#376) – tablet 10" před startem, primárně tmavý kiosk na šířku (1280×800).
+   Barvy a písma jako resultboard / speaker. Velikosti v --u (12,8 px na 1280×800). */
+.root {
+  --u: min(1vw, 1.6vh);
+  --deep: oklch(0.13 0.03 150);
+  --forest: oklch(0.19 0.042 150);
+  --forest2: oklch(0.25 0.055 150);
+  --line: oklch(0.36 0.06 150);
+  --muted: oklch(0.8 0.035 145);
+  --dim: oklch(0.62 0.035 145);
+  --fg: oklch(0.98 0.008 145);
+  --accent: oklch(0.68 0.205 39);
+  --test: oklch(0.58 0.22 27);
+  --ok: oklch(0.78 0.19 145);
+  --warn: oklch(0.8 0.16 70);
+  --fo: var(--font-oswald), "Oswald", sans-serif;
+  --frc: var(--font-roboto-condensed), "Roboto Condensed", var(--font-inter), system-ui, sans-serif;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.6 * var(--u));
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  padding: calc(0.6 * var(--u)) calc(1 * var(--u)) calc(1 * var(--u));
+  background: var(--deep);
+  color: var(--fg);
+  font-family: var(--frc);
+  font-size: var(--u);
+  line-height: normal;
+  color-scheme: dark;
+}
+.root *,
+.root *::before,
+.root *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.hdr {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(1.2 * var(--u));
+  height: calc(4 * var(--u));
+  border-bottom: calc(0.1 * var(--u)) solid var(--line);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: calc(0.6 * var(--u));
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mark {
+  display: block;
+  width: auto;
+  height: calc(3.2 * var(--u));
+}
+.bt {
+  font: 600 calc(1.15 * var(--u)) / 1.02 var(--fo);
+  letter-spacing: 0.04em;
+}
+.bt span {
+  display: block;
+  color: var(--accent);
+}
+.title {
+  font: 600 calc(1.9 * var(--u)) / 1 var(--fo);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.title small {
+  margin-left: calc(0.6 * var(--u));
+  font: 600 calc(1.2 * var(--u)) var(--frc);
+  letter-spacing: 0.02em;
+}
+/* Test: jen podbarvený nadpis (jako resultboard a speaker). */
+.title.testTitle {
+  background: rgb(245 158 11 / 0.38);
+  box-shadow: 0 0 0 0.25em rgb(245 158 11 / 0.38);
+  border-radius: 0.15em;
+}
+.spacer {
+  flex: 1;
+}
+.conn {
+  display: flex;
+  align-items: center;
+  gap: calc(0.4 * var(--u));
+  font-size: calc(1.2 * var(--u));
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dot {
+  display: inline-block;
+  width: calc(0.8 * var(--u));
+  height: calc(0.8 * var(--u));
+  border-radius: 50%;
+  background: var(--ok);
+}
+.connOff {
+  padding: calc(0.25 * var(--u)) calc(0.7 * var(--u));
+  border-radius: calc(0.3 * var(--u));
+  background: var(--test);
+  color: #fff;
+}
+.connOff .dot {
+  background: #fff;
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+.clock {
+  flex: none;
+  font: 700 calc(15.5 * var(--u)) / 1 var(--fo);
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+.cols {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(1.2 * var(--u));
+  min-height: 0;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.5 * var(--u));
+  min-height: 0;
+  min-width: 0;
+}
+.colHead {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: calc(0.8 * var(--u));
+  font-size: calc(1.5 * var(--u));
+  color: var(--muted);
+  white-space: nowrap;
+}
+.colHead > b {
+  font: 600 calc(2 * var(--u)) / 1 var(--fo);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+.toStart {
+  margin-left: auto;
+}
+.toStart b {
+  font: 600 calc(1.8 * var(--u)) var(--fo);
+  color: var(--fg);
+}
+.tiles {
+  display: grid;
+  flex: 1;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: calc(0.5 * var(--u));
+  min-height: 0;
+}
+.tile,
+.empty {
+  display: flex;
+  align-items: center;
+  gap: calc(1 * var(--u));
+  min-width: 0;
+  padding: 0 calc(1 * var(--u));
+  border: calc(0.12 * var(--u)) solid var(--line);
+  border-left-width: calc(0.6 * var(--u));
+  border-radius: calc(0.5 * var(--u));
+  background: var(--forest);
+}
+.empty {
+  justify-content: center;
+  border-style: dashed;
+  border-left-width: calc(0.12 * var(--u));
+  background: transparent;
+  font-size: calc(1.6 * var(--u));
+  color: var(--dim);
+}
+.zNext {
+  border-color: var(--warn);
+  background: color-mix(in oklch, var(--warn) 14%, var(--forest));
+}
+.zNow {
+  border-color: var(--ok);
+  background: color-mix(in oklch, var(--ok) 20%, var(--forest));
+}
+.zRed {
+  border-color: var(--test);
+  background: color-mix(in oklch, var(--test) 30%, var(--forest));
+}
+.bib {
+  flex: none;
+  min-width: 3.2ch;
+  font: 700 calc(4.2 * var(--u)) / 1 var(--fo);
+}
+.mid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(0.25 * var(--u));
+  min-width: 0;
+}
+.name {
+  overflow: hidden;
+  font-size: calc(2 * var(--u));
+  font-weight: 700;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.planned {
+  font-size: calc(1.6 * var(--u));
+  color: var(--muted);
+}
+.cd {
+  flex: none;
+  font: 700 calc(3.2 * var(--u)) / 1 var(--fo);
+}
+.cdLong {
+  font-size: calc(1.8 * var(--u));
+  font-weight: 600;
+  color: var(--muted);
+}
+.zNow .cd {
+  color: var(--ok);
+}
+.zNext .cd {
+  color: var(--warn);
+}
+
+/* Tablet na výšku: hodiny přes celou šířku, koridory pod sebou. */
+@media (orientation: portrait) {
+  .root {
+    --u: min(1.25vw, 0.9vh);
+  }
+  .hdr {
+    height: calc(5 * var(--u));
+  }
+  .clock {
+    font-size: calc(17 * var(--u));
+  }
+  .cols {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .bib {
+    font-size: calc(5 * var(--u));
+  }
+  .name {
+    font-size: calc(2.6 * var(--u));
+  }
+  .planned {
+    font-size: calc(1.9 * var(--u));
+  }
+  .cd {
+    font-size: calc(4 * var(--u));
+  }
+}

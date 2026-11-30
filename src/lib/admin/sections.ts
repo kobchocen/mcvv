@@ -57,6 +57,8 @@ export type AdminNavLabel =
   | "splits"
   | "speaker"
   | "resultboard"
+  | "predstart"
+  | "dobeh"
   | "raceOffice"
   | "cashDesk"
   | "sales"
@@ -122,6 +124,8 @@ export type AdminNavHref =
   | "/mezicasy"
   | "/mezicasy/speaker"
   | "/resultboard"
+  | "/predstart"
+  | "/dobeh"
   | "/admin/kancelar"
   | "/kancelar"
   | "/kancelar/prodejky"
@@ -347,6 +351,22 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
             href: "/resultboard",
             external: true,
             allowed: (role) => canViewResultboardScreen(role) && hasAdminHome(role),
+          },
+          {
+            // Předstart (#376): tablet před startem – hodiny a fronty obou koridorů.
+            id: "screens.predstart",
+            label: "predstart",
+            href: "/predstart",
+            external: true,
+            allowed: canViewSpeakerScreen,
+          },
+          {
+            // Doběh (#377): monitor za cílem – posledních 12 doběhlých s pořadím a PB.
+            id: "screens.dobeh",
+            label: "dobeh",
+            href: "/dobeh",
+            external: true,
+            allowed: canViewSpeakerScreen,
           },
         ],
       },

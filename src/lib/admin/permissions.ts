@@ -99,6 +99,10 @@ export const SECTION_RULES = {
   "screens.finish": { read: "raceday", write: "raceday" },
   "screens.speaker": { read: "speaker", write: "speaker" },
   "screens.resultboard": { read: "resultboard", write: "speaker" },
+  /** Předstart (#376): tablet s hodinami a frontami obou koridorů, jen displej (jako speaker). */
+  "screens.predstart": { read: "speaker", write: "speaker" },
+  /** Doběh (#377): monitor za cílem s posledními doběhlými (jako speaker). */
+  "screens.dobeh": { read: "speaker", write: "speaker" },
   raceOffice: { read: "cashDesk", write: "cashDesk" },
   "raceOffice.cash": { read: "cashDesk", write: "cashDesk" },
   "raceOffice.sales": { read: "cashDesk", write: "cashDesk" },
@@ -206,6 +210,8 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     "raceControl.resultboard": "write",
     "screens.speaker": "read",
     "screens.resultboard": "read",
+    "screens.predstart": "read",
+    "screens.dobeh": "read",
     screens: "read",
   },
   timing_ops: {
@@ -225,6 +231,8 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     "screens.splits": "write",
     "screens.speaker": "read",
     "screens.resultboard": "read",
+    "screens.predstart": "read",
+    "screens.dobeh": "read",
     "startlist.list": "read",
     screens: "write",
   },
@@ -240,6 +248,8 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
     "raceControl.course": "read",
     "screens.speaker": "read",
     "screens.resultboard": "read",
+    "screens.predstart": "read",
+    "screens.dobeh": "read",
     screens: "read",
     "startlist.list": "read",
     "entries.list": "read",

@@ -1900,7 +1900,11 @@
     "navFinishWatch": "Finish – stopwatch",
     "navFinishBibs": "Finish – bibs",
     "navResultboardTv": "Resultboard – TV {n}",
-    "navResultboardTest": "Test resultboard (TV 1)"
+    "navResultboardTest": "Test resultboard (TV 1)",
+    "navPredstart": "Pre-start – tablet",
+    "navDobeh": "Finish arrivals",
+    "screensPredstartHint": "Tablet before the start – giant clock and both corridor queues (next 4 starters).",
+    "screensDobehHint": "27\" monitor behind the finish – last 12 finishers with time, category rank and personal best."
   },
   "Stats": {
     "overview": {
@@ -4002,7 +4006,9 @@
     "official": "Official results",
     "course": "Course overview",
     "finishWatch": "Finish – stopwatch",
-    "finishBibs": "Finish – bibs"
+    "finishBibs": "Finish – bibs",
+    "predstart": "Pre-start – tablet",
+    "dobeh": "Finish arrivals"
   },
   "AdminPermissions": {
     "title": "Role permissions",
@@ -4567,5 +4573,61 @@
       "snow_patches": "Patches of snow",
       "snow_cover": "Snow on the course"
     }
+  },
+  "Predstart": {
+    "metaTitle": "Pre-start",
+    "title": "Pre-start",
+    "testYear": "test {year}",
+    "forbiddenTitle": "No access",
+    "forbidden": "The Pre-start screen is for organisers and administrators only.",
+    "home": "Back to the website",
+    "adminHome": "Back to screens",
+    "online": "online",
+    "stale": "offline · data from {time}",
+    "corridor1": "1st start",
+    "corridor2": "2nd start",
+    "range": "bibs {first}–{last}",
+    "rangeFrom": "bibs from {first}",
+    "toStart": "to start",
+    "planned": "start {time}",
+    "queueEmpty": "Nobody starting yet",
+    "cdHours": "in {hours} h {minutes} min",
+    "cdHoursAgo": "{hours} h {minutes} min ago",
+    "cdHoursShort": "in {hours} h",
+    "cdHoursShortAgo": "{hours} h ago"
+  },
+  "Dobeh": {
+    "metaTitle": "Finish arrivals",
+    "title": "Finish arrivals",
+    "subtitle": "last {count} finishers",
+    "testYear": "test {year}",
+    "forbiddenTitle": "No access",
+    "forbidden": "The Finish arrivals screen is for organisers, resultboard and administrators only.",
+    "home": "Back to the website",
+    "adminHome": "Back to screens",
+    "online": "online",
+    "stale": "offline · data from {time}",
+    "legendFinal": "<ok>✓</ok> final category rank",
+    "legendPb": "<pb>PB</pb> personal best (all editions)",
+    "legendSex": "men and women separately",
+    "colRank": "Category rank",
+    "colName": "Runner",
+    "colTime": "Time",
+    "colPb": "Personal best",
+    "colSex": "Overall",
+    "colAt": "Finished",
+    "pbNew": "PB",
+    "pbEqual": "= PB",
+    "pbLoss": "PB {best}",
+    "firstStart": "1ST START",
+    "firstPb": "1ST VALID TIME",
+    "ofFinished": "{count} finished ({cat})",
+    "finalTitle": "Final rank – no runner still out can change it",
+    "sexRankM": "{rank}. man",
+    "sexRankF": "{rank}. woman",
+    "empty": "No finishers yet",
+    "windowBefore": "Live times appear after the race starts.",
+    "windowClosed": "Live results are switched off right now.",
+    "windowPublished": "Official results are published – live times are no longer shown."
   }
 }

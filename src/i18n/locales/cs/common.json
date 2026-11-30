@@ -72,6 +72,8 @@
       "resultsAria": "{cta} – {count, plural, one {# výsledek} few {# výsledky} other {# výsledků}}",
       "onlineResultsCta": "Online výsledky",
       "onlineResultsAria": "{cta} (otevře se v novém okně)",
+      "photosCta": "Fotky",
+      "statsCta": "Statistiky",
       "stats": [
         {
           "value": "4300",

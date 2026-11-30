@@ -72,6 +72,8 @@
       "resultsAria": "{cta} – {count, plural, one {# Ergebnis} other {# Ergebnisse}}",
       "onlineResultsCta": "Online-Ergebnisse",
       "onlineResultsAria": "{cta} (öffnet in neuem Tab)",
+      "photosCta": "Fotos",
+      "statsCta": "Statistiken",
       "stats": [
         {
           "value": "4300",

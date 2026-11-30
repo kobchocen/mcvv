@@ -72,6 +72,8 @@
       "resultsAria": "{cta} – {count, plural, one {# результат} few {# результати} many {# результатів} other {# результату}}",
       "onlineResultsCta": "Онлайн-результати",
       "onlineResultsAria": "{cta} (відкривається в новій вкладці)",
+      "photosCta": "Фото",
+      "statsCta": "Статистика",
       "stats": [
         {
           "value": "4300",

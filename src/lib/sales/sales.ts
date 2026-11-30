@@ -356,3 +356,27 @@ export async function sendSaleReceipt(
   });
   return "ok";
 }
+
+/**
+ * A17: zaplacení prodejky (bez kontroly práv, jako `applySaleStatusChange`) a následné
+ * odeslání účtenky. Dopsaný e-mail a jazyk z pole účtenky se uloží; neplatný e-mail
+ * platbu neshodí (`receipt: "invalid_email"`). Volají to testy a stejné pořadí používají
+ * `markSalePaidCash`, `markSalePaidBank` a `confirmSaleQrPaidAction`.
+ */
+export async function applySalePaymentAndReceipt(
+  session: SessionUser,
+  id: number,
+  to: "paid_cash" | "paid_bank",
+  input: {
+    email?: string | null;
+    locale?: string | null;
+    note?: string;
+    source?: "qr_manual" | null;
+  } = {},
+): Promise<{ result: Exclude<SaleChangeResult, "forbidden">; receipt: ReceiptResult | null }> {
+  const result = await applySaleStatusChange(session, id, to, input.note, input.source ?? null);
+  if (result !== "ok") return { result, receipt: null };
+  const locale = input.locale?.trim() ? input.locale : undefined;
+  const receipt = await sendSaleReceipt(session, id, { email: input.email, locale });
+  return { result, receipt };
+}

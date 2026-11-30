@@ -288,9 +288,16 @@ async function changeStatus(
     const result = options.qrManual
       ? await confirmSaleQrPaid(session, id)
       : await changeSaleStatus(session, id, to, formString(formData, "note") ?? undefined);
-    // Účtenka (#223): po zaplacení ji pošleme automaticky, pokud prodejka má e-mail.
+    // Účtenka (#223 / A17): po zaplacení ji pošleme automaticky na dopsaný nebo uložený e-mail.
+    const email = formString(formData, "email");
+    const locale = formString(formData, "locale");
     const receipt =
-      result === "ok" && to !== "cancelled" ? await sendSaleReceipt(session, id) : null;
+      result === "ok" && to !== "cancelled"
+        ? await sendSaleReceipt(session, id, {
+            email: email || undefined,
+            locale: locale || undefined,
+          })
+        : null;
     return { result, receipt };
   });
   revalidate();
@@ -300,6 +307,8 @@ async function changeStatus(
   if (result !== "ok") return toSale(id, { chyba: result });
   const flash = options.qrManual ? "paid_qr" : to;
   if (receipt === "ok") return toSale(id, { ok: flash, uctenka: "1" });
+  // Platba prošla; neplatný dopsaný e-mail jen varuje, účtenku jde poslat ručně.
+  if (receipt === "invalid_email") return toSale(id, { ok: flash, uctenka: "neplatny" });
   return toSale(id, { ok: flash });
 }
 

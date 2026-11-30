@@ -35,7 +35,8 @@ export type FinishPunchRow = {
 export type FinishBibRow = {
   id: number;
   entryKey: string;
-  bib: number;
+  /** Startovní číslo, nebo null = prázdné / nečitelné (obsadí pořadí, čas se nepáruje). */
+  bib: number | null;
   readAt: number;
   sortKey: number;
   deleted: boolean;
@@ -93,16 +94,20 @@ export function pairFinish(
     if (!bib) issues.push("missing-bib");
     if (!punch) issues.push("missing-punch");
     if (bib) {
-      if (seen.has(bib.bib)) issues.push("duplicate-bib");
-      seen.add(bib.bib);
-      const start = startOf(bib.bib);
-      if (start === null) issues.push("unknown-bib");
-      else if (punch) {
-        const value = netTime(punch.punchedAt, start);
-        if (value < 0 || value > FINISH_MAX_SECONDS) issues.push("too-long");
-        else {
-          if (value < FINISH_MIN_SECONDS) issues.push("too-fast");
-          time = value;
+      if (bib.bib === null) {
+        // prázdné / nečitelné: pořadí obsazené, čas se nepočítá
+      } else {
+        if (seen.has(bib.bib)) issues.push("duplicate-bib");
+        seen.add(bib.bib);
+        const start = startOf(bib.bib);
+        if (start === null) issues.push("unknown-bib");
+        else if (punch) {
+          const value = netTime(punch.punchedAt, start);
+          if (value < 0 || value > FINISH_MAX_SECONDS) issues.push("too-long");
+          else {
+            if (value < FINISH_MIN_SECONDS) issues.push("too-fast");
+            time = value;
+          }
         }
       }
     }
@@ -115,7 +120,7 @@ export function pairFinish(
 export function writablePairs(pairs: readonly FinishPair[]): Map<number, number> {
   const out = new Map<number, number>();
   for (const pair of pairs) {
-    if (!pair.bib || pair.time === null) continue;
+    if (!pair.bib || pair.bib.bib === null || pair.time === null) continue;
     if (pair.issues.includes("duplicate-bib") || pair.issues.includes("unknown-bib")) continue;
     if (!out.has(pair.bib.bib)) out.set(pair.bib.bib, pair.time);
   }
@@ -165,7 +170,10 @@ export function planFinishSync(
 export function markKept(pairs: FinishPair[], kept: readonly number[]): FinishPair[] {
   const set = new Set(kept);
   return pairs.map((pair) =>
-    pair.bib && set.has(pair.bib.bib) && !pair.issues.includes("manual-kept")
+    pair.bib &&
+    pair.bib.bib !== null &&
+    set.has(pair.bib.bib) &&
+    !pair.issues.includes("manual-kept")
       ? { ...pair, issues: [...pair.issues, "manual-kept"] }
       : pair,
   );
@@ -202,13 +210,23 @@ export function summarizePairs(pairs: readonly FinishPair[]) {
 const uuid = z.string().min(8).max(80);
 const epochMs = z.number().int().min(1_500_000_000_000).max(4_000_000_000_000);
 
+const finishBibValue = z.number().int().min(1).max(FINISH_BIB_MAX).nullable();
+
 export const finishOpSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("punch"), id: uuid, at: epochMs }),
   z.object({
     kind: z.literal("bib"),
     id: uuid,
     at: epochMs,
-    bib: z.number().int().min(1).max(FINISH_BIB_MAX),
+    /** Číslo, nebo null = prázdné / nečitelné (obsadí pořadí). */
+    bib: finishBibValue,
+  }),
+  /** Změna čísla v existujícím zápisu. Nemění pořadí ani časy ostatních řádků. */
+  z.object({
+    kind: z.literal("edit-bib"),
+    id: uuid,
+    target: uuid,
+    bib: finishBibValue,
   }),
   /** Smazání vlastního zápisu stanice (přebytečný klik / omylem opsané číslo). */
   z.object({ kind: z.literal("delete"), id: uuid, target: uuid }),

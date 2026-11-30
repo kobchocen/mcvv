@@ -15,7 +15,8 @@ export type StationRecord = {
   id: string;
   kind: "punch" | "bib";
   at: number;
-  bib?: number;
+  /** Startovní číslo; null = prázdné / nečitelné. U kliku stopek chybí. */
+  bib?: number | null;
   state: StationRecordState;
   note?: string;
 };
@@ -52,19 +53,77 @@ export function addFinishPunch(state: FinishQueue, at: number, newId: IdFactory)
   };
 }
 
-/** Opsané číslo (pořadí = okamžik opsání). Neplatné číslo frontu nemění. */
+function isFinishBibValue(bib: number | null): boolean {
+  return bib === null || (Number.isInteger(bib) && bib >= 1 && bib <= FINISH_BIB_MAX);
+}
+
+/** Opsané číslo (pořadí = okamžik opsání). `null` = prázdné / nečitelné. Neplatné číslo frontu nemění. */
 export function addFinishBib(
   state: FinishQueue,
-  bib: number,
+  bib: number | null,
   at: number,
   newId: IdFactory,
 ): FinishQueue {
-  if (!Number.isInteger(bib) || bib < 1 || bib > FINISH_BIB_MAX) return state;
+  if (!isFinishBibValue(bib)) return state;
   const id = newId();
   return {
     ...state,
     records: trim([{ id, kind: "bib", at, bib, state: "pending" }, ...state.records]),
     outbox: [...state.outbox, { kind: "bib", id, at, bib }],
+    nextAttemptAt: 0,
+  };
+}
+
+/**
+ * Oprava čísla na konkrétním zápisu. Nemění `at` (pořadí) ani ostatní řádky.
+ * Ještě neodeslaný zápis se jen přepíše ve frontě; už odeslaný (nebo cizí) dostane `edit-bib`.
+ */
+export function editFinishBib(
+  state: FinishQueue,
+  recordId: string,
+  bib: number | null,
+  newId: IdFactory,
+  inFlight: ReadonlySet<string> = new Set(),
+): FinishQueue {
+  if (!isFinishBibValue(bib)) return state;
+  const record = state.records.find((r) => r.id === recordId);
+  if (record) {
+    if (record.kind !== "bib" || record.state === "deleted" || record.state === "rejected") {
+      return state;
+    }
+    if (record.bib === bib) return state;
+  }
+  const records = record
+    ? state.records.map((r) => (r.id === recordId ? { ...r, bib } : r))
+    : state.records;
+  const unsentCreate =
+    state.outbox.some((op) => op.kind === "bib" && op.id === recordId) && !inFlight.has(recordId);
+  if (unsentCreate) {
+    return {
+      ...state,
+      records,
+      outbox: state.outbox.map((op) =>
+        op.kind === "bib" && op.id === recordId ? { ...op, bib } : op,
+      ),
+    };
+  }
+  const unsentEdit = state.outbox.find(
+    (op) => op.kind === "edit-bib" && op.target === recordId && !inFlight.has(op.id),
+  );
+  if (unsentEdit) {
+    return {
+      ...state,
+      records,
+      outbox: state.outbox.map((op) =>
+        op.kind === "edit-bib" && op.id === unsentEdit.id ? { ...op, bib } : op,
+      ),
+      nextAttemptAt: 0,
+    };
+  }
+  return {
+    ...state,
+    records,
+    outbox: [...state.outbox, { kind: "edit-bib", id: newId(), target: recordId, bib }],
     nextAttemptAt: 0,
   };
 }

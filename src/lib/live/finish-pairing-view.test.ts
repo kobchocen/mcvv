@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import { pairFinish, type FinishBibRow, type FinishPunchRow } from "./finish-core";
 import {
   compactPairing,
+  overlayBibEdits,
   pairingRows,
+  pairingSlotFilled,
   pendingBibsOf,
   projectPairing,
   type PairingRow,
@@ -18,7 +20,7 @@ const punch = (id: number, s: number, deleted = false): FinishPunchRow => ({
   deleted,
   source: "cil",
 });
-const bib = (id: number, n: number, sortKey: number, deleted = false): FinishBibRow => ({
+const bib = (id: number, n: number | null, sortKey: number, deleted = false): FinishBibRow => ({
   id,
   entryKey: `b${id}`,
   bib: n,
@@ -59,7 +61,10 @@ describe("finish pairing queue on the Čísla station", () => {
       { position: 3, punchedAt: T0 + 2000, bib: null, issues: [] },
       { position: 4, punchedAt: T0 + 3000, bib: null, issues: [] },
     ];
-    const view = projectPairing(rows, [8, 9]);
+    const view = projectPairing(rows, [
+      { id: "p8", bib: 8 },
+      { id: "p9", bib: 9 },
+    ]);
     assert.deepEqual(
       view.rows.map((r) => [r.position, r.bib, r.pendingBib, r.next]),
       [
@@ -74,7 +79,7 @@ describe("finish pairing queue on the Čísla station", () => {
 
   it("waits for the watch station when there are more bibs than punches", () => {
     const pairs = pairFinish([punch(1, 10)], [bib(1, 5, 1), bib(2, 6, 2)], startOf);
-    const view = projectPairing(pairingRows(pairs), [7]);
+    const view = projectPairing(pairingRows(pairs), [{ id: "p7", bib: 7 }]);
     assert.equal(view.nextPosition, 4);
     assert.equal(view.waitingForPunch, true);
     assert.deepEqual(
@@ -110,8 +115,13 @@ describe("finish pairing queue on the Čísla station", () => {
         { id: "b", kind: "bib", at: 2, bib: 2, state: "applied" },
         { id: "d", kind: "punch", at: 0, state: "pending" },
         { id: "e", kind: "bib", at: 4, bib: 4, state: "deleted" },
+        { id: "f", kind: "bib", at: 2.5, bib: null, state: "pending" },
       ]),
-      [1, 3],
+      [
+        { id: "a", bib: 1 },
+        { id: "f", bib: null },
+        { id: "c", bib: 3 },
+      ],
     );
   });
 
@@ -128,5 +138,50 @@ describe("finish pairing queue on the Čísla station", () => {
       [4, 5, 6, 7],
     );
     assert.equal(compactPairing(view).find((r) => r.next)?.position, 5);
+  });
+
+  it("a blank bib occupies a slot so the next number keeps its time", () => {
+    const pairs = pairFinish(
+      [punch(1, 10), punch(2, 20), punch(3, 30)],
+      [bib(1, 101, 1), bib(2, null, 2), bib(3, 103, 3)],
+      startOf,
+    );
+    const rows = pairingRows(pairs);
+    assert.equal(pairingSlotFilled(rows[1]!), true);
+    assert.equal(rows[1]!.bib, null);
+    assert.ok(rows[1]!.bibKey);
+    const view = projectPairing(rows, []);
+    assert.deepEqual(
+      view.rows.map((r) => [r.position, r.bib, r.bibKey ? true : false, r.next]),
+      [
+        [1, 101, true, false],
+        [2, null, true, false],
+        [3, 103, true, false],
+      ],
+    );
+    assert.equal(view.nextPosition, 4);
+    assert.equal(view.waitingForPunch, true);
+  });
+
+  it("overlayBibEdits changes only the edited bib and leaves order intact", () => {
+    const rows: PairingRow[] = [
+      { position: 1, punchedAt: T0, bib: 101, bibKey: "b1", issues: [] },
+      { position: 2, punchedAt: T0 + 1000, bib: 102, bibKey: "b2", issues: [] },
+      { position: 3, punchedAt: T0 + 2000, bib: 103, bibKey: "b3", issues: [] },
+    ];
+    const updated = overlayBibEdits(rows, new Map([["b2", 199]]));
+    assert.deepEqual(
+      updated.map((r) => [r.position, r.punchedAt, r.bib, r.bibKey]),
+      [
+        [1, T0, 101, "b1"],
+        [2, T0 + 1000, 199, "b2"],
+        [3, T0 + 2000, 103, "b3"],
+      ],
+    );
+    const cleared = overlayBibEdits(rows, new Map([["b2", null]]));
+    assert.equal(cleared[1]!.bib, null);
+    assert.equal(cleared[1]!.bibKey, "b2");
+    assert.equal(cleared[0]!.bib, 101);
+    assert.equal(cleared[2]!.bib, 103);
   });
 });

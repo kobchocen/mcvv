@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   finishDeletesForbidden,
+  finishEditsForbidden,
   finishOpAllowed,
   finishStationAccess,
   resolveFinishKind,
@@ -94,5 +95,32 @@ describe("finishOpAllowed delete target", () => {
     assert.equal(finishDeletesForbidden("bibs", [punch], targets), true);
     assert.equal(finishDeletesForbidden("both", [punch, bib], targets), false);
     assert.equal(finishDeletesForbidden("watch", [del("gone")], targets), false);
+  });
+});
+
+describe("finishOpAllowed edit-bib", () => {
+  const edit = (target = "b-1") =>
+    ({ kind: "edit-bib", id: "11111111-1111-4111-8111-111111111111", target, bib: 44 }) as const;
+
+  it("lets Čísla and Měření edit a bib, but not Cíl – stopky", () => {
+    assert.equal(finishOpAllowed("bibs", edit(), "bib"), true);
+    assert.equal(finishOpAllowed("both", edit(), "bib"), true);
+    assert.equal(finishOpAllowed("watch", edit(), "bib"), false);
+    assert.equal(finishOpAllowed("none", edit(), "bib"), false);
+    assert.equal(finishOpAllowed("bibs", edit("p-1"), "punch"), false);
+    assert.equal(finishOpAllowed("bibs", edit("gone"), "missing"), true);
+  });
+
+  it("flags a batch that edits a punch or comes from the watch role", () => {
+    const bib = edit("b-1");
+    const punch = edit("p-1");
+    const targets = new Map<"p-1" | "b-1", "punch" | "bib">([
+      ["p-1", "punch"],
+      ["b-1", "bib"],
+    ]);
+    assert.equal(finishEditsForbidden("bibs", [bib], targets), false);
+    assert.equal(finishEditsForbidden("bibs", [punch], targets), true);
+    assert.equal(finishEditsForbidden("watch", [bib], targets), true);
+    assert.equal(finishEditsForbidden("both", [bib], targets), false);
   });
 });

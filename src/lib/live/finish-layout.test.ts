@@ -8,6 +8,7 @@ import {
   FINISH_KEEP_FOCUS_ATTR,
   shouldRefocusBibInput,
   finishBibKeyAction,
+  isFinishBlankBibKey,
   formatFinishClock,
   sanitizeFinishBibInput,
   typedFinishBib,
@@ -41,6 +42,33 @@ describe("finish stations on a PC keyboard", () => {
     assert.equal(finishBibKeyAction({ key: "5", target: { tagName: "BUTTON" } }), "edit");
   });
 
+  it("minus / numpad subtract records a blank bib, but not while an input is focused", () => {
+    const body = { tagName: "BODY" };
+    assert.equal(isFinishBlankBibKey({ key: "-" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "Subtract", code: "NumpadSubtract" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "-", code: "Minus" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "0" }), false);
+    assert.equal(finishBibKeyAction({ key: "-", target: body }), "blank");
+    assert.equal(finishBibKeyAction({ key: "-", code: "NumpadSubtract", target: body }), "blank");
+    assert.equal(
+      finishBibKeyAction({ key: "-", target: { id: FINISH_BIB_INPUT_ID, tagName: "INPUT" } }),
+      "ignore",
+    );
+    assert.equal(finishBibKeyAction({ key: "-", target: { tagName: "INPUT" } }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "Delete", target: { tagName: "INPUT" } }), "ignore");
+    assert.equal(
+      finishBibKeyAction({ key: "Backspace", target: { tagName: "TEXTAREA" } }),
+      "ignore",
+    );
+  });
+
+  it("shows both new shortcuts and inline queue editing in the Čísla UI", () => {
+    assert.match(source, /shortcutBlank/);
+    assert.match(source, /Delete<\/Kbd> 2× \{t\("shortcutDeleteLast"\)\}/);
+    assert.match(source, /EditableFinishBib/);
+    assert.match(source, /submitBib\(null\)/);
+    assert.match(source, /editFinishBib/);
+  });
   it("bib editing stays at 3 digits without leading zeros", () => {
     assert.equal(sanitizeFinishBibInput("12", "3"), "123");
     assert.equal(sanitizeFinishBibInput("123", "4"), "123");
@@ -60,7 +88,7 @@ describe("finish stations on a PC keyboard", () => {
     assert.match(source, /grid-cols-\[minmax\(20rem,28rem\)_minmax\(0,1fr\)_minmax\(0,1fr\)\]/);
     assert.match(
       source,
-      /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop \/>/,
+      /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop onEdit=\{editBib\} \/>/,
     );
     // Stopky na PC: menší CÍL vlevo, fronta kliků bere zbytek šířky i výšky
     assert.match(source, /grid-cols-\[auto_minmax\(0,1fr\)\]/);
@@ -73,7 +101,7 @@ describe("finish stations on a PC keyboard", () => {
     assert.match(source, /data-testid="finish-keypad"/);
     assert.match(
       source,
-      /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop=\{false\} \/>\s*\{recentList\}/,
+      /<PairingQueue\s+view=\{pairingView\}\s+loaded=\{pairing !== null\}\s+desktop=\{false\}\s+onEdit=\{editBib\}\s+\/>\s*\{recentList\}/,
     );
     assert.match(source, /h-\[42vh\] min-h-56/);
   });

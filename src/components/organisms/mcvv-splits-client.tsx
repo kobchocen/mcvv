@@ -17,6 +17,7 @@ import {
   markFailed,
   nextBatch,
   pickOffset,
+  resolveDuplicateRecord,
   scheduleRetry,
   type QueueState,
   type SplitRecord,
@@ -470,6 +471,14 @@ export function McvvSplitsClient({
   const remove = (target: SplitRecord) => {
     setQueue((s) => deleteRecord(s, target.id, uuid, inFlight.current));
     setEditing(null);
+  };
+
+  const resolveDup = (target: SplitRecord, decision: "drop" | "take") => {
+    if (target.state !== "duplicate" || target.bib === null) return;
+    const bib = target.bib;
+    setQueue((s) => resolveDuplicateRecord(s, target.id, decision, uuid));
+    setEditing(null);
+    show(decision === "drop" ? t("dupDropped", { bib }) : t("dupTaken", { bib }));
   };
 
   const recentLimit = desktop
@@ -933,6 +942,34 @@ export function McvvSplitsClient({
                       {stateLabel(r)}
                     </span>
                   </button>
+                  {r.state === "duplicate" ? (
+                    <div
+                      data-testid="dup-actions"
+                      className="flex flex-wrap items-center gap-2 border-t border-amber-500/40 bg-amber-500/10 p-2"
+                    >
+                      <p className="w-full text-xs text-amber-800 dark:text-amber-200">
+                        {t("dupHint")}
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="dup-drop"
+                        aria-label={t("dupDropAria")}
+                        onClick={() => resolveDup(r, "drop")}
+                        className="h-11 min-w-11 border border-red-500/60 px-3 text-lg font-semibold text-red-600 dark:text-red-400"
+                      >
+                        {t("dupDrop")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="dup-take"
+                        aria-label={t("dupTakeAria")}
+                        onClick={() => resolveDup(r, "take")}
+                        className="h-11 min-w-11 bg-race-accent-solid px-3 text-lg font-semibold text-white"
+                      >
+                        {t("dupTake")}
+                      </button>
+                    </div>
+                  ) : null}
                   {editing === r.id ? (
                     <div className="grid grid-cols-[1fr_auto_auto] gap-2 border-t border-race-line/50 p-2">
                       <input

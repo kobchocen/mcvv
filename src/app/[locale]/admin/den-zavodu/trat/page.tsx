@@ -16,6 +16,7 @@ import {
   parseAuditSort,
   unambiguousSuggestion,
 } from "@/lib/live/hole-core";
+import { loadDuplicates } from "@/lib/live/duplicates";
 import { loadHoles } from "@/lib/live/holes";
 import { openableSplitStations } from "@/lib/live/station-links";
 import { getStations } from "@/lib/live/race-context";
@@ -25,7 +26,7 @@ import { loadRoster } from "@/lib/race/roster";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 
-import { CourseAuditTable, CourseHoles, type OpenHole } from "./course-holes";
+import { CourseAuditTable, CourseDuplicates, CourseHoles, type OpenHole } from "./course-holes";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -53,18 +54,20 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
   const ctx = await getLiveRaceContext();
   const preview = ctx.testRunId != null;
   const sp = await searchParams;
-  const [stations, roster, splits, starts, splitLinks, holes, access] = await Promise.all([
-    getStations(),
-    loadRoster(ctx.year),
-    prisma.split.findMany({
-      where: { year: ctx.year },
-      select: { bib: true, split: true, time: true, created: true },
-    }),
-    prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
-    openableSplitStations(),
-    loadHoles(ctx.year),
-    getAccess(),
-  ]);
+  const [stations, roster, splits, starts, splitLinks, holes, duplicates, access] =
+    await Promise.all([
+      getStations(),
+      loadRoster(ctx.year),
+      prisma.split.findMany({
+        where: { year: ctx.year },
+        select: { bib: true, split: true, time: true, created: true },
+      }),
+      prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
+      openableSplitStations(),
+      loadHoles(ctx.year),
+      loadDuplicates(ctx.year),
+      getAccess(),
+    ]);
   const runners = roster.map((r) => ({ bib: r.bib, name: r.runnerName, categoryId: r.categoryId }));
   const overview = courseOverview(stations, runners, splits, new Set(starts.map((s) => s.bib)));
   const allowed = new Set([...overview.points.map((point) => point.code), FINISH_SPLIT]);
@@ -281,6 +284,19 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
             )}
           </section>
         ) : null}
+
+        <CourseDuplicates
+          locale={locale}
+          rows={duplicates}
+          names={names}
+          label={label}
+          status={{
+            dup: one(sp.dup),
+            bib: one(sp.bib),
+            dupError: one(sp.dupError),
+          }}
+          canWrite={can(access, "raceControl.course", "write")}
+        />
 
         <CourseHoles
           locale={locale}

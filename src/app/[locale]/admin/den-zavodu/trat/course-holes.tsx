@@ -12,7 +12,9 @@ import {
   type AuditSort,
   type HoleCandidate,
 } from "@/lib/live/hole-core";
+import { resolveDuplicateAction } from "@/lib/live/duplicate-actions";
 import { assignHoleAction, unassignHoleAction } from "@/lib/live/hole-actions";
+import type { DuplicateRow } from "@/lib/live/duplicates";
 import type { HoleRow } from "@/lib/live/holes";
 import { pragueClock } from "@/lib/live/start-clock";
 import { formatRaceTime } from "@/lib/live/start-time";
@@ -459,6 +461,105 @@ export async function CourseAuditTable({
             </tbody>
           </table>
         </div>
+      )}
+    </section>
+  );
+}
+
+const DUP_ERRORS = ["missing", "not-duplicate", "stale", "no-punch"] as const;
+
+/** Nevyřešené duplicity (MD-70): šéf trati je rozhodne tlačítky ✗ a ✓. */
+export async function CourseDuplicates({
+  locale,
+  rows,
+  names,
+  label,
+  status,
+  canWrite,
+}: {
+  locale: Locale;
+  rows: DuplicateRow[];
+  names: ReadonlyMap<number, string>;
+  label: (code: string) => string;
+  status: { dup?: string; bib?: string; dupError?: string };
+  canWrite: boolean;
+}) {
+  const t = await getTranslations({ locale, namespace: "CourseAdmin" });
+  const errorKey = DUP_ERRORS.find((key) => key === status.dupError);
+  const bib = status.bib && /^\d{1,3}$/.test(status.bib) ? Number(status.bib) : null;
+
+  return (
+    <section
+      className={rows.length > 0 ? "grid gap-4 border-2 border-amber-500 bg-amber-500/10 p-5" : box}
+      data-testid="course-duplicates"
+    >
+      <div>
+        <h2 className="font-display text-xl font-semibold">
+          {t("dupsTitle", { count: rows.length })}
+        </h2>
+        <p className="mt-1 text-sm text-race-muted">{t("dupsIntro")}</p>
+      </div>
+      {errorKey ? (
+        <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
+          {t(`dupError.${errorKey}`)}
+        </p>
+      ) : null}
+      {status.dup === "dropped" && bib !== null ? (
+        <p className="text-sm font-semibold text-race-accent">{t("dupDroppedMsg", { bib })}</p>
+      ) : null}
+      {status.dup === "taken" && bib !== null ? (
+        <p className="text-sm font-semibold text-race-accent">{t("dupTakenMsg", { bib })}</p>
+      ) : null}
+      {rows.length === 0 ? (
+        <p className="text-sm text-race-muted">{t("dupsNone")}</p>
+      ) : (
+        <ul className="grid gap-3">
+          {rows.map((row) => (
+            <li
+              key={row.entryKey}
+              className="flex flex-wrap items-center gap-2 border border-race-line/60 bg-race-surface/60 p-3"
+            >
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="font-semibold">
+                  {row.bib} {names.get(row.bib) || t("unknownName")} · {label(row.split)}
+                </p>
+                <p className="text-race-muted">
+                  {row.existingTime !== null
+                    ? t("dupsExisting", { time: formatRaceTime(row.existingTime) })
+                    : ""}
+                  {row.existingTime !== null && row.time !== null ? " · " : ""}
+                  {row.time !== null ? t("dupsNew", { time: formatRaceTime(row.time) }) : ""}
+                  {row.punchedAt ? ` · ${pragueClock(row.punchedAt)}` : ""}
+                </p>
+              </div>
+              <form action={resolveDuplicateAction} className="flex gap-2">
+                <input type="hidden" name="entry" value={row.entryKey} />
+                <input type="hidden" name="decision" value="drop" />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={!canWrite}
+                  aria-label={t("dupDropAria", { bib: row.bib })}
+                  data-testid="course-dup-drop"
+                >
+                  ✗
+                </Button>
+              </form>
+              <form action={resolveDuplicateAction} className="flex gap-2">
+                <input type="hidden" name="entry" value={row.entryKey} />
+                <input type="hidden" name="decision" value="take" />
+                <Button
+                  type="submit"
+                  disabled={!canWrite}
+                  aria-label={t("dupTakeAria", { bib: row.bib })}
+                  data-testid="course-dup-take"
+                >
+                  ✓
+                </Button>
+              </form>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

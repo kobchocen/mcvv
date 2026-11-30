@@ -22,6 +22,8 @@ export type AuditAction =
   | "raceday.split_deleted"
   | "raceday.split_conflict_resolved"
   | "raceday.split_conflict_dismissed"
+  | "raceday.split_duplicate_dropped"
+  | "raceday.split_duplicate_accepted"
   // Cíl (#252): zápis cílových časů z párování stopek a čísel a ruční opravy párování.
   | "raceday.finish_sync"
   | "raceday.finish_correction"

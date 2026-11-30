@@ -70,6 +70,20 @@ export const webEntrySchema = z.discriminatedUnion("action", [
     split: webStation,
     punchedAt: z.number().int().positive(),
   }),
+  /** Duplicita (MD-70): ✗ uvolní nový zápis na díru, původní zůstane. */
+  z.object({
+    action: z.literal("dup-drop"),
+    id: entryId,
+    replaces: entryId,
+    split: webStation,
+  }),
+  /** Duplicita (MD-70): ✓ potvrdí nový zápis, původní uvolní na díru. */
+  z.object({
+    action: z.literal("dup-take"),
+    id: entryId,
+    replaces: entryId,
+    split: webStation,
+  }),
 ]);
 
 export const webBatchSchema = z.object({
@@ -77,6 +91,12 @@ export const webBatchSchema = z.object({
 });
 
 export type WebEntry = z.infer<typeof webEntrySchema>;
+
+export function isDuplicateEntry(
+  entry: WebEntry,
+): entry is Extract<WebEntry, { action: "dup-drop" | "dup-take" }> {
+  return entry.action === "dup-drop" || entry.action === "dup-take";
+}
 
 export type Outcome =
   | "applied"

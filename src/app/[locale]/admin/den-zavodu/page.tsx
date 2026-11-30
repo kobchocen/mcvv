@@ -32,6 +32,8 @@ const ACTION_KEYS: Record<
   | "action_split_deleted"
   | "action_split_conflict_resolved"
   | "action_split_conflict_dismissed"
+  | "action_split_duplicate_dropped"
+  | "action_split_duplicate_accepted"
   | "action_ofeed_profile"
   | "action_start_set"
   | "action_start_deleted"
@@ -48,6 +50,8 @@ const ACTION_KEYS: Record<
   "raceday.split_deleted": "action_split_deleted",
   "raceday.split_conflict_resolved": "action_split_conflict_resolved",
   "raceday.split_conflict_dismissed": "action_split_conflict_dismissed",
+  "raceday.split_duplicate_dropped": "action_split_duplicate_dropped",
+  "raceday.split_duplicate_accepted": "action_split_duplicate_accepted",
   "raceday.ofeed_profile": "action_ofeed_profile",
   "raceday.start_set": "action_start_set",
   "raceday.start_deleted": "action_start_deleted",

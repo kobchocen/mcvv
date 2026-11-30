@@ -7,10 +7,13 @@ import { McvvPublicNavbar } from "@/components/organisms";
 import { McvvPlaceholderPage, type McvvHomepageContent } from "@/components/templates";
 import { Button } from "@/components/ui/button";
 import { shortBirthYear } from "@/lib/format/birth-year";
+import { formatWeekdayDateTime } from "@/lib/format/date";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
 import { formatClock, startSeriesForBib } from "@/lib/race/start-time";
 import { loadPublicStartList, loadStartSettings } from "@/lib/race/startlist-load";
 import { getSiteSettings } from "@/lib/settings/site";
+import { startListEntryNotice } from "@/lib/slots/startlist-notice";
+import { pragueClock } from "@/lib/slots/standard-pay-core";
 import { Link, type Locale } from "@/i18n/routing";
 
 type PageProps = Readonly<{
@@ -88,6 +91,10 @@ export default async function StartListPage({ params, searchParams }: PageProps)
         String(row.bib) === search),
   );
   const filtered = Boolean(category || search);
+  const notice = startListEntryNotice(raceYear.slots, new Date(), {
+    published: true,
+    regDeadline: raceYear.deadline,
+  });
 
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
@@ -112,6 +119,39 @@ export default async function StartListPage({ params, searchParams }: PageProps)
               zero: formatClock(model.zeroSeconds),
             })}
           </p>
+
+          {notice?.kind === "late" ? (
+            <div
+              className="mt-8 grid gap-3 rounded-lg border border-race-accent/60 bg-race-surface p-5"
+              data-testid="startlist-late-notice"
+            >
+              <p className="text-base text-foreground dark:text-white">
+                {copy("lateBanner", {
+                  end: formatWeekdayDateTime(notice.end, locale),
+                  adult: notice.feeAdult,
+                  kids: notice.feeYouth,
+                  minutes: notice.payWithinMinutes,
+                })}
+              </p>
+              <Button
+                asChild
+                className="h-11 w-fit bg-race-accent-solid font-display font-semibold text-white hover:bg-race-accent-solid-hover"
+              >
+                <Link href="/prihlasky">{copy("register")}</Link>
+              </Button>
+            </div>
+          ) : notice?.kind === "onsite" ? (
+            <p
+              className="mt-6 max-w-xl text-base leading-7 text-race-muted"
+              data-testid="startlist-onsite-notice"
+            >
+              {copy("onsiteBanner", {
+                onsiteUntil: pragueClock(notice.onsiteUntil),
+                adult: notice.feeAdult,
+                kids: notice.feeYouth,
+              })}
+            </p>
+          ) : null}
 
           <form method="get" className="mt-8 flex flex-wrap items-end gap-3">
             <label className="grid w-full gap-1 text-sm sm:w-auto">
@@ -215,6 +255,27 @@ export default async function StartListPage({ params, searchParams }: PageProps)
               </div>
             )}
           </div>
+          {notice?.kind === "late" ? (
+            <p
+              className="mt-6 px-4 text-sm text-race-muted sm:px-0"
+              data-testid="startlist-late-footer"
+            >
+              {copy("lateFooter", { end: formatWeekdayDateTime(notice.end, locale) })}{" "}
+              <Link
+                href="/prihlasky"
+                className="font-medium text-race-accent underline-offset-2 hover:underline"
+              >
+                {copy("register")}
+              </Link>
+            </p>
+          ) : notice?.kind === "onsite" ? (
+            <p
+              className="mt-6 px-4 text-sm text-race-muted sm:px-0"
+              data-testid="startlist-onsite-footer"
+            >
+              {copy("onsiteFooter", { onsiteUntil: pragueClock(notice.onsiteUntil) })}
+            </p>
+          ) : null}
         </div>
       </section>
     </main>

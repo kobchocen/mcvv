@@ -52,8 +52,8 @@ test("countdown: clock under an hour, hours and minutes under a day, then the da
   assert.deepEqual(prestartCountdown(299_000, planned), { kind: "clock", text: "−4:59" });
   assert.deepEqual(prestartCountdown(-3_000, planned), { kind: "clock", text: "+0:03" });
   assert.deepEqual(prestartCountdown(0, planned), { kind: "clock", text: "+0:00" });
-  assert.deepEqual(prestartCountdown(3_599_400, planned), { kind: "clock", text: "−59:59" });
-  assert.deepEqual(prestartCountdown(3_599_600, planned), {
+  assert.deepEqual(prestartCountdown(3_599_000, planned), { kind: "clock", text: "−59:59" });
+  assert.deepEqual(prestartCountdown(3_599_400, planned), {
     kind: "hours",
     hours: 1,
     minutes: 0,

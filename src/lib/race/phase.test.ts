@@ -131,10 +131,29 @@ describe("heroButtons", () => {
     assert.equal(without.showCountdown, false);
   });
 
-  it("D: single Výsledky (count) button", () => {
-    const b = heroButtons({ phase: "D", onlineResultsUrl: "https://x.cz", ...counts });
+  it("D: Výsledky (count) + Fotky when the year has public photos", () => {
+    const b = heroButtons({
+      phase: "D",
+      onlineResultsUrl: "https://x.cz",
+      hasYearPhotos: true,
+      raceYear: 2026,
+      ...counts,
+    });
     assert.deepEqual(b.primary, { kind: "results", href: "/vysledky", count: 266 });
-    assert.equal(b.secondary, null);
+    assert.deepEqual(b.secondary, { kind: "gallery", href: "/fotogalerie", year: 2026 });
+    assert.equal(b.showCountdown, false);
+  });
+
+  it("D: Výsledky (count) + Statistiky to section 04 when the year has no photos", () => {
+    const b = heroButtons({
+      phase: "D",
+      onlineResultsUrl: null,
+      hasYearPhotos: false,
+      raceYear: 2026,
+      ...counts,
+    });
+    assert.deepEqual(b.primary, { kind: "results", href: "/vysledky", count: 266 });
+    assert.deepEqual(b.secondary, { kind: "stats", href: "#results" });
     assert.equal(b.showCountdown, false);
   });
 });

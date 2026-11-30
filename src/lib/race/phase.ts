@@ -14,7 +14,8 @@ import {
  * - C – race started (Edition.date at the edition zero, default 10:15 Europe/Prague) and no results yet
  *       ("Online výsledky" external link, or "Výsledky" when the URL is not set, + "Pokyny").
  *       C lasts until the first result of the year is stored.
- * - D – results of the year exist ("Výsledky (n)").
+ * - D – results of the year exist ("Výsledky (n)" + "Fotky" to that year's gallery
+ *       when public photos exist, otherwise "Statistiky" to homepage section 04).
  */
 export type HeroPhase = "A" | "B" | "C" | "D";
 
@@ -85,7 +86,11 @@ export type HeroButton =
   /** Vlastní veřejné online výsledky (Q116). */
   | { kind: "onlineResults"; href: "/vysledky/online"; external?: false; count?: undefined }
   /** Nouzová ručně zadaná URL (Q116). */
-  | { kind: "onlineResults"; href: string; external: true; count?: undefined };
+  | { kind: "onlineResults"; href: string; external: true; count?: undefined }
+  /** Fáze D: fotogalerie aktuálního ročníku (`/fotogalerie?year=`). */
+  | { kind: "gallery"; href: "/fotogalerie"; year: number; external?: false; count?: undefined }
+  /** Fáze D: sekce 04 na úvodu, když ročník ještě nemá veřejné fotky. */
+  | { kind: "stats"; href: "#results"; external?: false; count?: undefined };
 
 export type HeroButtons = {
   primary: HeroButton;
@@ -100,6 +105,10 @@ export type HeroButtonsInput = {
   resultsCount: number;
   /** Nouzová ručně zadaná URL online výsledků; null = vlastní `/vysledky/online`. */
   onlineResultsUrl: string | null;
+  /** Veřejné fotky ročníku (`photo.hasImage` pro `raceYear`) — sekundární tlačítko ve fázi D. */
+  hasYearPhotos?: boolean;
+  /** Aktuální závodní ročník; u tlačítka Fotky se z něj skládá `?year=`. */
+  raceYear?: number;
 };
 
 /** Buttons shown in the hero for a phase (labels are resolved by the component). */
@@ -109,15 +118,22 @@ export function heroButtons({
   startlistCount,
   resultsCount,
   onlineResultsUrl,
+  hasYearPhotos = false,
+  raceYear,
 }: HeroButtonsInput): HeroButtons {
   const instructions: HeroButton = { kind: "instructions", href: "/pokyny" };
   switch (phase) {
-    case "D":
+    case "D": {
+      const secondary: HeroButton =
+        hasYearPhotos && raceYear
+          ? { kind: "gallery", href: "/fotogalerie", year: raceYear }
+          : { kind: "stats", href: "#results" };
       return {
         primary: { kind: "results", href: "/vysledky", count: resultsCount },
-        secondary: null,
+        secondary,
         showCountdown: false,
       };
+    }
     case "C":
       return {
         primary: onlineResultsUrl

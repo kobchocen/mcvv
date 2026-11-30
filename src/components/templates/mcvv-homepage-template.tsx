@@ -23,6 +23,8 @@ import { currentRaceYear } from "@/lib/entries/year";
 import { loadLiveWindow } from "@/lib/race/official";
 import { deadlineCountdown } from "@/lib/slots/core";
 import { heroButtons, raceStartFor, resolveHeroPhase, type HeroButton } from "@/lib/race/phase";
+import { isPublicYear } from "@/lib/testmode/public-year";
+import { yearHasPublicPhotos } from "@/lib/photos/queries";
 import { getSiteSettings } from "@/lib/settings/site";
 import { getUnreadCount } from "@/lib/messages/store";
 import type { McvvHeroCta } from "@/components/organisms/mcvv-hero-section";
@@ -49,13 +51,16 @@ export async function McvvHomepageTemplate({
   const session = await getSession();
   const { year, open, raceDate, startModel, slots, standardEnd } = await currentRaceYear();
   const now = new Date();
-  const [settings, { resultsCount, startlistCount, entriesCount }, live] = await Promise.all([
-    getSiteSettings(),
-    // cached per replica for a minute, revalidated by registrations and imports (DB load)
-    getHomeCounts(year),
-    // okno živých výsledků (#337): ruční přebití a zveřejnění oficiálních výsledků
-    loadLiveWindow(now),
-  ]);
+  const [settings, { resultsCount, startlistCount, entriesCount }, live, hasYearPhotos] =
+    await Promise.all([
+      getSiteSettings(),
+      // cached per replica for a minute, revalidated by registrations and imports (DB load)
+      getHomeCounts(year),
+      // okno živých výsledků (#337): ruční přebití a zveřejnění oficiálních výsledků
+      loadLiveWindow(now),
+      // veřejné fotky ročníku (photo.hasImage) pro sekundární tlačítko ve fázi D
+      isPublicYear(year) ? yearHasPublicPhotos(year) : Promise.resolve(false),
+    ]);
   const raceStart = raceStartFor(raceDate, year, startModel.zeroSeconds);
   const phase = resolveHeroPhase({
     now,
@@ -72,6 +77,8 @@ export async function McvvHomepageTemplate({
     resultsCount,
     // vlastní /vysledky/online (Q116); ručně zadaná URL je nouzové přebití
     onlineResultsUrl: settings.onlineResultsUrl,
+    hasYearPhotos,
+    raceYear: year,
   });
   // Odpočet do konce standardních přihlášek (ze slotu, jinak konec dne uzávěrky), v pozdním
   // termínu do konce pozdních přihlášek – s rozlišeným textem (Q401).
@@ -113,6 +120,13 @@ export async function McvvHomepageTemplate({
             ? t("onlineResultsAria", { cta: t("onlineResultsCta") })
             : undefined,
         };
+      case "gallery":
+        return {
+          label: t("photosCta"),
+          href: `/fotogalerie?year=${button.year}`,
+        };
+      case "stats":
+        return { label: t("statsCta"), href: button.href };
     }
   };
   return (

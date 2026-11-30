@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvPollRefresh } from "@/components/organisms/mcvv-poll-refresh";
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { Link, type Locale } from "@/i18n/routing";
 import { can, getAccess, requireSection } from "@/lib/admin/access";
@@ -144,6 +145,7 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
 
   return (
     <main className="px-4 py-12 sm:px-6 lg:px-8">
+      <McvvLiveVersionWatcher />
       <McvvPollRefresh intervalMs={15_000} />
       <div className="mx-auto grid max-w-5xl gap-8">
         <div>

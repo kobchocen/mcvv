@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
+
 import type { StarterSnapshot } from "@/lib/live/starter";
 import {
   bestSample,
@@ -864,6 +866,7 @@ export function McvvPrestarterClient({ userId, initialCorridor, canSwitch, local
 
   return (
     <div className={styles.root} data-testid="prestarter-screen">
+      <McvvLiveVersionWatcher hasPendingQueue={pendingCount > 0} />
       {header}
       {offbar}
       {!snapshot ? (

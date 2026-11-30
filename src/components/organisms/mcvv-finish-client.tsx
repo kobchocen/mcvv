@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { Link } from "@/i18n/routing";
 import { McvvFinishLivePrint } from "@/components/organisms/mcvv-finish-live-print";
 import type { FinishOpResult } from "@/lib/live/finish-core";
@@ -748,6 +749,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
           : "mx-auto flex w-full max-w-md flex-col gap-4 px-3 pb-10 pt-4"
       }
     >
+      <McvvLiveVersionWatcher hasPendingQueue={pendingAll > 0} />
       <header className="flex shrink-0 flex-col gap-2">
         <div
           data-testid="finish-header"

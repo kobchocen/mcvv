@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useDesktopSplitsLayout } from "@/hooks/use-desktop-splits";
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 
 import {
@@ -540,6 +541,7 @@ export function McvvSplitsClient({
           : "mx-auto flex w-full max-w-md flex-col gap-2 px-3 pb-4 pt-2 sm:gap-3 sm:pb-8 sm:pt-4"
       }
     >
+      <McvvLiveVersionWatcher hasPendingQueue={pending > 0} />
       <header className="flex flex-col gap-1.5 sm:gap-2">
         <div className="flex items-center gap-2">
           {courseHref ? (

@@ -3,6 +3,7 @@ import { Roboto_Condensed } from "next/font/google";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvDobehBoard } from "@/components/organisms/mcvv-dobeh-board";
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { Link, redirect, type Locale } from "@/i18n/routing";
 import { canAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
@@ -65,6 +66,7 @@ export default async function DobehPage({ params }: PageProps) {
   const { body, etag } = await loadDobehBody();
   return (
     <div className={robotoCondensed.variable}>
+      <McvvLiveVersionWatcher />
       <McvvDobehBoard
         initial={JSON.parse(body) as DobehWire}
         initialEtag={etag}

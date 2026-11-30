@@ -4687,5 +4687,10 @@
     "windowBefore": "Live times appear after the race starts.",
     "windowClosed": "Live results are switched off right now.",
     "windowPublished": "Official results are published – live times are no longer shown."
+  },
+  "LiveBuild": {
+    "banner": "A new version of the app has been deployed — the page will reload once the queue is sent",
+    "bannerStuck": "A new version of the app has been deployed — please reload, the browser is still holding the old one",
+    "reloadNow": "Reload now"
   }
 }

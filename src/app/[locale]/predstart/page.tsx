@@ -3,6 +3,7 @@ import { Roboto_Condensed } from "next/font/google";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvPredstartBoard } from "@/components/organisms/mcvv-predstart-board";
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { Link, redirect, type Locale } from "@/i18n/routing";
 import { canAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
@@ -73,6 +74,7 @@ export default async function PredstartPage({ params }: PageProps) {
   const body = JSON.stringify(snapshot);
   return (
     <div className={robotoCondensed.variable}>
+      <McvvLiveVersionWatcher />
       <McvvPredstartBoard
         initial={snapshot}
         initialEtag={etagFor(body)}

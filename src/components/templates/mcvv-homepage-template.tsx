@@ -27,14 +27,6 @@ import { getSiteSettings } from "@/lib/settings/site";
 import { getUnreadCount } from "@/lib/messages/store";
 import type { McvvHeroCta } from "@/components/organisms/mcvv-hero-section";
 
-/** V den závodu (fáze C) přidá do menu odkaz na online výsledky (Q116). */
-export function withOnlineResultsLink(
-  nav: McvvHomepageContent["nav"],
-  label: string,
-): McvvHomepageContent["nav"] {
-  return { ...nav, links: [{ label, href: "/vysledky/online" }, ...nav.links] };
-}
-
 export type McvvHomepageTemplateProps = {
   content: McvvHomepageContent;
   galleryPhotoIds?: number[];
@@ -118,11 +110,7 @@ export async function McvvHomepageTemplate({
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
       <McvvNavbar
-        content={
-          phase === "C"
-            ? { ...content, nav: withOnlineResultsLink(content.nav, t("onlineResultsCta")) }
-            : content
-        }
+        content={content}
         variant="solid"
         account={
           session

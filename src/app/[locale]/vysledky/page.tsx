@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvPlaceholderPage, type McvvHomepageContent } from "@/components/templates";
-import { withOnlineResultsLink } from "@/components/templates/mcvv-homepage-template";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
 import { loadLiveWindow } from "@/lib/race/official";
@@ -42,7 +41,7 @@ export default async function CurrentResultsPage({ params }: PageProps) {
   const home = await getTranslations({ locale, namespace: "Home" });
   const copy = await getTranslations({ locale, namespace: "ResultsCurrent" });
   const brand = home.raw("brand") as McvvHomepageContent["brand"];
-  let nav = home.raw("nav") as McvvHomepageContent["nav"];
+  const nav = home.raw("nav") as McvvHomepageContent["nav"];
 
   // V den závodu (od startu do zveřejnění výsledků) banner na online výsledky (Q116, #337).
   const now = new Date();
@@ -62,7 +61,6 @@ export default async function CurrentResultsPage({ params }: PageProps) {
     // vlastní /vysledky/online (Q116); ručně zadaná URL je nouzové přebití
     const override = site.onlineResultsUrl;
     const label = home("hero.onlineResultsCta");
-    nav = withOnlineResultsLink(nav, label);
     banner = {
       title: copy("liveTitle"),
       text: copy("liveText"),

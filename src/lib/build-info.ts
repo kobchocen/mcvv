@@ -13,3 +13,13 @@ export function getBuildInfo(): BuildInfo {
     ...(process.env.APP_REVISION ? { revision: process.env.APP_REVISION } : {}),
   };
 }
+
+/**
+ * Identity baked into the running JS bundle (and the server module).
+ * Prefer this on live screens: it matches the code that is actually executing,
+ * even when the HTML document was cached from an earlier deploy.
+ * Unlike getBuildInfo(), it never applies BUILD_NUMBER / APP_REVISION overrides.
+ */
+export function getBundledBuildInfo(): BuildInfo {
+  return buildInfo;
+}

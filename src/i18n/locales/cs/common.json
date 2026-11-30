@@ -4650,5 +4650,10 @@
     "windowBefore": "Živé časy se ukážou po startu závodu.",
     "windowClosed": "Živé výsledky jsou teď vypnuté.",
     "windowPublished": "Oficiální výsledky jsou zveřejněné – živé časy se už neukazují."
+  },
+  "LiveBuild": {
+    "banner": "Je nasazená nová verze aplikace — jakmile se fronta odešle, stránka se obnoví",
+    "bannerStuck": "Je nasazená nová verze aplikace — obnovte stránku, prohlížeč stále drží tu starou",
+    "reloadNow": "Obnovit teď"
   }
 }

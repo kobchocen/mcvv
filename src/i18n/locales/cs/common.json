@@ -74,6 +74,8 @@
       "onlineResultsAria": "{cta} (otevře se v novém okně)",
       "photosCta": "Fotky",
       "statsCta": "Statistiky",
+      "archiveCta": "Archiv výsledků",
+      "programNewCta": "Rozpis nového ročníku",
       "stats": [
         {
           "value": "4300",

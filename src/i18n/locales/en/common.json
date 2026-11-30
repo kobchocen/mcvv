@@ -74,6 +74,8 @@
       "onlineResultsAria": "{cta} (opens in a new tab)",
       "photosCta": "Photos",
       "statsCta": "Statistics",
+      "archiveCta": "Results archive",
+      "programNewCta": "Race notice of the new edition",
       "stats": [
         {
           "value": "4300",

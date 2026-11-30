@@ -37,23 +37,32 @@ export type LiveWindow = {
   raceStart: Date;
 };
 
-/** Okno veřejných živých výsledků (úvodní stránka, `/vysledky/online`, API). */
-export async function loadLiveWindow(now = new Date()): Promise<LiveWindow> {
-  const race = await currentRaceYear();
-  const raceStart = raceStartFor(race.raceDate, race.year, race.startModel.zeroSeconds);
+/** Okno živých výsledků daného ročníku (ne nutně `currentRaceYear`). */
+export async function loadLiveWindowForYear(
+  year: number,
+  raceStart: Date,
+  now = new Date(),
+): Promise<LiveWindow> {
   const rows = await prisma.setting.findMany({
-    where: { key: { in: [LIVE_WINDOW_KEY, officialPublishedKey(race.year)] } },
+    where: { key: { in: [LIVE_WINDOW_KEY, officialPublishedKey(year)] } },
     select: { key: true, text: true },
   });
   const text = (key: string) => rows.find((row) => row.key === key)?.text ?? null;
-  const mode = parseLiveWindow(text(LIVE_WINDOW_KEY), race.year);
-  const published = parseStamp(text(officialPublishedKey(race.year))) !== null;
+  const mode = parseLiveWindow(text(LIVE_WINDOW_KEY), year);
+  const published = parseStamp(text(officialPublishedKey(year))) !== null;
   return {
-    year: race.year,
+    year,
     mode,
     raceStart,
     state: liveWindowState({ now, raceStart, mode, published }),
   };
+}
+
+/** Okno veřejných živých výsledků (úvodní stránka, `/vysledky/online`, API). */
+export async function loadLiveWindow(now = new Date()): Promise<LiveWindow> {
+  const race = await currentRaceYear();
+  const raceStart = raceStartFor(race.raceDate, race.year, race.startModel.zeroSeconds);
+  return loadLiveWindowForYear(race.year, raceStart, now);
 }
 
 export type OfficialState = {

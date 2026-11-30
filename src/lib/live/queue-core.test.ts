@@ -14,6 +14,7 @@ import {
   markFailed,
   nextBatch,
   pickOffset,
+  resolveDuplicateRecord,
   reviveQueue,
   scheduleRetry,
   type QueueState,
@@ -46,6 +47,8 @@ function fakeServer() {
       }
       if (entry.action === "delete") {
         result = { id: entry.id, outcome: "deleted" };
+      } else if (entry.action === "dup-drop" || entry.action === "dup-take") {
+        result = { id: entry.id, outcome: entry.action === "dup-drop" ? "hole" : "applied" };
       } else {
         const key = `${entry.bib}:${entry.split}`;
         const time = Math.floor(entry.punchedAt / 1000);
@@ -241,4 +244,77 @@ test("clock offset picks the fastest sample", () => {
 test("revive tolerates garbage", () => {
   assert.deepEqual(reviveQueue(null), EMPTY_QUEUE);
   assert.deepEqual(reviveQueue({ records: "x" }).records, []);
+});
+
+test("✗ queues dup-drop and the ack turns the row into a fillable hole", () => {
+  const newId = ids();
+  let first = addPunch(EMPTY_QUEUE, { split: "1", bib: 41, punchedAt: 1000 }, newId);
+  first = applyAck(first, [{ id: first.records[0].id, outcome: "applied", time: 100 }]);
+  let state = addPunch(first, { split: "1", bib: 41, punchedAt: 2000 }, newId);
+  const dupId = state.records[0].id;
+  const officialId = state.records[1].id;
+  state = applyAck(state, [{ id: dupId, outcome: "duplicate", existingTime: 100, time: 130 }]);
+  assert.equal(state.records[0].state, "duplicate");
+  state = resolveDuplicateRecord(state, dupId, "drop", newId);
+  assert.equal(state.records[0].state, "pending");
+  assert.equal(state.outbox.length, 1);
+  assert.equal(state.outbox[0].action, "dup-drop");
+  assert.equal((state.outbox[0] as { replaces: string }).replaces, dupId);
+  // druhý klik nic nepřidá
+  const again = resolveDuplicateRecord(state, dupId, "drop", newId);
+  assert.equal(again.outbox.length, 1);
+  const opId = state.outbox[0].id;
+  state = applyAck(state, [
+    { id: opId, outcome: "hole", stampKey: "hole-from-dup", releasedKey: dupId, time: 100 },
+  ]);
+  assert.equal(state.outbox.length, 0);
+  assert.equal(state.records[0].state, "draft");
+  assert.equal(state.records[0].bib, null);
+  assert.equal(state.records[0].stampKey, "hole-from-dup");
+  assert.equal(state.records[1].id, officialId);
+  assert.equal(state.records[1].state, "applied");
+  assert.equal(state.records[1].time, 100);
+});
+
+test("✓ queues dup-take: new row becomes official, original row becomes a hole", () => {
+  const newId = ids();
+  let first = addPunch(EMPTY_QUEUE, { split: "1", bib: 10, punchedAt: 1000 }, newId);
+  first = applyAck(first, [{ id: first.records[0].id, outcome: "applied", time: 100 }]);
+  let eleven = addPunch(first, { split: "1", bib: 11, punchedAt: 1100 }, newId);
+  eleven = applyAck(eleven, [{ id: eleven.records[0].id, outcome: "applied", time: 110 }]);
+  let state = addPunch(eleven, { split: "1", bib: 10, punchedAt: 2000 }, newId);
+  const dupId = state.records[0].id;
+  const official10 = state.records.find((r) => r.bib === 10 && r.state === "applied")!.id;
+  state = applyAck(state, [{ id: dupId, outcome: "duplicate", existingTime: 100, time: 130 }]);
+  state = resolveDuplicateRecord(state, dupId, "take", newId);
+  assert.equal(state.outbox[0].action, "dup-take");
+  const opId = state.outbox[0].id;
+  state = applyAck(state, [
+    {
+      id: opId,
+      outcome: "applied",
+      time: 130,
+      stampKey: "hole-from-first",
+      releasedKey: official10,
+    },
+  ]);
+  const taken = state.records.find((r) => r.id === dupId)!;
+  const released = state.records.find((r) => r.id === official10)!;
+  const other = state.records.find((r) => r.bib === 11)!;
+  assert.equal(taken.state, "applied");
+  assert.equal(taken.bib, 10);
+  assert.equal(taken.time, 130);
+  assert.equal(released.state, "draft");
+  assert.equal(released.bib, null);
+  assert.equal(released.stampKey, "hole-from-first");
+  assert.equal(other.state, "applied");
+  assert.equal(other.time, 110);
+});
+
+test("resolveDuplicateRecord ignores non-duplicate rows", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 41, punchedAt: 1000 }, newId);
+  state = applyAck(state, [{ id: state.records[0].id, outcome: "applied", time: 100 }]);
+  const next = resolveDuplicateRecord(state, state.records[0].id, "drop", newId);
+  assert.equal(next, state);
 });

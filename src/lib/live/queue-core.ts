@@ -326,12 +326,56 @@ export function deleteRecord(
   };
 }
 
+/**
+ * Duplicita (MD-70): ✗ (`drop`) uvolní nový zápis na díru, ✓ (`take`) ho potvrdí
+ * a původní uvolní na díru. Obě akce jdou stejnou offline frontou jako zápis.
+ */
+export function resolveDuplicateRecord(
+  state: QueueState,
+  recordId: string,
+  decision: "drop" | "take",
+  newId: IdFactory,
+): QueueState {
+  const record = state.records.find((item) => item.id === recordId);
+  if (!record || record.state !== "duplicate" || record.bib === null) return state;
+  if (
+    state.outbox.some(
+      (op) =>
+        (op.action === "dup-drop" || op.action === "dup-take") && op.replaces === record.currentKey,
+    )
+  ) {
+    return state;
+  }
+  const id = newId();
+  return {
+    ...state,
+    records: updateRecord(state, recordId, (item) => ({
+      ...item,
+      currentKey: id,
+      state: "pending",
+    })),
+    outbox: [
+      ...state.outbox,
+      {
+        action: decision === "drop" ? "dup-drop" : "dup-take",
+        id,
+        replaces: record.currentKey,
+        split: record.split,
+        attempts: 0,
+      },
+    ],
+    nextAttemptAt: 0,
+  };
+}
+
 export type ServerResult = {
   id: string;
   outcome: string;
   time?: number | null;
   existingTime?: number;
   note?: string;
+  stampKey?: string;
+  releasedKey?: string;
 };
 
 function stateFromOutcome(outcome: string): RecordState {
@@ -352,19 +396,45 @@ function stateFromOutcome(outcome: string): RecordState {
 }
 
 /** Potvrzení ze serveru: odebere operace z outboxu a promítne výsledek do řádků. */
+function asHole(record: SplitRecord, stampKey: string, note?: string): SplitRecord {
+  return {
+    ...record,
+    bib: null,
+    state: "draft",
+    stampKey,
+    time: undefined,
+    existingTime: undefined,
+    note,
+  };
+}
+
 export function applyAck(state: QueueState, results: ServerResult[]): QueueState {
   const byId = new Map(results.map((result) => [result.id, result]));
+  const released = new Map<string, ServerResult>();
+  for (const result of results) {
+    if (result.releasedKey) released.set(result.releasedKey, result);
+  }
   const outbox = state.outbox.filter((op) => !byId.has(op.id));
   const records = state.records.map((record) => {
     const result = byId.get(record.currentKey);
-    if (!result || record.state === "deleted") return record;
-    return {
-      ...record,
-      state: stateFromOutcome(result.outcome),
-      time: result.time ?? record.time,
-      existingTime: result.existingTime,
-      note: result.note,
-    };
+    if (result && record.state !== "deleted") {
+      if (result.outcome === "hole" && result.stampKey) {
+        return asHole(record, result.stampKey, result.note);
+      }
+      return {
+        ...record,
+        state: stateFromOutcome(result.outcome),
+        time: result.time ?? record.time,
+        existingTime: result.existingTime,
+        note: result.note,
+      };
+    }
+    const rel = released.get(record.id) ?? released.get(record.currentKey);
+    if (rel?.stampKey && record.state !== "deleted" && rel.outcome === "applied") {
+      // ✓: původní oficiální zápis na tomhle zařízení uvolníme na díru.
+      return asHole(record, rel.stampKey, rel.note);
+    }
+    return record;
   });
   return { ...state, outbox, records, failures: 0, nextAttemptAt: 0 };
 }

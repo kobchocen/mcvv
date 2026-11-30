@@ -26,7 +26,9 @@ const TILES: readonly {
     | "screensFinishWatchHint"
     | "screensFinishBibsHint"
     | "screensSpeakerHint"
-    | "screensResultboardHint";
+    | "screensResultboardHint"
+    | "screensPredstartHint"
+    | "screensDobehHint";
 }[] = [
   {
     id: "screens.starter",
@@ -71,6 +73,18 @@ const TILES: readonly {
     href: "/resultboard",
     label: "resultboard",
     hint: "screensResultboardHint",
+  },
+  {
+    id: "screens.predstart",
+    href: "/predstart",
+    label: "predstart",
+    hint: "screensPredstartHint",
+  },
+  {
+    id: "screens.dobeh",
+    href: "/dobeh",
+    label: "dobeh",
+    hint: "screensDobehHint",
   },
 ];
 

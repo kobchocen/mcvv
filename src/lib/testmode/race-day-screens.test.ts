@@ -33,7 +33,9 @@ const LIVE_SCREENS: { path: string; name: string; writes?: boolean; allowRaceCon
   { path: "src/app/[locale]/admin/den-zavodu/start/page.tsx", name: "Evidence startu" },
   { path: "src/app/[locale]/admin/den-zavodu/trat/page.tsx", name: "Přehled trati" },
   { path: "src/app/[locale]/start/page.tsx", name: "Start" },
-  { path: "src/app/[locale]/predstarter/page.tsx", name: "Předstart" },
+  { path: "src/app/[locale]/predstarter/page.tsx", name: "Předstartér" },
+  { path: "src/app/[locale]/predstart/page.tsx", name: "Předstart – tablet (#376)" },
+  { path: "src/lib/live/predstart.ts", name: "Předstart – snímek", writes: true },
   { path: "src/app/[locale]/mezicasy/page.tsx", name: "Stanice mezičasů" },
   { path: "src/app/[locale]/cil/page.tsx", name: "Cíl (stopky a čísla)" },
   { path: "src/app/api/live/splits/route.ts", name: "API mezičasy", writes: true },
@@ -92,6 +94,14 @@ const STAFF_LIVE_OUTPUTS: { path: string; name: string; helper: RegExp }[] = [
     name: "API resultboard (test)",
     helper: /staffLiveSnapshotResponse\(/,
   },
+  {
+    path: "src/app/api/live/predstart/route.ts",
+    name: "API předstart",
+    helper: /loadPredstartSnapshot\(/,
+  },
+  { path: "src/app/[locale]/dobeh/page.tsx", name: "Doběh (#377)", helper: LIVE_HELPER },
+  { path: "src/app/api/live/dobeh/route.ts", name: "API doběh", helper: /loadDobehBody\(/ },
+  { path: "src/lib/live/dobeh.ts", name: "Doběh – snímek", helper: LIVE_HELPER },
 ];
 
 /** Tělo exportované funkce (do další exportované deklarace). */

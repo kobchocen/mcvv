@@ -34,6 +34,8 @@ export const USER_NEXT_PATHS = [
   "/cil",
   "/start",
   "/predstarter",
+  "/predstart",
+  "/dobeh",
   "/resultboard",
   "/kancelar",
   "/kancelar/prodejky",

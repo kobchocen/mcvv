@@ -1862,7 +1862,11 @@
     "navFinishWatch": "Cíl – stopky",
     "navFinishBibs": "Cíl – čísla",
     "navResultboardTv": "Resultboard – TV {n}",
-    "navResultboardTest": "Resultboard testu (TV 1)"
+    "navResultboardTest": "Resultboard testu (TV 1)",
+    "navPredstart": "Předstart – tablet",
+    "navDobeh": "Doběh",
+    "screensPredstartHint": "Tablet před startem – obří hodiny a fronty obou koridorů (4 nejbližší startující).",
+    "screensDobehHint": "Monitor 27\" za cílem – posledních 12 doběhlých s časem, pořadím v kategorii a osobním rekordem."
   },
   "Stats": {
     "overview": {
@@ -3964,7 +3968,9 @@
     "official": "Oficiální výsledky",
     "course": "Přehled trati",
     "finishWatch": "Cíl – stopky",
-    "finishBibs": "Cíl – čísla"
+    "finishBibs": "Cíl – čísla",
+    "predstart": "Předstart – tablet",
+    "dobeh": "Doběh"
   },
   "AdminPermissions": {
     "title": "Oprávnění rolí",
@@ -4474,5 +4480,61 @@
       "snow_patches": "Zbytky sněhu",
       "snow_cover": "Sníh na trati"
     }
+  },
+  "Predstart": {
+    "metaTitle": "Předstart",
+    "title": "Předstart",
+    "testYear": "test {year}",
+    "forbiddenTitle": "Sem nemáš přístup",
+    "forbidden": "Obrazovka Předstart je jen pro pořadatele a administrátory.",
+    "home": "Zpět na web",
+    "adminHome": "Zpět na obrazovky",
+    "online": "online",
+    "stale": "bez spojení · data z {time}",
+    "corridor1": "1. start",
+    "corridor2": "2. start",
+    "range": "čísla {first}–{last}",
+    "rangeFrom": "čísla od {first}",
+    "toStart": "ke startu",
+    "planned": "start {time}",
+    "queueEmpty": "Zatím nikdo nestartuje",
+    "cdHours": "za {hours} h {minutes} min",
+    "cdHoursAgo": "před {hours} h {minutes} min",
+    "cdHoursShort": "za {hours} h",
+    "cdHoursShortAgo": "před {hours} h"
+  },
+  "Dobeh": {
+    "metaTitle": "Doběh",
+    "title": "Doběh",
+    "subtitle": "posledních {count} v cíli",
+    "testYear": "test {year}",
+    "forbiddenTitle": "Sem nemáš přístup",
+    "forbidden": "Obrazovka Doběh je jen pro pořadatele, resultboard a administrátory.",
+    "home": "Zpět na web",
+    "adminHome": "Zpět na obrazovky",
+    "online": "online",
+    "stale": "bez spojení · data z {time}",
+    "legendFinal": "<ok>✓</ok> konečné pořadí v kategorii",
+    "legendPb": "<pb>PB</pb> osobní rekord (všechny ročníky)",
+    "legendSex": "muži a ženy zvlášť",
+    "colRank": "Pořadí v kat.",
+    "colName": "Závodník",
+    "colTime": "Čas",
+    "colPb": "Osobní rekord",
+    "colSex": "Absolutně",
+    "colAt": "V cíli",
+    "pbNew": "PB",
+    "pbEqual": "= PB",
+    "pbLoss": "na PB {best}",
+    "firstStart": "1. START",
+    "firstPb": "1. PLATNÝ ČAS",
+    "ofFinished": "{count} v cíli ({cat})",
+    "finalTitle": "Konečné pořadí – už ho nikdo nedoběhlý nezmění",
+    "sexRankM": "{rank}. muž",
+    "sexRankF": "{rank}. žena",
+    "empty": "Zatím nikdo nedoběhl",
+    "windowBefore": "Živé časy se ukážou po startu závodu.",
+    "windowClosed": "Živé výsledky jsou teď vypnuté.",
+    "windowPublished": "Oficiální výsledky jsou zveřejněné – živé časy se už neukazují."
   }
 }

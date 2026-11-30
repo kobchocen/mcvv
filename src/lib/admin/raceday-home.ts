@@ -20,6 +20,8 @@ export type RaceDayHref =
   | "/resultboard/[tv]"
   | "/start"
   | "/predstarter"
+  | "/predstart"
+  | "/dobeh"
   | "/kancelar";
 export type RaceDayTileKey =
   | "navRaceDay"
@@ -32,6 +34,8 @@ export type RaceDayTileKey =
   | "navResultboardTest"
   | "navStarter"
   | "navPrestarter"
+  | "navPredstart"
+  | "navDobeh"
   | "navCashDesk";
 
 export type RaceDayTile = {
@@ -90,6 +94,7 @@ export function raceDayTiles(allows: Allows, options: RaceDayTileOptions = {}): 
   if (allows("screens.prestarter", "read")) {
     tiles.push({ href: "/predstarter", key: "navPrestarter" });
   }
+  if (allows("screens.predstart", "read")) tiles.push({ href: "/predstart", key: "navPredstart" });
   if (allows("raceOffice.cash", "read")) tiles.push({ href: "/kancelar", key: "navCashDesk" });
   if (allows("screens.resultboard", "read")) {
     for (let tv = 1; tv <= RESULTBOARD_MAX_MONITORS; tv += 1) {
@@ -104,6 +109,7 @@ export function raceDayTiles(allows: Allows, options: RaceDayTileOptions = {}): 
       });
     }
   }
+  if (allows("screens.dobeh", "read")) tiles.push({ href: "/dobeh", key: "navDobeh" });
   // Jiné obrazovky (speaker …) bez vlastní dlaždice: aspoň rozcestník obrazovek,
   // aby stránka nikdy nezůstala prázdná.
   if (!tiles.length && allows("screens", "read"))

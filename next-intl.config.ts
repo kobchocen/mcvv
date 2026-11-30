@@ -106,6 +106,9 @@ export default defineRouting({
     "/start": "/start",
     // předstartér: fronta koridoru na mobilu (#379)
     "/predstarter": "/predstarter",
+    // Předstart (#376, tablet) a Doběh (#377, monitor za cílem) – jen přihlášení
+    "/predstart": "/predstart",
+    "/dobeh": "/dobeh",
     // velké obrazovky v cíli – náhrada OFB (jen přihlášení s screens.resultboard)
     "/resultboard": "/resultboard",
     "/resultboard/[tv]": "/resultboard/[tv]",

@@ -104,7 +104,7 @@ export type FinishPunchSnapshotRow = {
 
 export type FinishBibSnapshotRow = {
   entryKey: string;
-  bib: number;
+  bib: number | null;
   readAt: Date;
   sortKey: number;
   source: string;

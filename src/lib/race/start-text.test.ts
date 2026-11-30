@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fillPlaceholders, startTextParams } from "./start-text";
+import { fillPlaceholders, rozpisStartTextParams, startTextParams } from "./start-text";
 
 test("start text params follow the edition model", () => {
   assert.deepEqual(startTextParams({ zeroSeconds: 36_900, intervalSeconds: 15 }), {
@@ -34,4 +34,29 @@ test("placeholders are filled deeply, unknown keys stay", () => {
     other: "{year} {missing}",
     flag: true,
   });
+});
+
+test("2026 Rozpis keeps the published timetable even when the onsite slot changes", () => {
+  const extended = {
+    officeOpensS: 9 * 3600,
+    onsiteUntilS: 11 * 3600,
+  };
+  const shiftedStart = { zeroSeconds: 10 * 3600, intervalSeconds: 20 };
+  assert.deepEqual(rozpisStartTextParams(2026, shiftedStart, extended), {
+    startTime: "10:15",
+    interval: "15",
+    officeOpens: "9:00",
+    onsiteUntil: "9:45",
+  });
+});
+
+test("Rozpis from 2027 follows the edition settings", () => {
+  assert.deepEqual(
+    rozpisStartTextParams(
+      2027,
+      { zeroSeconds: 10 * 3600 + 15 * 60, intervalSeconds: 15 },
+      { officeOpensS: 9 * 3600, onsiteUntilS: 11 * 3600 },
+    ),
+    { startTime: "10:15", interval: "15", officeOpens: "9:00", onsiteUntil: "11:00" },
+  );
 });

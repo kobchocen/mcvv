@@ -57,6 +57,18 @@ test("web batch schema", () => {
         replaces: "0b6f1c1e-1111-4a4a-9d9d-000000000002",
         split: "1",
       },
+      {
+        action: "dup-drop",
+        id: "0b6f1c1e-1111-4a4a-9d9d-000000000004",
+        replaces: "0b6f1c1e-1111-4a4a-9d9d-000000000003",
+        split: "1",
+      },
+      {
+        action: "dup-take",
+        id: "0b6f1c1e-1111-4a4a-9d9d-000000000005",
+        replaces: "0b6f1c1e-1111-4a4a-9d9d-000000000003",
+        split: "1",
+      },
     ],
   });
   assert.ok(ok.success);

@@ -182,6 +182,8 @@ model Edition {
   officeOpensS         Int       @default(32400) @map("kancelar_od")
   /// Konec přihlášek na místě v den závodu (výchozí 9:45).
   onsiteUntilS         Int       @default(35100) @map("na_miste_do")
+  /// Minimální odstup startu od dohlášky v pokladně (minuty, výchozí 30).
+  onsiteMinLeadMin     Int       @default(30) @map("na_miste_odstup_min") @db.SmallInt
 
   @@map("mcvv_info")
 }
@@ -1369,11 +1371,12 @@ model FinishPunch {
 
 /// Opsané číslo v cíli (#252) v pořadí doběhu. Pořadí určuje `poradi` (na začátku okamžik
 /// opsání v ms); prohození = výměna pořadí, chybějící číslo = vložení mezi sousedy.
+/// `cislo` je null u prázdného / nečitelného zápisu – obsadí pořadí, ale nepáruje čas.
 model FinishBib {
   id        Int      @id @default(autoincrement())
   entryKey  String   @unique @map("entry_key") @db.VarChar(80)
   year      Int      @map("rok") @db.SmallInt
-  bib       Int      @map("cislo") @db.SmallInt
+  bib       Int?     @map("cislo") @db.SmallInt
   readAt    DateTime @map("read_at") @db.DateTime(3)
   sortKey   Float    @map("poradi")
   /// bibs (stanice čísla) | admin (ručně vložené)

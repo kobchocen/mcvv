@@ -17,7 +17,10 @@ const DAY_MS = 24 * 3_600_000;
 /** Stejný formát jako `prestartCountdown` (alias v prestarter-core). */
 export function startCountdown(remainingMs: number, plannedMs: number): StartCountdown {
   const past = remainingMs <= 0;
-  const seconds = Math.round(Math.abs(remainingMs) / 1000);
+  const absMs = Math.abs(remainingMs);
+  // Před startem ceil (5,000–4,001 s → −0:05, tiká s hodinami a pípáním),
+  // po startu floor uplynulého (0,000–0,999 s → +0:00).
+  const seconds = past ? Math.floor(absMs / 1000) : Math.ceil(absMs / 1000);
   if (seconds < 3600) {
     return { kind: "clock", text: `${past ? "+" : "−"}${formatCountdown(seconds)}` };
   }

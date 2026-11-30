@@ -5,9 +5,13 @@ import type { SessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/client";
 import { rosterHasBib } from "@/lib/race/roster";
 
+import { parseDuplicateResultNote } from "./duplicate-core";
+import { resolveDuplicateTx } from "./duplicates";
 import {
   checkPunch,
+  checkStampAt,
   decideWrite,
+  isDuplicateEntry,
   OWNING_OUTCOMES,
   type Outcome,
   type WebEntry,
@@ -29,6 +33,10 @@ export type EntryResult = {
   /** Hodnota, která už v mcvv_split je (duplicita / konflikt). */
   existingTime?: number;
   note?: string;
+  /** Klíč nově otevřené díry po rozhodnutí o duplicitě (MD-70). */
+  stampKey?: string;
+  /** Klíč zápisu, který se uvolnil na díru (nový u ✗, původní u ✓). */
+  releasedKey?: string;
 };
 
 function isUniqueViolation(error: unknown): boolean {
@@ -90,24 +98,64 @@ function storedResult(row: {
   time: number | null;
   note: string | null;
 }): EntryResult {
+  const parsed = parseDuplicateResultNote(row.note);
   return {
     id: row.entryKey,
     outcome: row.outcome as Outcome,
     bib: row.bib,
     time: row.time,
     note: row.note ?? undefined,
+    ...parsed,
   };
+}
+
+function clientDuplicateReason(reason: "missing" | "not-duplicate" | "stale" | "no-punch"): string {
+  switch (reason) {
+    case "stale":
+      return "dup-stale";
+    case "missing":
+      return "dup-missing";
+    case "no-punch":
+      return "dup-no-punch";
+    default:
+      return reason;
+  }
 }
 
 async function applyWebEntry(
   tx: Tx,
   entry: WebEntry,
   ctx: RaceContext,
-  user: { id: number },
+  user: SessionUser,
   now: Date,
 ): Promise<EntryResult> {
   const previous = await tx.splitEntry.findUnique({ where: { entryKey: entry.id } });
   if (previous) return storedResult(previous);
+
+  if (isDuplicateEntry(entry)) {
+    const resolved = await resolveDuplicateTx(tx, {
+      decisionKey: entry.id,
+      duplicateKey: entry.replaces,
+      action: entry.action,
+      expectedSplit: entry.split,
+      ctx,
+      actor: user,
+      source: "web",
+      now,
+    });
+    if (!resolved.ok) {
+      return { id: entry.id, outcome: "rejected", note: clientDuplicateReason(resolved.reason) };
+    }
+    return {
+      id: entry.id,
+      outcome: resolved.decision === "drop" ? "hole" : "applied",
+      bib: resolved.bib,
+      time: resolved.officialTimeAfter,
+      note: resolved.note,
+      stampKey: resolved.stampKey,
+      releasedKey: resolved.releasedKey,
+    };
+  }
 
   const author = webAuthor(entry.split);
   const base = {
@@ -119,6 +167,21 @@ async function applyWebEntry(
     author,
     userId: user.id,
   };
+
+  // Razítko bez čísla (MD-62): uložit jako díru (číslo 0, bez času), přiřadí ji šéf trati.
+  if (entry.action === "stamp") {
+    const reason = checkStampAt(entry.punchedAt, now);
+    const row = await tx.splitEntry.create({
+      data: {
+        ...base,
+        bib: 0,
+        punchedAt: new Date(entry.punchedAt),
+        outcome: reason ? "rejected" : "hole",
+        note: reason,
+      },
+    });
+    return storedResult(row);
+  }
 
   let original: Awaited<ReturnType<typeof tx.splitEntry.findUnique>> = null;
   if (entry.action !== "create") {
@@ -136,10 +199,15 @@ async function applyWebEntry(
       return storedResult(row);
     }
     await releaseOwnedSplit(tx, original);
-    await tx.splitEntry.update({
-      where: { id: original.id },
-      data: { outcome: entry.action === "delete" ? "deleted" : "replaced" },
-    });
+    // Díru, kterou už šéf trati přiřadil (nebo ji uzavřelo doplněné číslo), smazání razítka
+    // na stanovišti nevrací – přiřazený mezičas zůstává, rozhodnutí je na šéfovi trati.
+    const settledStamp = original.action === "stamp" && original.outcome !== "hole";
+    if (!settledStamp) {
+      await tx.splitEntry.update({
+        where: { id: original.id },
+        data: { outcome: entry.action === "delete" ? "deleted" : "replaced" },
+      });
+    }
     if (entry.action === "delete") {
       const row = await tx.splitEntry.create({
         data: {
@@ -230,6 +298,13 @@ async function applyWebEntry(
       note,
     },
   });
+  // Obsluha doplnila číslo k razítku, které už server zná jako díru → díra je uzavřená.
+  if (entry.action === "create" && entry.stamp) {
+    await tx.splitEntry.updateMany({
+      where: { entryKey: entry.stamp, year: ctx.year, split: entry.split, outcome: "hole" },
+      data: { outcome: "filled", note: `bib=${entry.bib};entry=${entry.id}`.slice(0, 255) },
+    });
+  }
   return { ...storedResult(row), existingTime: written.existingTime };
 }
 
@@ -237,7 +312,7 @@ async function applyWebEntry(
 export async function applyWebEntries(
   entries: WebEntry[],
   ctx: RaceContext,
-  user: { id: number },
+  user: SessionUser,
   now = new Date(),
 ): Promise<EntryResult[]> {
   // Start (#203) do mcvv_split nepatří – volající ho posílá do evidence startu.
@@ -251,7 +326,7 @@ export async function applyWebEntries(
   return results;
 }
 
-function applyWebEntryTx(entry: WebEntry, ctx: RaceContext, user: { id: number }, now: Date) {
+function applyWebEntryTx(entry: WebEntry, ctx: RaceContext, user: SessionUser, now: Date) {
   return prisma.$transaction((tx) => applyWebEntry(tx, entry, ctx, user, now));
 }
 
@@ -278,7 +353,7 @@ async function withRetry(id: string, run: () => Promise<EntryResult>): Promise<E
 export async function rejectWebEntries(
   entries: WebEntry[],
   ctx: RaceContext,
-  user: { id: number },
+  user: SessionUser,
   note: string,
 ): Promise<EntryResult[]> {
   if (entries.some((entry) => !isSplitCode(entry.split))) {
@@ -295,11 +370,17 @@ export async function rejectWebEntries(
             entryKey: entry.id,
             year: ctx.year,
             split: entry.split,
-            bib: entry.action === "delete" ? 0 : entry.bib,
-            punchedAt: entry.action === "delete" ? null : new Date(entry.punchedAt),
+            bib:
+              entry.action === "delete" || entry.action === "stamp" || isDuplicateEntry(entry)
+                ? 0
+                : entry.bib,
+            punchedAt:
+              entry.action === "delete" || isDuplicateEntry(entry)
+                ? null
+                : new Date(entry.punchedAt),
             source: "web",
             action: entry.action,
-            replaces: entry.action === "create" ? null : entry.replaces,
+            replaces: entry.action === "create" || entry.action === "stamp" ? null : entry.replaces,
             outcome: "rejected",
             note,
             author: webAuthor(entry.split),

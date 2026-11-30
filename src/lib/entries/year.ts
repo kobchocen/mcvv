@@ -89,6 +89,28 @@ export const currentRaceYear = cache(async function currentRaceYear(): Promise<{
   };
 });
 
+/** Nejbližší starší ročník než `year` (podle data závodu), nebo null. */
+export async function previousRaceEdition(year: number): Promise<{
+  year: number;
+  raceDate: Date;
+  startModel: StartModel;
+} | null> {
+  const prev = await prisma.edition.findFirst({
+    where: { date: { lt: new Date(Date.UTC(year, 0, 1)) } },
+    orderBy: { date: "desc" },
+    select: {
+      date: true,
+      startZeroSeconds: true,
+      startInterval: true,
+      organizerZeroSeconds: true,
+      secondStartFrom: true,
+    },
+  });
+  if (!prev) return null;
+  const prevYear = prev.date.getUTCFullYear();
+  return { year: prevYear, raceDate: prev.date, startModel: startModelFromEdition(prev, prevYear) };
+}
+
 /** Start model of the edition held in `year` (zero, interval, second start); defaults if none. */
 export async function startModelForYear(year: number): Promise<StartModel> {
   const edition = await prisma.edition.findFirst({

@@ -53,6 +53,12 @@ export function finishOpAllowed(
     if (deleteTarget === "bib") return access === "bibs";
     return false;
   }
+  if (op.kind === "edit-bib") {
+    if (access !== "bibs") return false;
+    if (deleteTarget === "missing") return true;
+    if (deleteTarget === "bib") return true;
+    return false;
+  }
   if (op.kind === "punch") return access === "watch";
   if (op.kind === "bib") return access === "bibs";
   return false;
@@ -67,5 +73,17 @@ export function finishDeletesForbidden(
   return ops.some(
     (op) =>
       op.kind === "delete" && !finishOpAllowed(access, op, targets.get(op.target) ?? "missing"),
+  );
+}
+
+/** true, když dávka opravuje číslo, které tato role smět nesmí (nebo to není číslo). */
+export function finishEditsForbidden(
+  access: FinishStationAccess,
+  ops: readonly FinishOp[],
+  targets: ReadonlyMap<string, Exclude<FinishDeleteTarget, "missing">>,
+): boolean {
+  return ops.some(
+    (op) =>
+      op.kind === "edit-bib" && !finishOpAllowed(access, op, targets.get(op.target) ?? "missing"),
   );
 }

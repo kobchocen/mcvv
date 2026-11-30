@@ -9,13 +9,14 @@
  * - když je okno plné, nejbližší volné číslo za oknem, pak před ním – ve stejné řadě, mimo
  *   okna jiných kategorií;
  * - nikdy číslo obhájce ani číslo, které už má někdo v ročníku (přihlášky, startovka);
- * - v den závodu jen čísla, jejichž start je nejdřív za `minLeadSeconds` (výchozí 15 min).
+ * - v den závodu jen čísla, jejichž start je nejdřív za `minLeadSeconds`
+ *   (z nastavení ročníku, jinak 30 min); stejné pravidlo platí i před nulou.
  *
  * Kontrola ručně zadaného čísla (`assessOnsiteBib`):
  * - tvrdé chyby (nelze uložit): neplatné číslo, obsazené, číslo obhájce, pořadí mimo start;
  * - varování (uložit jen po potvrzení pokladní): v okně jiné kategorie (např. 41 = první
  *   číslo žáků), mimo okno vlastní kategorie, v jiné startovní řadě než kategorie, start už
- *   proběhl nebo je za méně než 15 min.
+ *   proběhl nebo je blíž než nastavený odstup (výchozí 30 min).
  *
  * Návrh je jen předvyplnění: pokladní ho smí přepsat. Při uložení se v automatickém režimu
  * vybírá znovu pod zámkem čísel (`BIB_LOCK`), takže souběžné prodeje nedostanou stejné číslo.
@@ -30,8 +31,43 @@ import {
   type StartModel,
 } from "@/lib/race/start-time";
 
-/** Nejmenší odstup startu od dohlášení (návrh v2, otázka 8). */
-export const ONSITE_MIN_LEAD_SECONDS = 15 * 60;
+/** Výchozí nejmenší odstup startu od dohlášení (Europe/Prague), když ročník hodnotu
+ *  nemá nebo je mimo rozsah. Pokladna nabízí a automaticky přiděluje jen čísla se
+ *  startem nejdřív za tuto dobu. Ruční zadání kratšího odstupu jde uložit jen po
+ *  potvrzení pokladní. */
+export const ONSITE_MIN_LEAD_SECONDS = 30 * 60;
+/** Stejný výchozí odstup v minutách – pro hlášky a nastavení ročníku. */
+export const ONSITE_MIN_LEAD_MINUTES = ONSITE_MIN_LEAD_SECONDS / 60;
+/** Horní mez pole v nastavení ročníku (minuty). */
+export const ONSITE_MIN_LEAD_MIN_MAX = 120;
+
+/** Normalizuje odstup z nastavení ročníku. Mimo 0–120 nebo chybějící hodnota = 30 min. */
+export function onsiteMinLeadMinutes(value?: number | null): number {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= ONSITE_MIN_LEAD_MIN_MAX
+    ? value
+    : ONSITE_MIN_LEAD_MINUTES;
+}
+
+/** Stejná normalizace ve sekundách, pro `minLeadSeconds` v návrhu a kontrole čísla. */
+export function onsiteMinLeadSecondsFromMin(value?: number | null): number {
+  return onsiteMinLeadMinutes(value) * 60;
+}
+
+/**
+ * Parsování pole z formuláře nastavení ročníku.
+ * `null` = prázdné (nechat stávající hodnotu), `undefined` = neplatné, jinak 0–120.
+ */
+export function parseOnsiteMinLeadMin(raw: string): number | null | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d{1,3}$/.test(trimmed)) return undefined;
+  const value = Number.parseInt(trimmed, 10);
+  if (value > ONSITE_MIN_LEAD_MIN_MAX) return undefined;
+  return value;
+}
 /** Nejvyšší pořadí ve startu, které návrh zkouší a kontrola připouští (1. start 1–600). */
 export const ONSITE_SLOT_LIMIT = 999;
 /** Kolik volných čísel nabízí našeptávač u pole čísla. */

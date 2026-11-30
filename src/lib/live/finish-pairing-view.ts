@@ -12,8 +12,10 @@ export type PairingRow = {
   position: number;
   /** Klik stopek (ms), null = číslo bez kliku. */
   punchedAt: number | null;
-  /** Napárované číslo ze serveru, null = klik zatím bez čísla. */
+  /** Napárované číslo ze serveru, null = prázdné číslo nebo klik zatím bez čísla. */
   bib: number | null;
+  /** Id zápisu čísla (UUID). Je i u prázdného čísla; chybí, když na řádku číslo ještě není. */
+  bibKey?: string | null;
   issues: FinishIssue[];
   /** Id zápisu kliku (UUID z fronty stanice) – stanice podle něj pozná své kliky. */
   punchKey?: string | null;
@@ -33,6 +35,8 @@ export type PairingRow = {
 export type PairingViewRow = PairingRow & {
   /** Číslo z fronty tohoto zařízení, které se na řádek napáruje po odeslání. */
   pendingBib: number | null;
+  /** Id neodeslaného zápisu (pro in-place editaci). */
+  pendingRecordId?: string | null;
   /** Na tenhle klik se napáruje příští zapsané číslo. */
   next: boolean;
 };
@@ -85,11 +89,12 @@ export function pairingRows(
       previous.ident !== null &&
       ident !== previous.ident;
     if (at !== null) previous = { at, ident };
-    const bib = pair.bib?.bib ?? null;
+    const bib = pair.bib ? pair.bib.bib : null;
     return {
       position: pair.position,
       punchedAt: at,
       bib,
+      bibKey: pair.bib?.entryKey ?? null,
       issues: pair.issues.filter((issue) => issue !== "missing-bib" && issue !== "missing-punch"),
       punchKey: key,
       station,
@@ -173,12 +178,39 @@ export function watchQueue(
   return rows.map((row, index) => ({ ...row, position: index + 1 }));
 }
 
-/** Neodeslaná čísla tohoto zařízení v pořadí opsání. */
-export function pendingBibsOf(records: readonly StationRecord[]): number[] {
+/** Neodeslaný zápis čísla (včetně prázdného) v pořadí opsání. */
+export type PendingBibEntry = { id: string; bib: number | null };
+
+/** Neodeslaná čísla tohoto zařízení v pořadí opsání (null = prázdné / nečitelné). */
+export function pendingBibsOf(records: readonly StationRecord[]): PendingBibEntry[] {
   return records
-    .filter((r) => r.kind === "bib" && r.state === "pending" && typeof r.bib === "number")
+    .filter(
+      (r) =>
+        r.kind === "bib" && r.state === "pending" && (r.bib === null || typeof r.bib === "number"),
+    )
     .sort((a, b) => a.at - b.at)
-    .map((r) => r.bib as number);
+    .map((r) => ({ id: r.id, bib: r.bib ?? null }));
+}
+
+/** Řádek už má zápis čísla (i prázdný) – další číslo spadne až za něj. */
+export function pairingSlotFilled(row: Pick<PairingRow, "bib" | "bibKey">): boolean {
+  return row.bib !== null || Boolean(row.bibKey);
+}
+
+/**
+ * Místní opravy už odeslaných čísel (podle bibKey) se projeví hned, než se fronta znovu načte.
+ * Pořadí řádků se nemění.
+ */
+export function overlayBibEdits(
+  rows: readonly PairingRow[],
+  overrides: ReadonlyMap<string, number | null>,
+): PairingRow[] {
+  if (overrides.size === 0) return [...rows];
+  return rows.map((row) => {
+    if (!row.bibKey || !overrides.has(row.bibKey)) return row;
+    const bib = overrides.get(row.bibKey) ?? null;
+    return { ...row, bib, runnerName: bib === null ? null : (row.runnerName ?? null) };
+  });
 }
 
 /**
@@ -187,32 +219,45 @@ export function pendingBibsOf(records: readonly StationRecord[]): number[] {
  */
 export function projectPairing(
   serverRows: readonly PairingRow[],
-  pendingBibs: readonly number[],
+  pendingBibs: readonly PendingBibEntry[],
 ): PairingView {
   const sorted = [...serverRows].sort((a, b) => a.position - b.position);
-  const paired = sorted.filter((row) => row.bib !== null).length;
+  const paired = sorted.filter((row) => pairingSlotFilled(row)).length;
   const nextPosition = paired + pendingBibs.length + 1;
   const rows: PairingViewRow[] = sorted.map((row) => {
     const offset = row.position - paired - 1;
-    const pendingBib =
-      row.bib === null && offset >= 0 && offset < pendingBibs.length ? pendingBibs[offset]! : null;
-    return { ...row, pendingBib, next: row.position === nextPosition && row.punchedAt !== null };
+    const pending =
+      !pairingSlotFilled(row) && offset >= 0 && offset < pendingBibs.length
+        ? pendingBibs[offset]!
+        : null;
+    return {
+      ...row,
+      pendingBib: pending ? pending.bib : null,
+      pendingRecordId: pending?.id ?? null,
+      next: row.position === nextPosition && row.punchedAt !== null,
+    };
   });
   // neodeslaná čísla nad počet kliků: řádky bez kliku (párování je doplní, až klik přijde)
   const last = rows.length ? rows[rows.length - 1]!.position : 0;
   for (let position = Math.max(last, paired) + 1; position < nextPosition; position += 1) {
+    const pending = pendingBibs[position - paired - 1] ?? null;
     rows.push({
       position,
       punchedAt: null,
       bib: null,
       issues: [],
-      pendingBib: pendingBibs[position - paired - 1] ?? null,
+      pendingBib: pending ? pending.bib : null,
+      pendingRecordId: pending?.id ?? null,
       next: false,
     });
   }
   const waitingForPunch = !rows.some((row) => row.next);
   const unpairedPunches = rows.filter(
-    (row) => row.punchedAt !== null && row.bib === null && row.pendingBib === null,
+    (row) =>
+      row.punchedAt !== null &&
+      !pairingSlotFilled(row) &&
+      row.pendingRecordId == null &&
+      row.pendingBib === null,
   ).length;
   return { rows, nextPosition, waitingForPunch, unpairedPunches };
 }

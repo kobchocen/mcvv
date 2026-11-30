@@ -44,7 +44,7 @@ export type LivePrintRecord = {
   id: string;
   kind: "punch" | "bib";
   at: number;
-  bib?: number;
+  bib?: number | null;
   state: string;
 };
 

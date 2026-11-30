@@ -19,6 +19,7 @@ import {
   type Slot,
   type SlotType,
 } from "@/lib/slots/core";
+import { parseOnsiteMinLeadMin } from "@/lib/sales/onsite-bib-core";
 import { onsiteWindow, slotsWithDefaults } from "@/lib/slots/defaults";
 import { loadSlots } from "@/lib/slots/load";
 import { redirect } from "@/i18n/routing";
@@ -60,7 +61,7 @@ function formSlot(data: FormData, current: Slot, onsite: { from: Date; to: Date 
 
 /**
  * Uloží „Termíny a startovné“ ročníku: sloty, lhůtu doplatku standardu, čas e-mailu doplatku
- * a časy závodní kanceláře v den závodu. Uzávěrka (`prihl_datum`), otevření přihlášek
+ * a časy závodní kanceláře v den závodu včetně odstupu startu v pokladně. Uzávěrka (`prihl_datum`), otevření přihlášek
  * a startovné online / na místě v `mcvv_info` se synchronizují, aby starší místa seděla.
  */
 export async function saveEditionSlots(formData: FormData): Promise<void> {
@@ -74,6 +75,8 @@ export async function saveEditionSlots(formData: FormData): Promise<void> {
   const year = edition.date.getUTCFullYear();
   const officeOpensS = parseClock(formString(formData, "officeOpens")) ?? edition.officeOpensS;
   const onsiteUntilS = parseClock(formString(formData, "onsiteUntil")) ?? edition.onsiteUntilS;
+  const parsedLead = parseOnsiteMinLeadMin(formString(formData, "onsiteMinLeadMin"));
+  const onsiteMinLeadMin = parsedLead == null ? edition.onsiteMinLeadMin : parsedLead;
   const standardPayMailS =
     parseClock(formString(formData, "standardPayMail")) ?? edition.standardPayMailS;
   const standardPayUntil = parsePragueLocalInput(formString(formData, "standardPayUntil"));
@@ -81,7 +84,10 @@ export async function saveEditionSlots(formData: FormData): Promise<void> {
 
   const current = slotsWithDefaults(await loadSlots(year), edition);
   const slots = current.map((slot) => formSlot(formData, slot, onsite));
-  const issues = validateSlots(slots, { payUntil: standardPayUntil, officeOpensS, onsiteUntilS });
+  const issues = [
+    ...validateSlots(slots, { payUntil: standardPayUntil, officeOpensS, onsiteUntilS }),
+    ...(parsedLead === undefined ? (["onsite_lead"] as const) : []),
+  ];
   if (issues.length > 0) {
     redirect({
       href: {
@@ -105,6 +111,7 @@ export async function saveEditionSlots(formData: FormData): Promise<void> {
     standardPayMailS,
     officeOpensS,
     onsiteUntilS,
+    onsiteMinLeadMin,
     startAdultMail: standard.feeAdult,
     startKidsMail: standard.feeYouth,
     startAdultPlace: onsiteSlot.feeAdult,
@@ -150,6 +157,7 @@ export async function saveEditionSlots(formData: FormData): Promise<void> {
       standardPayMailS,
       officeOpensS,
       onsiteUntilS,
+      onsiteMinLeadMin,
     },
   });
   revalidateSlots();

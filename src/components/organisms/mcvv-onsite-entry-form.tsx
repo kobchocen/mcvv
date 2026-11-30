@@ -17,7 +17,11 @@ import {
   onsiteRunnerMatchAction,
   onsiteRunnerSuggestAction,
 } from "@/lib/sales/actions";
-import { assessOnsiteBib, type OnsiteBibWarning } from "@/lib/sales/onsite-bib-core";
+import {
+  ONSITE_MIN_LEAD_MINUTES,
+  assessOnsiteBib,
+  type OnsiteBibWarning,
+} from "@/lib/sales/onsite-bib-core";
 import { isOnsiteEmail } from "@/lib/sales/onsite-core";
 import type { OnsiteBibContext } from "@/lib/sales/onsite-lookup";
 import type {
@@ -130,6 +134,7 @@ export function McvvOnsiteEntryForm({
     return () => clearInterval(timer);
   }, [selectedId]);
   const context = selectedId && bibContext?.forCategory === selectedId ? bibContext : null;
+  const leadMinutes = context?.minLeadMinutes ?? ONSITE_MIN_LEAD_MINUTES;
   const suggestion = context?.free[0] ?? null;
   const bibAuto = suggestion !== null && bib === String(suggestion.bib);
   const assessment =
@@ -142,6 +147,7 @@ export function McvvOnsiteEntryForm({
           champions: context.champions,
           raceDate: context.raceDate ? new Date(context.raceDate) : null,
           now: new Date(now),
+          minLeadSeconds: leadMinutes * 60,
         })
       : null;
   const bibFormatOk = /^\d{1,4}$/.test(bib) && Number(bib) >= 1;
@@ -286,7 +292,9 @@ export function McvvOnsiteEntryForm({
       setError(
         result.error === "invalid"
           ? t(`onsiteInvalid_${result.field}`)
-          : t(`onsite_${result.error}`),
+          : result.error === "no_bib"
+            ? t("onsite_no_bib", { minutes: leadMinutes })
+            : t(`onsite_${result.error}`),
       );
     });
   };
@@ -306,6 +314,8 @@ export function McvvOnsiteEntryForm({
         return t("onsiteBibWarn_other_category", {
           category: categoryName(assessment && assessment.ok ? assessment.otherCategoryId : null),
         });
+      case "too_soon":
+        return t("onsiteBibWarn_too_soon", { minutes: leadMinutes });
       default:
         return t(`onsiteBibWarn_${warning}`);
     }
@@ -606,7 +616,9 @@ export function McvvOnsiteEntryForm({
               <span className="text-race-muted">{t("onsiteBibHint")}</span>
             ) : bib === "" ? (
               <span className="font-semibold text-red-600 dark:text-red-400">
-                {t("onsiteBibEmpty")}
+                {context && context.free.length === 0
+                  ? t("onsiteBibNoneLead", { minutes: leadMinutes })
+                  : t("onsiteBibEmpty")}
               </span>
             ) : bibBlock ? (
               <span

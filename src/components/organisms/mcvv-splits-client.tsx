@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useDesktopSplitsLayout } from "@/hooks/use-desktop-splits";
+import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 
 import {
@@ -17,6 +18,7 @@ import {
   markFailed,
   nextBatch,
   pickOffset,
+  resolveDuplicateRecord,
   scheduleRetry,
   type QueueState,
   type SplitRecord,
@@ -472,6 +474,14 @@ export function McvvSplitsClient({
     setEditing(null);
   };
 
+  const resolveDup = (target: SplitRecord, decision: "drop" | "take") => {
+    if (target.state !== "duplicate" || target.bib === null) return;
+    const bib = target.bib;
+    setQueue((s) => resolveDuplicateRecord(s, target.id, decision, uuid));
+    setEditing(null);
+    show(decision === "drop" ? t("dupDropped", { bib }) : t("dupTaken", { bib }));
+  };
+
   const recentLimit = desktop
     ? recentVisibleLimit(listMetrics.height, listMetrics.row)
     : RECENT_LIMIT;
@@ -531,6 +541,7 @@ export function McvvSplitsClient({
           : "mx-auto flex w-full max-w-md flex-col gap-2 px-3 pb-4 pt-2 sm:gap-3 sm:pb-8 sm:pt-4"
       }
     >
+      <McvvLiveVersionWatcher hasPendingQueue={pending > 0} />
       <header className="flex flex-col gap-1.5 sm:gap-2">
         <div className="flex items-center gap-2">
           {courseHref ? (
@@ -933,6 +944,34 @@ export function McvvSplitsClient({
                       {stateLabel(r)}
                     </span>
                   </button>
+                  {r.state === "duplicate" ? (
+                    <div
+                      data-testid="dup-actions"
+                      className="flex flex-wrap items-center gap-2 border-t border-amber-500/40 bg-amber-500/10 p-2"
+                    >
+                      <p className="w-full text-xs text-amber-800 dark:text-amber-200">
+                        {t("dupHint")}
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="dup-drop"
+                        aria-label={t("dupDropAria")}
+                        onClick={() => resolveDup(r, "drop")}
+                        className="h-11 min-w-11 border border-red-500/60 px-3 text-lg font-semibold text-red-600 dark:text-red-400"
+                      >
+                        {t("dupDrop")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="dup-take"
+                        aria-label={t("dupTakeAria")}
+                        onClick={() => resolveDup(r, "take")}
+                        className="h-11 min-w-11 bg-race-accent-solid px-3 text-lg font-semibold text-white"
+                      >
+                        {t("dupTake")}
+                      </button>
+                    </div>
+                  ) : null}
                   {editing === r.id ? (
                     <div className="grid grid-cols-[1fr_auto_auto] gap-2 border-t border-race-line/50 p-2">
                       <input

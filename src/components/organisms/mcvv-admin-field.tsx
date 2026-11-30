@@ -9,6 +9,10 @@ export function AdminField({
   type = "text",
   defaultValue,
   required,
+  min,
+  max,
+  step,
+  hint,
   children,
 }: {
   name: string;
@@ -16,8 +20,13 @@ export function AdminField({
   type?: string;
   defaultValue?: string | number | null;
   required?: boolean;
+  min?: number;
+  max?: number;
+  step?: number;
+  hint?: string;
   children?: ReactNode;
 }) {
+  const hintId = hint ? `${name}-hint` : undefined;
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={name}>{label}</Label>
@@ -27,10 +36,19 @@ export function AdminField({
           name={name}
           type={type}
           required={required}
+          min={min}
+          max={max}
+          step={step}
           defaultValue={type === "file" ? undefined : (defaultValue ?? "")}
           className="h-10 bg-race-surface"
+          aria-describedby={hintId}
         />
       )}
+      {hint ? (
+        <p id={hintId} className="text-xs text-race-muted">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
-import { ClubLink, StatsNav, type StatsNavItem } from "@/components/molecules";
+import { ClubLink, RunnerSearch, StatsNav, type StatsNavItem } from "@/components/molecules";
+import { Button } from "@/components/ui/button";
 import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates/mcvv-homepage-content";
 import { Link } from "@/i18n/routing";
@@ -54,6 +55,9 @@ export type McvvStatsOverviewCopy = {
   winsCount: (count: number) => string;
   yearRange: (from: number, to: number) => string;
   number: (value: number) => string;
+  searchPlaceholder: string;
+  searchEmpty: string;
+  archiveLabel: string;
 };
 
 export type McvvStatsOverviewProps = {
@@ -264,6 +268,19 @@ export function McvvStatsOverview({ brand, nav, data, copy, statsNav }: McvvStat
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-7 text-race-muted">{copy.lead}</p>
           </header>
+
+          <div className="mt-6 flex w-full flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative z-20 w-full sm:w-[18rem]">
+              <RunnerSearch placeholder={copy.searchPlaceholder} emptyLabel={copy.searchEmpty} />
+            </div>
+            <Button
+              asChild
+              variant="outline"
+              className="border-race-line bg-race-surface font-display font-semibold text-foreground hover:bg-race-accent-solid hover:text-white dark:border-white/15 dark:bg-white/10 dark:text-white"
+            >
+              <Link href={"/results" as never}>{copy.archiveLabel}</Link>
+            </Button>
+          </div>
 
           <StatsNav {...statsNav} sticky />
 

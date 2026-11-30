@@ -11,7 +11,14 @@ test("security headers include the required protections", () => {
   assert.equal(header("X-Content-Type-Options"), "nosniff");
   assert.equal(header("Referrer-Policy"), "strict-origin-when-cross-origin");
   assert.equal(header("X-Frame-Options"), "DENY");
-  assert.match(header("Permissions-Policy")!, /camera=\(\), microphone=\(\), geolocation=\(\)/);
+  const policy = header("Permissions-Policy")!;
+  assert.match(policy, /camera=\(\), microphone=\(\), geolocation=\(\)/);
+  assert.match(policy, /serial=\(self\)/);
+  assert.doesNotMatch(policy, /serial=\(\)/);
+  assert.match(policy, /usb=\(self\)/);
+  assert.doesNotMatch(policy, /usb=\(\)/);
+  assert.match(policy, /bluetooth=\(self\)/);
+  assert.doesNotMatch(policy, /bluetooth=\(\)/);
 });
 
 test("enforced CSP contains only non-breaking directives", () => {

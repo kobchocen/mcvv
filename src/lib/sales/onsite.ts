@@ -23,7 +23,7 @@ import {
   nextStatusFromAllocation,
 } from "@/lib/entries/status";
 import { normalizeEmail } from "@/lib/newsletter/core";
-import { loadStartSettings } from "@/lib/race/startlist-load";
+import { editionForYear, loadStartSettings } from "@/lib/race/startlist-load";
 import { slotFee, slotOf } from "@/lib/slots/core";
 import { BIB_LOCK } from "@/lib/slots/late-paid";
 import { categoryFeeGroup, loadSlots } from "@/lib/slots/load";
@@ -33,6 +33,7 @@ import { saleVs, SALE_LINES_MAX, SALE_NUMBER_MAX } from "./core";
 import { receiptLocale } from "./receipt-mail";
 import {
   assessOnsiteBib,
+  onsiteMinLeadSecondsFromMin,
   suggestOnsiteBib,
   type OnsiteBibSuggestion,
   type OnsiteBibWarning,
@@ -169,11 +170,13 @@ export async function addOnsiteRunnerToCart(
     select: { runnerId: true },
   });
   if (already) return { ok: false, error: "runner_taken" };
-  const [club, settings] = await Promise.all([
+  const [club, settings, edition] = await Promise.all([
     withTxRetry(() => resolveClub(input.clubName, year), { attempts: 4 }),
     loadStartSettings(year),
+    editionForYear(year),
   ]);
   const champions = [settings.champions.men, settings.champions.women];
+  const minLeadSeconds = onsiteMinLeadSecondsFromMin(edition?.onsiteMinLeadMin);
   // Automatický režim: prázdné číslo, nebo pokladní nechal návrh beze změny – číslo se
   // vybere znovu pod zámkem (souběžná pokladna mohla návrh mezitím obsadit).
   const auto = input.bib === undefined || input.bibAuto;
@@ -231,6 +234,7 @@ export async function addOnsiteRunnerToCart(
                       champions,
                       raceDate: settings.raceDate,
                       now: new Date(),
+                      minLeadSeconds,
                     }),
                   suggest: (taken) =>
                     suggestOnsiteBib({
@@ -241,6 +245,7 @@ export async function addOnsiteRunnerToCart(
                       champions,
                       raceDate: settings.raceDate,
                       now: new Date(),
+                      minLeadSeconds,
                     }),
                 });
               } finally {

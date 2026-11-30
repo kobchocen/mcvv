@@ -13,7 +13,9 @@ import {
 } from "./live-print-core";
 import { LivePrintError, LivePrintRunner, type LivePrintConnection } from "./live-print-runner";
 import {
+  connectBluetooth,
   connectSerial,
+  connectUsb,
   forgetSerialPort,
   pickSavedSerialPort,
   requestSerialPort,
@@ -353,6 +355,19 @@ describe("Web Serial (COM port, BT SPP) with a mock", () => {
       connectSerial({ serial: cancelled.serial as unknown as Serial }, 9600, true, null),
       { code: "serial-cancelled" },
     );
+    const blocked = mockSerial();
+    blocked.serial.requestPort = async () => {
+      throw Object.assign(new Error("policy"), { name: "SecurityError" });
+    };
+    await assert.rejects(requestSerialPort({ serial: blocked.serial as unknown as Serial }), {
+      code: "serial-blocked",
+    });
+    blocked.serial.requestPort = async () => {
+      throw Object.assign(new Error("policy"), { name: "NotAllowedError" });
+    };
+    await assert.rejects(requestSerialPort({ serial: blocked.serial as unknown as Serial }), {
+      code: "serial-blocked",
+    });
     const busy = mockSerial({
       open: async () => {
         throw Object.assign(new Error("x"), { name: "NetworkError" });
@@ -436,6 +451,38 @@ describe("Web Serial (COM port, BT SPP) with a mock", () => {
     await forgetSerialPort(m.port as unknown as SerialPort, m.storage);
     assert.equal(m.port.forgotten, true);
     assert.equal(m.storage.getItem("mcvv.finishPrint.serialPort"), null);
+  });
+});
+
+describe("Web Bluetooth and WebUSB request access", () => {
+  it("maps cancelled, SecurityError/NotAllowedError and missing APIs", async () => {
+    await assert.rejects(connectBluetooth({}, true), { code: "bluetooth-unsupported" });
+    await assert.rejects(connectUsb({}, true), { code: "usb-unsupported" });
+
+    const fail = (name: string) => async () => {
+      throw Object.assign(new Error("policy"), { name });
+    };
+    const bluetooth = { requestDevice: fail("NotFoundError") };
+    await assert.rejects(connectBluetooth({ bluetooth: bluetooth as unknown as Bluetooth }, true), {
+      code: "bluetooth-cancelled",
+    });
+    bluetooth.requestDevice = fail("SecurityError");
+    await assert.rejects(connectBluetooth({ bluetooth: bluetooth as unknown as Bluetooth }, true), {
+      code: "bluetooth-blocked",
+    });
+    bluetooth.requestDevice = fail("NotAllowedError");
+    await assert.rejects(connectBluetooth({ bluetooth: bluetooth as unknown as Bluetooth }, true), {
+      code: "bluetooth-blocked",
+    });
+
+    const usb = { requestDevice: fail("NotFoundError") };
+    await assert.rejects(connectUsb({ usb: usb as unknown as USB }, true), {
+      code: "usb-cancelled",
+    });
+    usb.requestDevice = fail("SecurityError");
+    await assert.rejects(connectUsb({ usb: usb as unknown as USB }, true), { code: "usb-blocked" });
+    usb.requestDevice = fail("NotAllowedError");
+    await assert.rejects(connectUsb({ usb: usb as unknown as USB }, true), { code: "usb-blocked" });
   });
 });
 

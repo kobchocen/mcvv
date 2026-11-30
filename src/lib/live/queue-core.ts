@@ -29,6 +29,8 @@ export type SplitRecord = {
   time?: number | null;
   existingTime?: number;
   note?: string;
+  /** Klíč razítka odeslaného jako díra (MD-62); doplnění čísla / smazání ho uzavře. */
+  stampKey?: string;
 };
 
 export type OutboxOp = WebEntry & { attempts: number };
@@ -50,13 +52,17 @@ function trim(records: SplitRecord[]): SplitRecord[] {
   return records.length > MAX_RECORDS ? records.slice(0, MAX_RECORDS) : records;
 }
 
-/** Nový průběh. `bib === null` = razítko bez čísla (draft, neodesílá se). */
+/**
+ * Nový průběh. `bib === null` = razítko bez čísla (draft): odejde jako `stamp` (díra pro šéfa
+ * trati, MD-62) a po doplnění čísla jako `create` s odkazem na razítko.
+ */
 export function addPunch(
   state: QueueState,
   input: { split: string; bib: number | null; punchedAt: number },
   newId: IdFactory,
 ): QueueState {
   const id = newId();
+  const stampKey = input.bib === null ? newId() : undefined;
   const record: SplitRecord = {
     id,
     currentKey: id,
@@ -64,10 +70,20 @@ export function addPunch(
     bib: input.bib,
     punchedAt: input.punchedAt,
     state: input.bib === null ? "draft" : "pending",
+    ...(stampKey ? { stampKey } : {}),
   };
   const outbox =
     input.bib === null
-      ? state.outbox
+      ? [
+          ...state.outbox,
+          {
+            action: "stamp" as const,
+            id: stampKey!,
+            split: input.split,
+            punchedAt: input.punchedAt,
+            attempts: 0,
+          },
+        ]
       : [
           ...state.outbox,
           {
@@ -96,6 +112,23 @@ export function findActiveBib(state: QueueState, split: string, bib: number): Sp
   );
 }
 
+/**
+ * Razítko k draftu: ještě neodeslané (a neodesílané) se z outboxu jen vyřadí → `null`;
+ * jinak server díru zná a vrátí se její klíč.
+ */
+function settleStamp(
+  outbox: OutboxOp[],
+  record: SplitRecord,
+  inFlight: ReadonlySet<string>,
+): { outbox: OutboxOp[]; stamp: string | null } {
+  if (!record.stampKey) return { outbox, stamp: null };
+  const index = outbox.findIndex(
+    (op) => op.action === "stamp" && op.id === record.stampKey && !inFlight.has(op.id),
+  );
+  if (index !== -1) return { outbox: outbox.filter((_, i) => i !== index), stamp: null };
+  return { outbox, stamp: record.stampKey };
+}
+
 function updateRecord(
   state: QueueState,
   id: string,
@@ -115,11 +148,17 @@ export function correctBib(
   const record = state.records.find((r) => r.id === recordId);
   if (!record || record.state === "deleted" || record.bib === bib) return state;
   if (record.state === "draft") {
+    const settled = settleStamp(state.outbox, record, inFlight);
     return {
       ...state,
-      records: updateRecord(state, recordId, (r) => ({ ...r, bib, state: "pending" })),
+      records: updateRecord(state, recordId, (r) => ({
+        ...r,
+        bib,
+        state: "pending",
+        stampKey: settled.stamp ?? undefined,
+      })),
       outbox: [
-        ...state.outbox,
+        ...settled.outbox,
         {
           action: "create",
           id: record.currentKey,
@@ -127,17 +166,22 @@ export function correctBib(
           bib,
           punchedAt: record.punchedAt,
           attempts: 0,
+          ...(settled.stamp ? { stamp: settled.stamp } : {}),
         },
       ],
       nextAttemptAt: 0,
     };
   }
   const unsent = state.outbox.findIndex(
-    (op) => op.id === record.currentKey && !inFlight.has(op.id) && op.action !== "delete",
+    (op) =>
+      op.id === record.currentKey &&
+      !inFlight.has(op.id) &&
+      op.action !== "delete" &&
+      op.action !== "stamp",
   );
   if (unsent !== -1) {
     const outbox = state.outbox.map((op, index) =>
-      index === unsent && op.action !== "delete" ? { ...op, bib } : op,
+      index === unsent && (op.action === "create" || op.action === "correct") ? { ...op, bib } : op,
     );
     return {
       ...state,
@@ -167,6 +211,8 @@ export function correctBib(
           bib,
           punchedAt: record.punchedAt,
           attempts: 0,
+          // odmítnutý zápis z razítka: nový pokus díru uzavře, pokud ji server pořád drží
+          ...(record.stampKey ? { stamp: record.stampKey } : {}),
         },
       ],
       nextAttemptAt: 0,
@@ -211,7 +257,27 @@ export function deleteRecord(
     state: "deleted",
     note: undefined,
   }));
-  if (record.state === "draft" || record.state === "rejected" || record.state === "error") {
+  if (record.state === "draft") {
+    // díra už je na serveru → smazat i ji (jinak by ji šéf trati řešil zbytečně)
+    const settled = settleStamp(state.outbox, record, inFlight);
+    if (!settled.stamp) return { ...state, records: markDeleted, outbox: settled.outbox };
+    return {
+      ...state,
+      records: markDeleted,
+      outbox: [
+        ...settled.outbox,
+        {
+          action: "delete",
+          id: newId(),
+          replaces: settled.stamp,
+          split: record.split,
+          attempts: 0,
+        },
+      ],
+      nextAttemptAt: 0,
+    };
+  }
+  if (record.state === "rejected" || record.state === "error") {
     return { ...state, records: markDeleted };
   }
   const unsent = state.outbox.findIndex(
@@ -260,12 +326,56 @@ export function deleteRecord(
   };
 }
 
+/**
+ * Duplicita (MD-70): ✗ (`drop`) uvolní nový zápis na díru, ✓ (`take`) ho potvrdí
+ * a původní uvolní na díru. Obě akce jdou stejnou offline frontou jako zápis.
+ */
+export function resolveDuplicateRecord(
+  state: QueueState,
+  recordId: string,
+  decision: "drop" | "take",
+  newId: IdFactory,
+): QueueState {
+  const record = state.records.find((item) => item.id === recordId);
+  if (!record || record.state !== "duplicate" || record.bib === null) return state;
+  if (
+    state.outbox.some(
+      (op) =>
+        (op.action === "dup-drop" || op.action === "dup-take") && op.replaces === record.currentKey,
+    )
+  ) {
+    return state;
+  }
+  const id = newId();
+  return {
+    ...state,
+    records: updateRecord(state, recordId, (item) => ({
+      ...item,
+      currentKey: id,
+      state: "pending",
+    })),
+    outbox: [
+      ...state.outbox,
+      {
+        action: decision === "drop" ? "dup-drop" : "dup-take",
+        id,
+        replaces: record.currentKey,
+        split: record.split,
+        attempts: 0,
+      },
+    ],
+    nextAttemptAt: 0,
+  };
+}
+
 export type ServerResult = {
   id: string;
   outcome: string;
   time?: number | null;
   existingTime?: number;
   note?: string;
+  stampKey?: string;
+  releasedKey?: string;
 };
 
 function stateFromOutcome(outcome: string): RecordState {
@@ -286,19 +396,45 @@ function stateFromOutcome(outcome: string): RecordState {
 }
 
 /** Potvrzení ze serveru: odebere operace z outboxu a promítne výsledek do řádků. */
+function asHole(record: SplitRecord, stampKey: string, note?: string): SplitRecord {
+  return {
+    ...record,
+    bib: null,
+    state: "draft",
+    stampKey,
+    time: undefined,
+    existingTime: undefined,
+    note,
+  };
+}
+
 export function applyAck(state: QueueState, results: ServerResult[]): QueueState {
   const byId = new Map(results.map((result) => [result.id, result]));
+  const released = new Map<string, ServerResult>();
+  for (const result of results) {
+    if (result.releasedKey) released.set(result.releasedKey, result);
+  }
   const outbox = state.outbox.filter((op) => !byId.has(op.id));
   const records = state.records.map((record) => {
     const result = byId.get(record.currentKey);
-    if (!result || record.state === "deleted") return record;
-    return {
-      ...record,
-      state: stateFromOutcome(result.outcome),
-      time: result.time ?? record.time,
-      existingTime: result.existingTime,
-      note: result.note,
-    };
+    if (result && record.state !== "deleted") {
+      if (result.outcome === "hole" && result.stampKey) {
+        return asHole(record, result.stampKey, result.note);
+      }
+      return {
+        ...record,
+        state: stateFromOutcome(result.outcome),
+        time: result.time ?? record.time,
+        existingTime: result.existingTime,
+        note: result.note,
+      };
+    }
+    const rel = released.get(record.id) ?? released.get(record.currentKey);
+    if (rel?.stampKey && record.state !== "deleted" && rel.outcome === "applied") {
+      // ✓: původní oficiální zápis na tomhle zařízení uvolníme na díru.
+      return asHole(record, rel.stampKey, rel.note);
+    }
+    return record;
   });
   return { ...state, outbox, records, failures: 0, nextAttemptAt: 0 };
 }

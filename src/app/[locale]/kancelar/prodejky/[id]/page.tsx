@@ -8,6 +8,7 @@ import {
   saleStatusClass,
 } from "@/components/organisms/mcvv-cash-desk-nav";
 import { McvvPollRefresh } from "@/components/organisms/mcvv-poll-refresh";
+import { McvvSaleReceiptPaySync } from "@/components/organisms/mcvv-sale-receipt-pay-sync";
 import { Link, type Locale } from "@/i18n/routing";
 import { canAccess } from "@/lib/admin/access";
 import { BANK_ACCOUNT, BANK_IBAN, spdPaymentQrSvg } from "@/lib/entries/spd";
@@ -85,6 +86,50 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
     ? await spdPaymentQrSvg({ amount: sale.total, vs: sale.vs, message: saleQrMessage(sale.vs) })
     : null;
   const btn = "h-14 w-full font-display text-lg font-bold";
+  const receiptEmail = sale.email ?? "";
+  const receiptLocaleValue = sale.locale ?? "cs";
+  const receiptPayFields = (
+    <>
+      <input type="hidden" name="email" data-receipt-sync="email" defaultValue={receiptEmail} />
+      <input
+        type="hidden"
+        name="locale"
+        data-receipt-sync="locale"
+        defaultValue={receiptLocaleValue}
+      />
+    </>
+  );
+  const receiptInputs = (
+    <>
+      <label className="text-sm font-semibold" htmlFor="receipt-email">
+        {t("receiptTitle")}
+      </label>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <input
+          id="receipt-email"
+          name="email"
+          type="email"
+          maxLength={128}
+          defaultValue={receiptEmail}
+          placeholder={t("receiptEmailPlaceholder")}
+          className="h-11 border border-race-line/60 bg-race-deep px-2 text-sm"
+        />
+        <select
+          name="locale"
+          data-receipt-locale=""
+          defaultValue={receiptLocaleValue}
+          aria-label={t("receiptLocale")}
+          className="h-11 border border-race-line/60 bg-race-deep px-2 text-sm"
+        >
+          {RECEIPT_LOCALES.map((code) => (
+            <option key={code} value={code}>
+              {code.toUpperCase()}
+            </option>
+          ))}
+        </select>
+      </div>
+    </>
+  );
   // A7: ruční potvrzení QR smí každý, kdo v pokladně zapisuje (na rozdíl od admin-only převodu).
   const canConfirmQr = awaiting && unpaid && (await canAccess("raceOffice.cash", "write"));
 
@@ -109,6 +154,15 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
           >
             {t(`flash_${ok}`)}
             {one(query.uctenka) === "1" ? ` ${t("flash_receiptAuto")}` : ""}
+          </p>
+        ) : null}
+        {one(query.uctenka) === "neplatny" ? (
+          <p
+            role="status"
+            className="border border-amber-500/60 bg-amber-500/10 p-3 text-sm font-semibold"
+            data-testid="sale-receipt-invalid"
+          >
+            {t("flash_receiptInvalid")}
           </p>
         ) : null}
         {FLASH_ERR.has(err) ? (
@@ -243,157 +297,148 @@ export default async function SaleDetailPage({ params, searchParams }: PageProps
           </table>
         </section>
 
-        {open ? null : (
-          <form
-            action={sendSaleReceiptAction}
-            className="grid gap-2 border border-race-line/60 bg-race-surface p-3"
-            data-testid="sale-receipt"
-          >
-            <input type="hidden" name="id" value={sale.id} />
-            <label className="text-sm font-semibold" htmlFor="receipt-email">
-              {t("receiptTitle")}
-            </label>
-            <div className="grid grid-cols-[1fr_auto] gap-2">
-              <input
-                id="receipt-email"
-                name="email"
-                type="email"
-                maxLength={128}
-                defaultValue={sale.email ?? ""}
-                placeholder={t("receiptEmailPlaceholder")}
-                className="h-11 border border-race-line/60 bg-race-deep px-2 text-sm"
-              />
-              <select
-                name="locale"
-                defaultValue={sale.locale ?? "cs"}
-                aria-label={t("receiptLocale")}
-                className="h-11 border border-race-line/60 bg-race-deep px-2 text-sm"
-              >
-                {RECEIPT_LOCALES.map((code) => (
-                  <option key={code} value={code}>
-                    {code.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {sale.receiptSentAt ? (
-              <p className="text-xs text-race-muted">
-                {t("receiptSent", { at: when(sale.receiptSentAt) })}
-              </p>
-            ) : null}
-            <button
-              type="submit"
-              className="h-11 border border-race-line bg-race-surface text-sm font-semibold"
+        <McvvSaleReceiptPaySync>
+          {open ? null : unpaid ? (
+            <div
+              className="grid gap-2 border border-race-line/60 bg-race-surface p-3"
+              data-testid="sale-receipt"
             >
-              {sale.receiptSentAt ? t("receiptResend") : t("receiptSend")}
-            </button>
-          </form>
-        )}
-
-        {open && editable ? (
-          <Link
-            href={{ pathname: "/kancelar", query: { prodejka: String(sale.id) } }}
-            className={`${btn} flex items-center justify-center bg-race-accent-solid text-white hover:bg-race-accent-solid-hover`}
-            data-testid="sale-continue"
-          >
-            {t("cartContinue")}
-          </Link>
-        ) : null}
-
-        {unpaid ? (
-          <section className="grid gap-3" aria-label={t("actions")}>
-            {awaiting ? (
-              <form action={markSalePaidCash}>
-                <input type="hidden" name="id" value={sale.id} />
-                <button
-                  type="submit"
-                  className={`${btn} bg-emerald-700 text-white hover:bg-emerald-800`}
-                  data-testid="mark-cash"
-                >
-                  {t("markCash")}
-                </button>
-              </form>
-            ) : null}
-            {canConfirmQr ? (
-              <form
-                action={confirmSaleQrPaidAction}
-                className="grid gap-2 border border-emerald-600/50 p-3"
-                data-testid="mark-qr-form"
-              >
-                <input type="hidden" name="id" value={sale.id} />
-                <p className="text-xs text-race-muted">{t("markQrHint")}</p>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    name="confirm"
-                    value="1"
-                    required
-                    className="mt-0.5 h-5 w-5 shrink-0"
-                    data-testid="mark-qr-confirm"
-                  />
-                  {t("markQrConfirm", { amount: czk(sale.total), vs: sale.vs })}
-                </label>
-                <button
-                  type="submit"
-                  className="h-12 w-full border border-emerald-700 bg-emerald-700/10 font-display text-base font-bold text-emerald-800 hover:bg-emerald-700/20 dark:text-emerald-300"
-                  data-testid="mark-qr"
-                >
-                  {t("markQr")}
-                </button>
-              </form>
-            ) : null}
-            {awaiting && editable ? (
-              <form action={reopenCartAction} className="grid gap-1">
-                <input type="hidden" name="id" value={sale.id} />
-                <button
-                  type="submit"
-                  className="h-11 border border-race-line bg-race-surface text-sm font-semibold"
-                  data-testid="sale-reopen"
-                >
-                  {t("cartReopen")}
-                </button>
-                <span className="text-xs text-race-muted">{t("cartReopenHint")}</span>
-              </form>
-            ) : null}
-            {awaiting && (await canAccess("raceOffice.bankPaid", "write")) ? (
-              <form action={markSalePaidBank} className="grid gap-2 border border-race-line/60 p-3">
-                <input type="hidden" name="id" value={sale.id} />
-                <label className="text-xs text-race-muted" htmlFor="note">
-                  {t("markBankHint")}
-                </label>
-                <input
-                  id="note"
-                  name="note"
-                  maxLength={200}
-                  className="h-11 border border-race-line/60 bg-race-deep px-2 text-sm"
-                  placeholder={t("markBankNote")}
-                />
-                <button
-                  type="submit"
-                  className="h-11 border border-race-line bg-race-surface text-sm font-semibold"
-                >
-                  {t("markBank")}
-                </button>
-              </form>
-            ) : null}
+              {receiptInputs}
+              <p className="text-xs text-race-muted">{t("receiptPayHint")}</p>
+            </div>
+          ) : (
             <form
-              action={cancelSale}
-              className="flex flex-wrap items-center gap-3 border border-red-500/40 p-3"
+              action={sendSaleReceiptAction}
+              className="grid gap-2 border border-race-line/60 bg-race-surface p-3"
+              data-testid="sale-receipt"
             >
               <input type="hidden" name="id" value={sale.id} />
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="confirm" value="1" required className="h-5 w-5" />
-                {t("cancelConfirm")}
-              </label>
+              {receiptInputs}
+              {sale.receiptSentAt ? (
+                <p className="text-xs text-race-muted">
+                  {t("receiptSent", { at: when(sale.receiptSentAt) })}
+                </p>
+              ) : null}
               <button
                 type="submit"
-                className="h-11 border border-red-500/60 px-4 text-sm font-semibold text-red-600 dark:text-red-400"
+                className="h-11 border border-race-line bg-race-surface text-sm font-semibold"
               >
-                {t("cancel")}
+                {sale.receiptSentAt ? t("receiptResend") : t("receiptSend")}
               </button>
             </form>
-          </section>
-        ) : null}
+          )}
+
+          {open && editable ? (
+            <Link
+              href={{ pathname: "/kancelar", query: { prodejka: String(sale.id) } }}
+              className={`${btn} flex items-center justify-center bg-race-accent-solid text-white hover:bg-race-accent-solid-hover`}
+              data-testid="sale-continue"
+            >
+              {t("cartContinue")}
+            </Link>
+          ) : null}
+
+          {unpaid ? (
+            <section className="grid gap-3" aria-label={t("actions")}>
+              {awaiting ? (
+                <form action={markSalePaidCash}>
+                  <input type="hidden" name="id" value={sale.id} />
+                  {receiptPayFields}
+                  <button
+                    type="submit"
+                    className={`${btn} bg-emerald-700 text-white hover:bg-emerald-800`}
+                    data-testid="mark-cash"
+                  >
+                    {t("markCash")}
+                  </button>
+                </form>
+              ) : null}
+              {canConfirmQr ? (
+                <form
+                  action={confirmSaleQrPaidAction}
+                  className="grid gap-2 border border-emerald-600/50 p-3"
+                  data-testid="mark-qr-form"
+                >
+                  <input type="hidden" name="id" value={sale.id} />
+                  {receiptPayFields}
+                  <p className="text-xs text-race-muted">{t("markQrHint")}</p>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      name="confirm"
+                      value="1"
+                      required
+                      className="mt-0.5 h-5 w-5 shrink-0"
+                      data-testid="mark-qr-confirm"
+                    />
+                    {t("markQrConfirm", { amount: czk(sale.total), vs: sale.vs })}
+                  </label>
+                  <button
+                    type="submit"
+                    className="h-12 w-full border border-emerald-700 bg-emerald-700/10 font-display text-base font-bold text-emerald-800 hover:bg-emerald-700/20 dark:text-emerald-300"
+                    data-testid="mark-qr"
+                  >
+                    {t("markQr")}
+                  </button>
+                </form>
+              ) : null}
+              {awaiting && editable ? (
+                <form action={reopenCartAction} className="grid gap-1">
+                  <input type="hidden" name="id" value={sale.id} />
+                  <button
+                    type="submit"
+                    className="h-11 border border-race-line bg-race-surface text-sm font-semibold"
+                    data-testid="sale-reopen"
+                  >
+                    {t("cartReopen")}
+                  </button>
+                  <span className="text-xs text-race-muted">{t("cartReopenHint")}</span>
+                </form>
+              ) : null}
+              {awaiting && (await canAccess("raceOffice.bankPaid", "write")) ? (
+                <form
+                  action={markSalePaidBank}
+                  className="grid gap-2 border border-race-line/60 p-3"
+                >
+                  <input type="hidden" name="id" value={sale.id} />
+                  {receiptPayFields}
+                  <label className="text-xs text-race-muted" htmlFor="note">
+                    {t("markBankHint")}
+                  </label>
+                  <input
+                    id="note"
+                    name="note"
+                    maxLength={200}
+                    className="h-11 border border-race-line/60 bg-race-deep px-2 text-sm"
+                    placeholder={t("markBankNote")}
+                  />
+                  <button
+                    type="submit"
+                    className="h-11 border border-race-line bg-race-surface text-sm font-semibold"
+                  >
+                    {t("markBank")}
+                  </button>
+                </form>
+              ) : null}
+              <form
+                action={cancelSale}
+                className="flex flex-wrap items-center gap-3 border border-red-500/40 p-3"
+              >
+                <input type="hidden" name="id" value={sale.id} />
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="confirm" value="1" required className="h-5 w-5" />
+                  {t("cancelConfirm")}
+                </label>
+                <button
+                  type="submit"
+                  className="h-11 border border-red-500/60 px-4 text-sm font-semibold text-red-600 dark:text-red-400"
+                >
+                  {t("cancel")}
+                </button>
+              </form>
+            </section>
+          ) : null}
+        </McvvSaleReceiptPaySync>
 
         {open ? null : (
           <Link

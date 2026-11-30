@@ -56,12 +56,29 @@ async function pickWritableCharacteristic(
   throw new Error("bluetooth-characteristic");
 }
 
+function errorName(cause: unknown): string {
+  return cause && typeof cause === "object" && "name" in cause ? String(cause.name) : "";
+}
+
+/** Dialog zrušen, Permissions-Policy / oprávnění, nebo původní chyba. */
+function throwRequestAccessError(cause: unknown, cancelled: string, blocked: string): never {
+  const name = errorName(cause);
+  if (name === "NotFoundError") throw new Error(cancelled);
+  if (name === "SecurityError" || name === "NotAllowedError") throw new Error(blocked);
+  throw cause;
+}
+
 export async function printViaBluetooth(bytes: Uint8Array): Promise<void> {
   if (!navigator.bluetooth) throw new Error("bluetooth-unsupported");
-  const device = await navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: [...CASHINO_BLE_SERVICES],
-  });
+  let device: BluetoothDevice;
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [...CASHINO_BLE_SERVICES],
+    });
+  } catch (cause) {
+    throwRequestAccessError(cause, "bluetooth-cancelled", "bluetooth-blocked");
+  }
   const server = await device.gatt?.connect();
   if (!server) throw new Error("bluetooth-connect");
   const characteristic = await pickWritableCharacteristic(server);
@@ -82,7 +99,12 @@ export async function printViaUsb(bytes: Uint8Array): Promise<void> {
     vendorId: EPSON_USB_VENDOR_ID,
     productId,
   }));
-  const device = await navigator.usb.requestDevice({ filters });
+  let device: USBDevice;
+  try {
+    device = await navigator.usb.requestDevice({ filters });
+  } catch (cause) {
+    throwRequestAccessError(cause, "usb-cancelled", "usb-blocked");
+  }
   await device.open();
   if (device.configuration === null) await device.selectConfiguration(1);
   const iface = device.configuration?.interfaces.find(isEpsonInterface);

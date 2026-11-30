@@ -100,6 +100,7 @@ export default async function AdminEditEditionPage({ params, searchParams }: Pag
             standardPayMailS: edition.standardPayMailS,
             officeOpensS: edition.officeOpensS,
             onsiteUntilS: edition.onsiteUntilS,
+            onsiteMinLeadMin: edition.onsiteMinLeadMin,
           }}
           copy={{
             title: copy("slotsTitle"),
@@ -132,6 +133,8 @@ export default async function AdminEditEditionPage({ params, searchParams }: Pag
             payMail: copy("slotsPayMail"),
             officeOpens: copy("slotsOfficeOpens"),
             onsiteUntil: copy("slotsOnsiteUntil"),
+            onsiteMinLead: copy("slotsOnsiteMinLead"),
+            onsiteMinLeadHint: copy("slotsOnsiteMinLeadHint"),
             save: copy("slotsSave"),
           }}
         />

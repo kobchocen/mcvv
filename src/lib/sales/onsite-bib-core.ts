@@ -9,13 +9,14 @@
  * - když je okno plné, nejbližší volné číslo za oknem, pak před ním – ve stejné řadě, mimo
  *   okna jiných kategorií;
  * - nikdy číslo obhájce ani číslo, které už má někdo v ročníku (přihlášky, startovka);
- * - v den závodu jen čísla, jejichž start je nejdřív za `minLeadSeconds` (výchozí 15 min).
+ * - v den závodu jen čísla, jejichž start je nejdřív za `minLeadSeconds` (výchozí 30 min);
+ *   stejné pravidlo platí i před nulou.
  *
  * Kontrola ručně zadaného čísla (`assessOnsiteBib`):
  * - tvrdé chyby (nelze uložit): neplatné číslo, obsazené, číslo obhájce, pořadí mimo start;
  * - varování (uložit jen po potvrzení pokladní): v okně jiné kategorie (např. 41 = první
  *   číslo žáků), mimo okno vlastní kategorie, v jiné startovní řadě než kategorie, start už
- *   proběhl nebo je za méně než 15 min.
+ *   proběhl nebo je za méně než 30 min.
  *
  * Návrh je jen předvyplnění: pokladní ho smí přepsat. Při uložení se v automatickém režimu
  * vybírá znovu pod zámkem čísel (`BIB_LOCK`), takže souběžné prodeje nedostanou stejné číslo.
@@ -30,8 +31,12 @@ import {
   type StartModel,
 } from "@/lib/race/start-time";
 
-/** Nejmenší odstup startu od dohlášení (návrh v2, otázka 8). */
-export const ONSITE_MIN_LEAD_SECONDS = 15 * 60;
+/** Nejmenší odstup startu od dohlášení (Europe/Prague). Pokladna nabízí a automaticky
+ *  přiděluje jen čísla se startem nejdřív za tuto dobu. Ruční zadání kratšího odstupu
+ *  jde uložit jen po potvrzení pokladní. */
+export const ONSITE_MIN_LEAD_SECONDS = 30 * 60;
+/** Stejný odstup v minutách – pro hlášky ve formuláři. */
+export const ONSITE_MIN_LEAD_MINUTES = ONSITE_MIN_LEAD_SECONDS / 60;
 /** Nejvyšší pořadí ve startu, které návrh zkouší a kontrola připouští (1. start 1–600). */
 export const ONSITE_SLOT_LIMIT = 999;
 /** Kolik volných čísel nabízí našeptávač u pole čísla. */

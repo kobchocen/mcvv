@@ -11,7 +11,7 @@ import {
 import { formatRaceDate } from "@/lib/format/date";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
-import { fillPlaceholders, startTextParams } from "@/lib/race/start-text";
+import { fillPlaceholders, rozpisStartTextParams } from "@/lib/race/start-text";
 import {
   categoryBirthYearBound,
   FALLBACK_ROZPIS_EDITION_ID,
@@ -99,8 +99,8 @@ export default async function ProgramPage({ params }: ProgramPageProps) {
   const editionId = edition?.id ?? editionNumber(raceYear);
   const rozpisYear = edition?.date ? edition.date.getUTCFullYear() : raceYear.year;
 
-  // Čas startu a interval podle modelu aktuálního ročníku (st_nula_s, st_interval).
-  const startText = startTextParams(raceYear.startModel, raceYear.slotSettings);
+  // 2026: pevné časy zveřejněného rozpisu. Od 2027: nastavení ročníku (ne dodatečné změny slotů).
+  const startText = rozpisStartTextParams(rozpisYear, raceYear.startModel, raceYear.slotSettings);
   const rawSections = fillPlaceholders(
     program.raw("sections") as McvvProgramContent["sections"],
     startText,

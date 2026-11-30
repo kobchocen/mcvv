@@ -4,16 +4,28 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { McvvPollRefresh } from "@/components/organisms/mcvv-poll-refresh";
 import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { Link, type Locale } from "@/i18n/routing";
-import { requireSection } from "@/lib/admin/access";
+import { can, getAccess, requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { courseOverview, coursePointPassages, parseCoursePoint } from "@/lib/live/course-core";
+import {
+  analyzeHole,
+  auditRows,
+  filterAuditRows,
+  holeRoute,
+  neighborBibs,
+  parseAuditSort,
+  unambiguousSuggestion,
+} from "@/lib/live/hole-core";
+import { loadHoles } from "@/lib/live/holes";
 import { openableSplitStations } from "@/lib/live/station-links";
 import { getStations } from "@/lib/live/race-context";
 import { FINISH_SPLIT } from "@/lib/live/stations";
-import { formatRaceTime } from "@/lib/live/start-time";
+import { formatRaceTime, startInstant } from "@/lib/live/start-time";
 import { loadRoster } from "@/lib/race/roster";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+
+import { CourseAuditTable, CourseHoles, type OpenHole } from "./course-holes";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -41,7 +53,7 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
   const ctx = await getLiveRaceContext();
   const preview = ctx.testRunId != null;
   const sp = await searchParams;
-  const [stations, roster, splits, starts, splitLinks] = await Promise.all([
+  const [stations, roster, splits, starts, splitLinks, holes, access] = await Promise.all([
     getStations(),
     loadRoster(ctx.year),
     prisma.split.findMany({
@@ -50,6 +62,8 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
     }),
     prisma.startCheck.findMany({ where: { year: ctx.year }, select: { bib: true } }),
     openableSplitStations(),
+    loadHoles(ctx.year),
+    getAccess(),
   ]);
   const runners = roster.map((r) => ({ bib: r.bib, name: r.runnerName, categoryId: r.categoryId }));
   const overview = courseOverview(stations, runners, splits, new Set(starts.map((s) => s.bib)));
@@ -68,6 +82,58 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
     [t("anyCheckpoint"), overview.anyCheckpoint],
     [t("finished"), overview.finished],
   ] as const;
+  // Díry (MD-62 / MD-61) a auditní tabulka závodníků.
+  const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+  const startedBibs = new Set(starts.map((s) => s.bib));
+  const startMs = new Map(
+    roster.map((r) => [
+      r.bib,
+      startInstant(
+        ctx.zero,
+        r.bib,
+        ctx.intervalS,
+        ctx.secondStartFrom,
+        ctx.organizerShiftSeconds,
+      ).getTime(),
+    ]),
+  );
+  const holeRunners = roster.map((r) => ({
+    bib: r.bib,
+    name: r.runnerName,
+    categoryId: r.categoryId,
+    startMs: startMs.get(r.bib)!,
+    started: startedBibs.has(r.bib),
+  }));
+  const route = holeRoute(stations);
+  const openHoles = holes.filter((hole) => hole.outcome === "hole");
+  const openList: OpenHole[] = openHoles.map((hole) => {
+    const punchedAt = hole.punchedAt.getTime();
+    const analysis = analyzeHole({
+      route,
+      point: hole.split,
+      punchedAt,
+      runners: holeRunners,
+      splits,
+      neighbors: neighborBibs(splits, hole.split, punchedAt, startMs),
+    });
+    const atPoint = openHoles.filter((other) => other.split === hole.split).length;
+    return {
+      ...hole,
+      candidates: analysis.candidates,
+      suggestion: unambiguousSuggestion(atPoint, analysis),
+    };
+  });
+  const names = new Map(roster.map((r) => [r.bib, r.runnerName]));
+  const activeHole = /^\d{1,9}$/.test(one(sp.hole) ?? "") ? Number(one(sp.hole)) : null;
+  const auditQuery = (one(sp.q) ?? "").slice(0, 40);
+  const auditSort = parseAuditSort(sp.sort);
+  const auditAll = one(sp.all) === "1";
+  const allAudit = auditRows(route, holeRunners, splits);
+  const audit = filterAuditRows(
+    auditAll || auditQuery ? allAudit : allAudit.filter((row) => row.status !== "notStarted"),
+    auditQuery,
+    auditSort,
+  );
   const pointHref = (code: string) =>
     selected === code
       ? { pathname: "/admin/den-zavodu/trat" as const }
@@ -216,6 +282,22 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
           </section>
         ) : null}
 
+        <CourseHoles
+          locale={locale}
+          open={openList}
+          assigned={holes.filter((hole) => hole.outcome === "assigned").reverse()}
+          names={names}
+          label={label}
+          activeHole={activeHole}
+          status={{
+            assigned: one(sp.assigned),
+            bib: one(sp.bib),
+            undone: one(sp.undone),
+            holeError: one(sp.holeError),
+          }}
+          canWrite={can(access, "raceControl.course", "write")}
+        />
+
         <section
           className={
             overview.skips.length > 0 ? "grid gap-3 border-2 border-red-500 bg-red-500/10 p-5" : box
@@ -243,6 +325,17 @@ export default async function CourseOverviewPage({ params, searchParams }: PageP
             </ul>
           )}
         </section>
+
+        <CourseAuditTable
+          locale={locale}
+          rows={audit}
+          route={route}
+          label={label}
+          query={auditQuery}
+          sort={auditSort}
+          all={auditAll}
+          total={allAudit.length}
+        />
       </div>
     </main>
   );

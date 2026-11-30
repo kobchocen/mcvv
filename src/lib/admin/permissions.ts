@@ -249,7 +249,8 @@ const NEW_ROLE_DEFAULTS: Partial<Record<StaffRole, Matrix>> = {
   course_chief: {
     overview: "write",
     "raceControl.overview": "read",
-    "raceControl.course": "read",
+    // MD-62: šéf trati přiřazuje díry (razítka bez čísla) v Přehledu trati.
+    "raceControl.course": "write",
     "raceControl.live": "read",
     "screens.splits": "write",
     // MD-49 A8: šéf trati speaker nevidí (jen trať a mezičasy).

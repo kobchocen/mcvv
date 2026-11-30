@@ -46,6 +46,8 @@ export const webEntrySchema = z.discriminatedUnion("action", [
     split: webStation,
     bib,
     punchedAt: z.number().int().positive(),
+    /** Doplnění čísla k razítku, které už je na serveru jako díra (MD-62) – díru uzavře. */
+    stamp: entryId.optional(),
   }),
   z.object({
     action: z.literal("correct"),
@@ -60,6 +62,13 @@ export const webEntrySchema = z.discriminatedUnion("action", [
     id: entryId,
     replaces: entryId,
     split: webStation,
+  }),
+  /** Razítko bez čísla (MD-62): na serveru díra, kterou šéf trati přiřadí v Přehledu trati. */
+  z.object({
+    action: z.literal("stamp"),
+    id: entryId,
+    split: webStation,
+    punchedAt: z.number().int().positive(),
   }),
 ]);
 
@@ -77,7 +86,11 @@ export type Outcome =
   | "resolved"
   | "rejected"
   | "replaced"
-  | "deleted";
+  | "deleted"
+  // Razítko bez čísla (MD-62): otevřená díra / číslo doplnila obsluha / přiřadil šéf trati.
+  | "hole"
+  | "filled"
+  | "assigned";
 
 /** Stavy, ve kterých zápis „vlastní“ řádek v mcvv_split. */
 export const OWNING_OUTCOMES: Outcome[] = ["applied", "resolved"];
@@ -100,6 +113,13 @@ export function decideWrite(
 }
 
 export type TimeCheck = { ok: true; time: number } | { ok: false; reason: string };
+
+/** Okamžik razítka bez čísla: jen kontrola hodin (start čísla ještě neznáme). */
+export function checkStampAt(punchedAt: number, now: Date): string | null {
+  if (punchedAt > now.getTime() + FUTURE_SKEW_MS) return "future";
+  if (punchedAt < now.getTime() - MAX_AGE_MS) return "stale";
+  return null;
+}
 
 /** Čas od startu z okamžiku průběhu; odmítne nesmysly (před startem, zastaralé, z budoucnosti). */
 export function checkPunch(punchedAt: number, startAt: Date, now: Date): TimeCheck {

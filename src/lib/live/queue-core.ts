@@ -29,6 +29,8 @@ export type SplitRecord = {
   time?: number | null;
   existingTime?: number;
   note?: string;
+  /** Klíč razítka odeslaného jako díra (MD-62); doplnění čísla / smazání ho uzavře. */
+  stampKey?: string;
 };
 
 export type OutboxOp = WebEntry & { attempts: number };
@@ -50,13 +52,17 @@ function trim(records: SplitRecord[]): SplitRecord[] {
   return records.length > MAX_RECORDS ? records.slice(0, MAX_RECORDS) : records;
 }
 
-/** Nový průběh. `bib === null` = razítko bez čísla (draft, neodesílá se). */
+/**
+ * Nový průběh. `bib === null` = razítko bez čísla (draft): odejde jako `stamp` (díra pro šéfa
+ * trati, MD-62) a po doplnění čísla jako `create` s odkazem na razítko.
+ */
 export function addPunch(
   state: QueueState,
   input: { split: string; bib: number | null; punchedAt: number },
   newId: IdFactory,
 ): QueueState {
   const id = newId();
+  const stampKey = input.bib === null ? newId() : undefined;
   const record: SplitRecord = {
     id,
     currentKey: id,
@@ -64,10 +70,20 @@ export function addPunch(
     bib: input.bib,
     punchedAt: input.punchedAt,
     state: input.bib === null ? "draft" : "pending",
+    ...(stampKey ? { stampKey } : {}),
   };
   const outbox =
     input.bib === null
-      ? state.outbox
+      ? [
+          ...state.outbox,
+          {
+            action: "stamp" as const,
+            id: stampKey!,
+            split: input.split,
+            punchedAt: input.punchedAt,
+            attempts: 0,
+          },
+        ]
       : [
           ...state.outbox,
           {
@@ -96,6 +112,23 @@ export function findActiveBib(state: QueueState, split: string, bib: number): Sp
   );
 }
 
+/**
+ * Razítko k draftu: ještě neodeslané (a neodesílané) se z outboxu jen vyřadí → `null`;
+ * jinak server díru zná a vrátí se její klíč.
+ */
+function settleStamp(
+  outbox: OutboxOp[],
+  record: SplitRecord,
+  inFlight: ReadonlySet<string>,
+): { outbox: OutboxOp[]; stamp: string | null } {
+  if (!record.stampKey) return { outbox, stamp: null };
+  const index = outbox.findIndex(
+    (op) => op.action === "stamp" && op.id === record.stampKey && !inFlight.has(op.id),
+  );
+  if (index !== -1) return { outbox: outbox.filter((_, i) => i !== index), stamp: null };
+  return { outbox, stamp: record.stampKey };
+}
+
 function updateRecord(
   state: QueueState,
   id: string,
@@ -115,11 +148,17 @@ export function correctBib(
   const record = state.records.find((r) => r.id === recordId);
   if (!record || record.state === "deleted" || record.bib === bib) return state;
   if (record.state === "draft") {
+    const settled = settleStamp(state.outbox, record, inFlight);
     return {
       ...state,
-      records: updateRecord(state, recordId, (r) => ({ ...r, bib, state: "pending" })),
+      records: updateRecord(state, recordId, (r) => ({
+        ...r,
+        bib,
+        state: "pending",
+        stampKey: settled.stamp ?? undefined,
+      })),
       outbox: [
-        ...state.outbox,
+        ...settled.outbox,
         {
           action: "create",
           id: record.currentKey,
@@ -127,17 +166,22 @@ export function correctBib(
           bib,
           punchedAt: record.punchedAt,
           attempts: 0,
+          ...(settled.stamp ? { stamp: settled.stamp } : {}),
         },
       ],
       nextAttemptAt: 0,
     };
   }
   const unsent = state.outbox.findIndex(
-    (op) => op.id === record.currentKey && !inFlight.has(op.id) && op.action !== "delete",
+    (op) =>
+      op.id === record.currentKey &&
+      !inFlight.has(op.id) &&
+      op.action !== "delete" &&
+      op.action !== "stamp",
   );
   if (unsent !== -1) {
     const outbox = state.outbox.map((op, index) =>
-      index === unsent && op.action !== "delete" ? { ...op, bib } : op,
+      index === unsent && (op.action === "create" || op.action === "correct") ? { ...op, bib } : op,
     );
     return {
       ...state,
@@ -167,6 +211,8 @@ export function correctBib(
           bib,
           punchedAt: record.punchedAt,
           attempts: 0,
+          // odmítnutý zápis z razítka: nový pokus díru uzavře, pokud ji server pořád drží
+          ...(record.stampKey ? { stamp: record.stampKey } : {}),
         },
       ],
       nextAttemptAt: 0,
@@ -211,7 +257,27 @@ export function deleteRecord(
     state: "deleted",
     note: undefined,
   }));
-  if (record.state === "draft" || record.state === "rejected" || record.state === "error") {
+  if (record.state === "draft") {
+    // díra už je na serveru → smazat i ji (jinak by ji šéf trati řešil zbytečně)
+    const settled = settleStamp(state.outbox, record, inFlight);
+    if (!settled.stamp) return { ...state, records: markDeleted, outbox: settled.outbox };
+    return {
+      ...state,
+      records: markDeleted,
+      outbox: [
+        ...settled.outbox,
+        {
+          action: "delete",
+          id: newId(),
+          replaces: settled.stamp,
+          split: record.split,
+          attempts: 0,
+        },
+      ],
+      nextAttemptAt: 0,
+    };
+  }
+  if (record.state === "rejected" || record.state === "error") {
     return { ...state, records: markDeleted };
   }
   const unsent = state.outbox.findIndex(

@@ -35,6 +35,11 @@ function fakeServer() {
       const known = seen.get(entry.id);
       if (known) return known;
       let result: ServerResult;
+      if (entry.action === "stamp") {
+        result = { id: entry.id, outcome: "hole" };
+        seen.set(entry.id, result);
+        return result;
+      }
       if (entry.action !== "create") {
         const key = owners.get(entry.replaces);
         if (key && splits.get(key)?.owner === entry.replaces) splits.delete(key);
@@ -117,15 +122,56 @@ test("delete: applied entry with a 'not-started' warning loses the warning note"
   assert.equal(state.records[0].note, undefined);
 });
 
-test("draft stamp without bib is not sent until the bib is filled in", () => {
+test("draft stamp is sent as a hole; filling the bib before sending drops the stamp", () => {
   const newId = ids();
   let state = addPunch(EMPTY_QUEUE, { split: "3", bib: null, punchedAt: 5000 }, newId);
   assert.equal(state.records[0].state, "draft");
-  assert.equal(state.outbox.length, 0);
+  assert.equal(state.outbox.length, 1);
+  assert.equal(state.outbox[0].action, "stamp");
+  assert.equal(state.outbox[0].id, state.records[0].stampKey);
   state = correctBib(state, state.records[0].id, 77, newId);
   assert.equal(state.outbox.length, 1);
   assert.equal(state.outbox[0].action, "create");
   assert.equal((state.outbox[0] as { punchedAt: number }).punchedAt, 5000);
+  assert.equal((state.outbox[0] as { stamp?: string }).stamp, undefined);
+});
+
+test("filling the bib after the stamp reached the server closes the hole (MD-62)", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "3", bib: null, punchedAt: 5000 }, newId);
+  const stampKey = state.records[0].stampKey!;
+  state = applyAck(state, [{ id: stampKey, outcome: "hole" }]);
+  assert.equal(state.outbox.length, 0);
+  assert.equal(state.records[0].state, "draft");
+  state = correctBib(state, state.records[0].id, 77, newId);
+  assert.equal(state.outbox[0].action, "create");
+  assert.equal((state.outbox[0] as { stamp?: string }).stamp, stampKey);
+});
+
+test("stamp in flight is not dropped; create then carries the stamp key", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "3", bib: null, punchedAt: 5000 }, newId);
+  const stampKey = state.records[0].stampKey!;
+  state = correctBib(state, state.records[0].id, 12, newId, new Set([stampKey]));
+  assert.deepEqual(
+    state.outbox.map((op) => op.action),
+    ["stamp", "create"],
+  );
+  assert.equal((state.outbox[1] as { stamp?: string }).stamp, stampKey);
+});
+
+test("deleting a draft deletes the hole on the server, or just drops an unsent stamp", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "3", bib: null, punchedAt: 5000 }, newId);
+  let dropped = deleteRecord(state, state.records[0].id, newId);
+  assert.equal(dropped.outbox.length, 0);
+  assert.equal(dropped.records[0].state, "deleted");
+  const stampKey = state.records[0].stampKey!;
+  state = applyAck(state, [{ id: stampKey, outcome: "hole" }]);
+  dropped = deleteRecord(state, state.records[0].id, newId);
+  assert.equal(dropped.outbox.length, 1);
+  assert.equal(dropped.outbox[0].action, "delete");
+  assert.equal((dropped.outbox[0] as { replaces: string }).replaces, stampKey);
 });
 
 test("5 minute outage with lost acks: nothing lost, nothing duplicated", () => {

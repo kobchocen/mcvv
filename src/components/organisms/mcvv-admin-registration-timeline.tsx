@@ -54,7 +54,15 @@ function formatDate(key: string, locale: string): string {
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-export function McvvAdminRegistrationTimeline({ data }: { data: RegistrationTimelineData }) {
+export function McvvAdminRegistrationTimeline({
+  data,
+  defaultOpen = false,
+  className,
+}: {
+  data: RegistrationTimelineData;
+  defaultOpen?: boolean;
+  className?: string;
+}) {
   const t = useTranslations("Admin");
   const locale = useLocale();
   const [metric, setMetric] = useState<TimelineMetric>("runners");
@@ -104,7 +112,10 @@ export function McvvAdminRegistrationTimeline({ data }: { data: RegistrationTime
   const comparison = summary.comparison;
 
   return (
-    <details className="mt-6 min-w-0 border border-race-line bg-race-surface">
+    <details
+      open={defaultOpen || undefined}
+      className={cn("mt-6 min-w-0 border border-race-line bg-race-surface", className)}
+    >
       <summary className="cursor-pointer px-4 py-3 font-display text-lg font-semibold">
         {t("timelineTitle")}
       </summary>

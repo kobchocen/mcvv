@@ -79,8 +79,9 @@ describe("admin entry list layout", () => {
       new URL("../../components/organisms/mcvv-admin-registration-timeline.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(timeline, /<details className=/);
-    assert.doesNotMatch(timeline, /<details open/);
+    assert.match(timeline, /defaultOpen = false/);
+    assert.match(timeline, /<details\s+open=\{defaultOpen \|\| undefined\}/);
+    assert.doesNotMatch(timeline, /<details open>/);
   });
 
   it("shows a short free badge with the full text for hover and screen readers", () => {

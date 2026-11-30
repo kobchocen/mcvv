@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { can, getAccess, requireSection, screenAllows, type Access } from "@/lib/admin/access";
+import { McvvAdminDashboard } from "@/components/organisms/mcvv-admin-dashboard";
+import { loadAdminDashboard } from "@/lib/admin/dashboard-data";
 import { raceDayTiles } from "@/lib/admin/raceday-home";
+import { currentRaceYear } from "@/lib/entries/year";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 import { requireStaff } from "@/lib/admin/staff";
 import { adminAccess } from "@/lib/auth/roles";
@@ -42,8 +45,13 @@ export default async function AdminPage({ params }: PageProps) {
     await requireStaff();
   }
   const copy = await getTranslations({ locale, namespace: "Admin" });
-  const [mail, policy] = await Promise.all([mailStats().catch(() => null), mailPolicy()]);
-  const unreadThreads = await staffUnreadCount().catch(() => null);
+  const { year } = await currentRaceYear();
+  const [mail, policy, unreadThreads, dashboard] = await Promise.all([
+    mailStats().catch(() => null),
+    mailPolicy(),
+    staffUnreadCount().catch(() => null),
+    loadAdminDashboard(year).catch(() => null),
+  ]);
 
   return (
     <main className="px-4 py-16 sm:px-6 lg:px-8">
@@ -85,6 +93,7 @@ export default async function AdminPage({ params }: PageProps) {
             </p>
           </Link>
         ) : null}
+        {dashboard ? <McvvAdminDashboard data={dashboard} locale={locale} /> : null}
       </div>
     </main>
   );

@@ -15,8 +15,10 @@ test("security headers include the required protections", () => {
   assert.match(policy, /camera=\(\), microphone=\(\), geolocation=\(\)/);
   assert.match(policy, /serial=\(self\)/);
   assert.doesNotMatch(policy, /serial=\(\)/);
-  assert.match(policy, /usb=\(\)/);
-  assert.match(policy, /bluetooth=\(\)/);
+  assert.match(policy, /usb=\(self\)/);
+  assert.doesNotMatch(policy, /usb=\(\)/);
+  assert.match(policy, /bluetooth=\(self\)/);
+  assert.doesNotMatch(policy, /bluetooth=\(\)/);
 });
 
 test("enforced CSP contains only non-breaking directives", () => {

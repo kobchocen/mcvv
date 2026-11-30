@@ -29,8 +29,8 @@ test("countdown: clock under an hour, hours and minutes under a day, then the da
   assert.deepEqual(startCountdown(299_000, planned), { kind: "clock", text: "−4:59" });
   assert.deepEqual(startCountdown(-3_000, planned), { kind: "clock", text: "+0:03" });
   assert.deepEqual(startCountdown(0, planned), { kind: "clock", text: "+0:00" });
-  assert.deepEqual(startCountdown(3_599_400, planned), { kind: "clock", text: "−59:59" });
-  assert.deepEqual(startCountdown(3_599_600, planned), {
+  assert.deepEqual(startCountdown(3_599_000, planned), { kind: "clock", text: "−59:59" });
+  assert.deepEqual(startCountdown(3_599_400, planned), {
     kind: "hours",
     hours: 1,
     minutes: 0,
@@ -64,9 +64,9 @@ test("prestartCountdown stays an alias of the shared formatter", () => {
 });
 
 test("isLongCountdown is false only under an hour", () => {
-  assert.equal(isLongCountdown(3_599_400), false);
+  assert.equal(isLongCountdown(3_599_000), false);
   assert.equal(isLongCountdown(-3_000), false);
-  assert.equal(isLongCountdown(3_599_600), true);
+  assert.equal(isLongCountdown(3_599_400), true);
   assert.equal(isLongCountdown(24 * 3_600_000), true);
 });
 
@@ -86,4 +86,20 @@ test("starter and pre-starter share the same visible labels", () => {
     "6 Dec",
   );
   assert.equal(formatStartCountdown((3 * 60 + 22) * 60_000, planned, "en", en), "in 3 h 22 min");
+});
+
+test("countdown ticks with the clock: ceil before start, floor after", () => {
+  assert.deepEqual(startCountdown(5_000, planned), { kind: "clock", text: "−0:05" });
+  assert.deepEqual(startCountdown(4_001, planned), { kind: "clock", text: "−0:05" });
+  assert.deepEqual(startCountdown(4_000, planned), { kind: "clock", text: "−0:04" });
+  assert.deepEqual(startCountdown(1, planned), { kind: "clock", text: "−0:01" });
+  assert.deepEqual(startCountdown(8_499, planned), { kind: "clock", text: "−0:09" });
+  assert.deepEqual(startCountdown(0, planned), { kind: "clock", text: "+0:00" });
+  assert.deepEqual(startCountdown(-1, planned), { kind: "clock", text: "+0:00" });
+  assert.deepEqual(startCountdown(-999, planned), { kind: "clock", text: "+0:00" });
+  assert.deepEqual(startCountdown(-1_000, planned), { kind: "clock", text: "+0:01" });
+  assert.deepEqual(startCountdown(-1_999, planned), { kind: "clock", text: "+0:01" });
+  assert.deepEqual(startCountdown(-2_000, planned), { kind: "clock", text: "+0:02" });
+  assert.equal(formatStartCountdown(-500, planned, "cs", cs), "+0:00");
+  assert.equal(formatStartCountdown(4_001, planned, "cs", cs), "−0:05");
 });

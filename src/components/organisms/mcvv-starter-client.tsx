@@ -10,7 +10,6 @@ import {
   buildStarterView,
   clockQuality,
   corridorRange,
-  cuesFor,
   formatCountdown,
   isLateStart,
   keypadLookup,
@@ -21,7 +20,6 @@ import {
   snapshotForCorridor,
   tapAction,
   type Corridor,
-  type Cue,
   type ListFilter,
   type ListRow,
   type PendingAction,
@@ -39,6 +37,13 @@ import {
   STARTER_SOUND_WHEN_KEY,
   type StarterSoundWhen,
 } from "@/lib/live/starter-sound-when";
+import {
+  SOUND_LATE_TOLERANCE_MS,
+  planStarterCues,
+  pruneCueKeys,
+  shouldRescheduleOnClockShift,
+  type PlannedCue,
+} from "@/lib/live/starter-sound-schedule";
 
 import styles from "./mcvv-starter-client.module.css";
 
@@ -80,6 +85,10 @@ function mmss(ms: number): string {
   return formatCountdown(Math.max(0, Math.round(Math.abs(ms) / 1000)));
 }
 
+type ArmedTone =
+  | { kind: "tone"; osc: OscillatorNode; gain: GainNode; atCtx: number }
+  | { kind: "say"; timer: ReturnType<typeof setTimeout> };
+
 /**
  * Obrazovka startéra (/start): přesný čas sesynchronizovaný se serverem, fronta nejbližších
  * čtyř závodníků koridoru, ťuknutí „na startu“, pruh Nevyběhli, číselník, celá startovka a
@@ -110,7 +119,9 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
   const pendingRef = useRef<PendingAction[]>([]);
   const flushing = useRef(false);
   const audioRef = useRef<AudioContext | null>(null);
-  const scheduled = useRef(new Set<string>());
+  const armedRef = useRef(new Map<string, ArmedTone>());
+  const scheduledKeysRef = useRef(new Set<string>());
+  const lastClockOffsetRef = useRef<number | null>(null);
   const mutedRef = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const scrolledRef = useRef(false);
@@ -425,8 +436,17 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
     now: now - (clock?.offset ?? 0),
   });
 
-  // --- zvuk: Web Audio (pípání) a syntéza řeči, plánováno přesně podle serverového času ---
-  const ensureAudio = useCallback(() => {
+  // --- zvuk: lookahead na AudioContext.currentTime, ne na 100ms React `now` ---
+  const soundInputRef = useRef({
+    soundWhen,
+    sound: settings?.sound,
+    snapshot,
+    intervalS,
+    dueStarts: view$.queue.map((row) => row.plannedMs),
+    clockOffset: clock?.offset ?? 0,
+  });
+
+  const ensureAudio = useCallback(async (): Promise<AudioContext | null> => {
     if (typeof window === "undefined") return null;
     if (!audioRef.current) {
       const Ctor =
@@ -435,17 +455,57 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
       if (!Ctor) return null;
       audioRef.current = new Ctor();
     }
-    if (audioRef.current.state === "suspended") void audioRef.current.resume();
+    if (audioRef.current.state === "suspended") {
+      try {
+        await audioRef.current.resume();
+      } catch {
+        return audioRef.current;
+      }
+    }
     return audioRef.current;
   }, []);
 
-  const playCue = useCallback(
-    (cue: Cue, delayMs: number) => {
-      if (cue.kind === "say") {
-        if (typeof speechSynthesis === "undefined" || !cue.text) return;
-        const text = cue.text;
-        setTimeout(
+  const cancelArmed = useCallback((keys: readonly string[]) => {
+    const ctx = audioRef.current;
+    for (const key of keys) {
+      const armed = armedRef.current.get(key);
+      armedRef.current.delete(key);
+      scheduledKeysRef.current.delete(key);
+      if (!armed) continue;
+      if (armed.kind === "say") {
+        clearTimeout(armed.timer);
+        continue;
+      }
+      if (ctx && armed.atCtx > ctx.currentTime + 0.01) {
+        try {
+          armed.osc.stop();
+        } catch {
+          /* už doběhl */
+        }
+        try {
+          armed.osc.disconnect();
+          armed.gain.disconnect();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, []);
+
+  const armCue = useCallback(
+    (ctx: AudioContext, item: PlannedCue) => {
+      // čerstvý serverový čas v okamžiku kotvení, ne stale React `now`
+      const delayMs = item.cue.at - serverNow();
+      if (delayMs < -SOUND_LATE_TOLERANCE_MS) {
+        scheduledKeysRef.current.add(item.key);
+        return;
+      }
+      if (item.cue.kind === "say") {
+        if (typeof speechSynthesis === "undefined" || !item.cue.text) return;
+        const text = item.cue.text;
+        const timer = setTimeout(
           () => {
+            armedRef.current.delete(item.key);
             if (mutedRef.current) return;
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = "cs-CZ";
@@ -454,16 +514,16 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
           },
           Math.max(0, delayMs),
         );
+        armedRef.current.set(item.key, { kind: "say", timer });
+        scheduledKeysRef.current.add(item.key);
         return;
       }
-      const ctx = ensureAudio();
-      if (!ctx) return;
-      const at = ctx.currentTime + Math.max(0, delayMs) / 1000;
-      const duration = cue.kind === "long" ? 0.7 : 0.14;
+      const at = ctx.currentTime + delayMs / 1000;
+      const duration = item.cue.kind === "long" ? 0.7 : 0.14;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "square";
-      osc.frequency.value = cue.kind === "long" ? 1320 : 880;
+      osc.frequency.value = item.cue.kind === "long" ? 1320 : 880;
       gain.gain.setValueAtTime(0.0001, at);
       gain.gain.exponentialRampToValueAtTime(0.4, at + 0.01);
       gain.gain.setValueAtTime(0.4, at + duration - 0.02);
@@ -471,34 +531,108 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
       osc.connect(gain).connect(ctx.destination);
       osc.start(at);
       osc.stop(at + duration + 0.02);
+      armedRef.current.set(item.key, { kind: "tone", osc, gain, atCtx: at });
+      scheduledKeysRef.current.add(item.key);
     },
-    [ensureAudio],
+    [serverNow],
   );
 
-  useEffect(() => {
-    if (soundWhen === "off" || !settings || settings.sound === "off" || !snapshot) return;
-    const starts = soundStartTimes({
-      when: soundWhen,
-      dueStarts: view$.queue.map((row) => row.plannedMs),
-      zeroMs: snapshot.zero,
-      intervalS: intervalS,
-      nowMs: now,
-    });
-    for (const start of starts) {
-      for (const [index, cue] of cuesFor(settings.sound, start).entries()) {
-        const delay = cue.at - now;
-        const key = `${start}:${index}:${settings.sound}:${soundWhen}`;
-        if (delay > 1000 || delay < -150 || scheduled.current.has(key)) continue;
-        scheduled.current.add(key);
-        playCue(cue, delay);
+  const armSounds = useCallback(
+    async (isCancelled: () => boolean) => {
+      const input = soundInputRef.current;
+      if (input.soundWhen === "off" || !input.snapshot || !input.sound || input.sound === "off") {
+        cancelArmed([...scheduledKeysRef.current]);
+        lastClockOffsetRef.current = input.clockOffset;
+        return;
       }
-    }
-    if (scheduled.current.size > 500) scheduled.current.clear();
-  }, [now, soundWhen, settings, view$.queue, playCue, snapshot, intervalS]);
+      const ctx = await ensureAudio();
+      if (isCancelled()) return;
+      // Bez odemčení (autoplay) currentTime stojí — nekotvit, počkat na gesto.
+      if (!ctx || ctx.state !== "running") return;
+
+      const nowMs = serverNow();
+      const resync = shouldRescheduleOnClockShift(lastClockOffsetRef.current, input.clockOffset);
+      lastClockOffsetRef.current = input.clockOffset;
+
+      const starts = soundStartTimes({
+        when: input.soundWhen,
+        dueStarts: input.dueStarts,
+        zeroMs: input.snapshot.zero,
+        intervalS: input.intervalS,
+        nowMs,
+      });
+      const plan = planStarterCues({
+        nowMs,
+        starts,
+        sound: input.sound,
+        soundWhen: input.soundWhen,
+        existingKeys: [...scheduledKeysRef.current],
+        rescheduleExisting: resync,
+      });
+
+      cancelArmed(plan.cancel);
+      for (const key of plan.keep) scheduledKeysRef.current.add(key);
+      for (const late of plan.skipLate) scheduledKeysRef.current.add(late.key);
+      for (const item of plan.schedule) {
+        if (isCancelled() || mutedRef.current) break;
+        armCue(ctx, item);
+      }
+
+      const pruned = pruneCueKeys([...scheduledKeysRef.current], serverNow());
+      for (const key of pruned.drop) {
+        armedRef.current.delete(key);
+        scheduledKeysRef.current.delete(key);
+      }
+    },
+    [armCue, cancelArmed, ensureAudio, serverNow],
+  );
+
+  const armSoundsRef = useRef(armSounds);
+
+  useEffect(() => {
+    soundInputRef.current = {
+      soundWhen,
+      sound: settings?.sound,
+      snapshot,
+      intervalS,
+      dueStarts: view$.queue.map((row) => row.plannedMs),
+      clockOffset: clock?.offset ?? 0,
+    };
+    armSoundsRef.current = armSounds;
+  }, [armSounds, clock?.offset, intervalS, settings?.sound, snapshot, soundWhen, view$.queue]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const tick = () => {
+      if (!cancelled) void armSoundsRef.current(() => cancelled);
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [soundWhen, settings?.sound, clock?.offset, snapshot, intervalS]);
+
+  useEffect(() => {
+    const scheduled = scheduledKeysRef;
+    const audio = audioRef;
+    return () => {
+      cancelArmed([...scheduled.current]);
+      const ctx = audio.current;
+      audio.current = null;
+      if (ctx) void ctx.close().catch(() => undefined);
+    };
+  }, [cancelArmed]);
 
   // odemknutí zvuku prvním dotykem (mobilní prohlížeče bez gesta nepípnou)
   useEffect(() => {
-    const unlock = () => ensureAudio();
+    const unlock = () => {
+      void (async () => {
+        const ctx = await ensureAudio();
+        if (ctx?.state === "running") void armSoundsRef.current(() => false);
+      })();
+    };
     window.addEventListener("pointerdown", unlock, { once: true });
     return () => window.removeEventListener("pointerdown", unlock);
   }, [ensureAudio]);

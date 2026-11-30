@@ -3,7 +3,13 @@ import { describe, it } from "node:test";
 
 import { DEFAULT_START_MODEL } from "@/lib/race/start-time";
 
-import { assessOnsiteBib, freeOnsiteBibs, suggestOnsiteBib } from "./onsite-bib-core";
+import {
+  ONSITE_MIN_LEAD_MINUTES,
+  ONSITE_MIN_LEAD_SECONDS,
+  assessOnsiteBib,
+  freeOnsiteBibs,
+  suggestOnsiteBib,
+} from "./onsite-bib-core";
 
 const RANGES = [
   { categoryId: "A", bibFrom: 301, bibTo: 305 },
@@ -56,7 +62,7 @@ describe("suggestOnsiteBib (#222)", () => {
     assert.equal(s?.bib, 3);
   });
 
-  it("on race day skips bibs starting too soon", () => {
+  it("on race day skips bibs starting sooner than the 30 min lead", () => {
     // 10:15 nula, interval 15 s → 301 startuje 11:30:00 SEČ = 10:30 UTC
     const raceDate = new Date(Date.UTC(2026, 11, 6));
     const s = suggestOnsiteBib({
@@ -64,9 +70,73 @@ describe("suggestOnsiteBib (#222)", () => {
       categoryId: "A",
       taken: new Set(),
       raceDate,
-      now: new Date("2026-12-06T10:15:05Z"), // 11:15:05 → nejdřív 11:30:05
+      now: new Date("2026-12-06T10:00:05Z"), // 11:00:05 → nejdřív 11:30:05
     });
     assert.equal(s?.bib, 302);
+  });
+
+  it("the same 30 min rule applies before 9:45 for regular starters", () => {
+    // Čísla 1–40 jsou pořadatelé (nula 7:45). První běžecký start je 41 v 10:25 SEČ.
+    const raceDate = new Date(Date.UTC(2026, 11, 6));
+    const input = {
+      model: DEFAULT_START_MODEL,
+      ranges: [{ categoryId: "J", bibFrom: 41, bibTo: 90 }],
+      champions: [] as number[],
+      categoryId: "J",
+      taken: new Set<number>(),
+      raceDate,
+    };
+    // 9:44 SEČ → odstup 41 min, 41 ještě vyhovuje
+    assert.equal(suggestOnsiteBib({ ...input, now: new Date("2026-12-06T08:44:00Z") })?.bib, 41);
+    // 9:56 SEČ → nejdřív 10:26:00; 41–44 jsou moc brzy, 45 startuje 10:26:00
+    assert.equal(suggestOnsiteBib({ ...input, now: new Date("2026-12-06T08:56:00Z") })?.bib, 45);
+  });
+
+  it("outside race day (no raceDate) does not apply the lead filter", () => {
+    const s = suggestOnsiteBib({
+      ...base,
+      categoryId: "A",
+      taken: new Set(),
+      now: new Date("2026-12-06T12:00:00Z"),
+    });
+    assert.equal(s?.bib, 301);
+  });
+
+  it("returns no suggestion when every remaining start is closer than the lead", () => {
+    const raceDate = new Date(Date.UTC(2026, 11, 6));
+    const s = suggestOnsiteBib({
+      ...base,
+      categoryId: "A",
+      taken: new Set(),
+      raceDate,
+      now: new Date("2026-12-06T16:00:00Z"), // 17:00 SEČ, starty dávno skončily
+    });
+    assert.equal(s, null);
+    assert.deepEqual(
+      freeOnsiteBibs({
+        ...base,
+        categoryId: "A",
+        taken: new Set(),
+        raceDate,
+        now: new Date("2026-12-06T16:00:00Z"),
+      }),
+      [],
+    );
+  });
+
+  it("minLeadSeconds override can tighten or relax the default 30 min", () => {
+    const raceDate = new Date(Date.UTC(2026, 11, 6));
+    const input = {
+      ...base,
+      categoryId: "A",
+      taken: new Set<number>(),
+      raceDate,
+      now: new Date("2026-12-06T10:00:05Z"), // 11:00:05; 301 startuje 11:30:00
+    };
+    assert.equal(suggestOnsiteBib({ ...input, minLeadSeconds: 30 * 60 })?.bib, 302);
+    assert.equal(suggestOnsiteBib({ ...input, minLeadSeconds: 15 * 60 })?.bib, 301);
+    assert.equal(ONSITE_MIN_LEAD_SECONDS, 30 * 60);
+    assert.equal(ONSITE_MIN_LEAD_MINUTES, 30);
   });
 
   it("suggestion is consistent under a concurrent sale (re-pick sees the new taken bib)", () => {
@@ -182,11 +252,15 @@ describe("A5: assessOnsiteBib (UI and server)", () => {
     assert.deepEqual(ok(395, "Z").warnings, []);
     assert.deepEqual(ok(41, "Z").warnings, ["other_category"]);
   });
-  it("race day: started / starting in less than 15 min", () => {
+  it("race day: started / starting in less than 30 min (exact 30 min is allowed)", () => {
     const raceDate = new Date(Date.UTC(2026, 11, 6));
     // 303 startuje 11:30:30 SEČ = 10:30:30 UTC
     const at = (iso: string) => ({ raceDate, now: new Date(iso) });
     assert.deepEqual(ok(303, "A", at("2026-12-06T09:00:00Z")).warnings, []);
+    // přesně 30 min do startu = ještě vyhovuje
+    assert.deepEqual(ok(303, "A", at("2026-12-06T10:00:30Z")).warnings, []);
+    // 25,5 min do startu (dřív prošlo při 15 min) → too_soon
+    assert.deepEqual(ok(303, "A", at("2026-12-06T10:05:00Z")).warnings, ["too_soon"]);
     assert.deepEqual(ok(303, "A", at("2026-12-06T10:20:00Z")).warnings, ["too_soon"]);
     assert.deepEqual(ok(303, "A", at("2026-12-06T10:31:00Z")).warnings, ["started"]);
   });

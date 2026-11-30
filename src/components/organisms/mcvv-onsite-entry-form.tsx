@@ -17,7 +17,11 @@ import {
   onsiteRunnerMatchAction,
   onsiteRunnerSuggestAction,
 } from "@/lib/sales/actions";
-import { assessOnsiteBib, type OnsiteBibWarning } from "@/lib/sales/onsite-bib-core";
+import {
+  ONSITE_MIN_LEAD_MINUTES,
+  assessOnsiteBib,
+  type OnsiteBibWarning,
+} from "@/lib/sales/onsite-bib-core";
 import { isOnsiteEmail } from "@/lib/sales/onsite-core";
 import type { OnsiteBibContext } from "@/lib/sales/onsite-lookup";
 import type {
@@ -286,7 +290,9 @@ export function McvvOnsiteEntryForm({
       setError(
         result.error === "invalid"
           ? t(`onsiteInvalid_${result.field}`)
-          : t(`onsite_${result.error}`),
+          : result.error === "no_bib"
+            ? t("onsite_no_bib", { minutes: ONSITE_MIN_LEAD_MINUTES })
+            : t(`onsite_${result.error}`),
       );
     });
   };
@@ -306,6 +312,8 @@ export function McvvOnsiteEntryForm({
         return t("onsiteBibWarn_other_category", {
           category: categoryName(assessment && assessment.ok ? assessment.otherCategoryId : null),
         });
+      case "too_soon":
+        return t("onsiteBibWarn_too_soon", { minutes: ONSITE_MIN_LEAD_MINUTES });
       default:
         return t(`onsiteBibWarn_${warning}`);
     }
@@ -606,7 +614,9 @@ export function McvvOnsiteEntryForm({
               <span className="text-race-muted">{t("onsiteBibHint")}</span>
             ) : bib === "" ? (
               <span className="font-semibold text-red-600 dark:text-red-400">
-                {t("onsiteBibEmpty")}
+                {context && context.free.length === 0
+                  ? t("onsiteBibNoneLead", { minutes: ONSITE_MIN_LEAD_MINUTES })
+                  : t("onsiteBibEmpty")}
               </span>
             ) : bibBlock ? (
               <span

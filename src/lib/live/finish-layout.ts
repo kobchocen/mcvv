@@ -25,18 +25,27 @@ type KeyTarget = {
 
 export type FinishBibKeyEvent = {
   key: string;
+  code?: string;
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
   target?: KeyTarget | EventTarget | null;
 };
 
+/** Klávesa pro prázdné / nečitelné číslo: minus i mínus na numerické klávesnici. */
+export function isFinishBlankBibKey(event: Pick<FinishBibKeyEvent, "key" | "code">): boolean {
+  return event.key === "-" || event.code === "NumpadSubtract" || event.code === "Minus";
+}
+
+export type FinishBibKeyAction = "ignore" | "submit" | "edit" | "blank";
+
 /**
  * Co udělat s klávesou mimo pole čísla: číslice / Backspace / Delete / Esc upraví číslo,
- * Enter ho zapíše. Pole čísla, jiná textová pole, zkratky s Ctrl/Cmd/Alt a Enter na
- * tlačítku nebo odkazu (nativní klik) se nechají být.
+ * Enter ho zapíše, mínus přidá prázdné číslo. Pole čísla, jiná textová pole (včetně
+ * in-line opravy ve frontě), zkratky s Ctrl/Cmd/Alt a Enter na tlačítku nebo odkazu
+ * (nativní klik) se nechají být.
  */
-export function finishBibKeyAction(event: FinishBibKeyEvent): "ignore" | "submit" | "edit" {
+export function finishBibKeyAction(event: FinishBibKeyEvent): FinishBibKeyAction {
   if (event.ctrlKey || event.metaKey || event.altKey) return "ignore";
   const el = (event.target ?? null) as KeyTarget;
   const tag = el && typeof el === "object" && el.tagName ? String(el.tagName).toUpperCase() : "";
@@ -44,6 +53,7 @@ export function finishBibKeyAction(event: FinishBibKeyEvent): "ignore" | "submit
   const editable = Boolean(el && typeof el === "object" && el.isContentEditable);
   if (editable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return "ignore";
   if (event.key === "Enter") return tag === "BUTTON" || tag === "A" ? "ignore" : "submit";
+  if (isFinishBlankBibKey(event)) return "blank";
   if (/^\d$/.test(event.key)) return "edit";
   if (event.key === "Backspace" || event.key === "Delete" || event.key === "Escape") return "edit";
   return "ignore";

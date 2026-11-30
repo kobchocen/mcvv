@@ -63,7 +63,7 @@ function punchRow(row: {
 function bibRow(row: {
   id: number;
   entryKey: string;
-  bib: number;
+  bib: number | null;
   readAt: Date;
   sortKey: number;
   deleted: boolean;
@@ -127,6 +127,22 @@ async function applyOne(
     const data = { deleted: true, note: `smazano-stanici;op=${op.id}`.slice(0, 255) };
     if (punch) await prisma.finishPunch.update({ where: { id: punch.id }, data });
     else await prisma.finishBib.update({ where: { id: bib!.id }, data });
+    return { id: op.id, outcome: "applied" };
+  }
+  if (op.kind === "edit-bib") {
+    const [punch, bib] = await Promise.all([
+      prisma.finishPunch.findUnique({ where: { entryKey: op.target } }),
+      prisma.finishBib.findUnique({ where: { entryKey: op.target } }),
+    ]);
+    if (punch && punch.year === year) return { id: op.id, outcome: "rejected", note: "not-bib" };
+    if (!bib || bib.year !== year) return { id: op.id, outcome: "missing" };
+    if (bib.deleted) return { id: op.id, outcome: "rejected", note: "deleted" };
+    if (bib.bib === op.bib) return { id: op.id, outcome: "applied" };
+    // jen číslo, pořadí (sortKey) a čas opsání se nemění
+    await prisma.finishBib.update({
+      where: { id: bib.id },
+      data: { bib: op.bib, note: `oprava-stanici;op=${op.id}`.slice(0, 255) },
+    });
     return { id: op.id, outcome: "applied" };
   }
   const stamp = checkStamp(op.at, now.getTime());

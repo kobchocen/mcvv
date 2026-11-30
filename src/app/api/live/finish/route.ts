@@ -16,6 +16,7 @@ import { getStations } from "@/lib/live/race-context";
 import { loadRoster } from "@/lib/race/roster";
 import {
   finishDeletesForbidden,
+  finishEditsForbidden,
   finishOpAllowed,
   finishStationAccess,
 } from "@/lib/live/finish-access";
@@ -79,10 +80,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: LIVE_LOCKED_ERROR }, { status: 422, headers: noStore });
     }
     const deleteTargets = await loadFinishDeleteTargets(
-      ops.filter((op) => op.kind === "delete").map((op) => op.target),
+      ops.filter((op) => op.kind === "delete" || op.kind === "edit-bib").map((op) => op.target),
       ctx.year,
     );
-    if (finishDeletesForbidden(station, ops, deleteTargets)) {
+    if (
+      finishDeletesForbidden(station, ops, deleteTargets) ||
+      finishEditsForbidden(station, ops, deleteTargets)
+    ) {
       return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
     }
     const results = await applyFinishOps(ops, ctx, session);

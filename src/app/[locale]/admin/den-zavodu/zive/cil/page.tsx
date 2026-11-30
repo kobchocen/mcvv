@@ -143,7 +143,8 @@ export default async function FinishAdminPage({ params, searchParams }: PageProp
               </thead>
               <tbody>
                 {pairs.map((pair) => {
-                  const runner = pair.bib ? state.names.get(pair.bib.bib) : undefined;
+                  const runner =
+                    pair.bib && pair.bib.bib !== null ? state.names.get(pair.bib.bib) : undefined;
                   const serious = pair.issues.some((i) => SERIOUS.includes(i) && i !== "too-fast");
                   const next = nextBib(pair);
                   return (
@@ -299,7 +300,7 @@ export default async function FinishAdminPage({ params, searchParams }: PageProp
               {state.deletedBibs.map((row) => (
                 <li key={`b${row.id}`} className="flex items-center gap-2">
                   <span className="flex-1 tabular-nums">
-                    {t("deletedBib", { bib: row.bib, time: clockTenths(row.readAt) })}
+                    {t("deletedBib", { bib: row.bib ?? "–", time: clockTenths(row.readAt) })}
                   </span>
                   {canWrite ? (
                     <form action={finishCorrectionAction}>

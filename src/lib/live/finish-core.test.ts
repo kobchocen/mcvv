@@ -30,7 +30,7 @@ const punch = (at: number, extra: Partial<FinishPunchRow> = {}): FinishPunchRow 
   source: "watch",
   ...extra,
 });
-const bib = (n: number, order: number, extra: Partial<FinishBibRow> = {}): FinishBibRow => ({
+const bib = (n: number | null, order: number, extra: Partial<FinishBibRow> = {}): FinishBibRow => ({
   id: ++seq,
   entryKey: `b${seq}`,
   bib: n,
@@ -151,6 +151,9 @@ test("finishBatchSchema validates station ops; checkStamp refuses future and sta
         { kind: "punch", id: "uuid-0001", at: now },
         { kind: "bib", id: "uuid-0002", at: now, bib: 12 },
         { kind: "delete", id: "uuid-0003", target: "uuid-0001" },
+        { kind: "bib", id: "uuid-0004", at: now, bib: null },
+        { kind: "edit-bib", id: "uuid-0005", target: "uuid-0002", bib: 88 },
+        { kind: "edit-bib", id: "uuid-0006", target: "uuid-0004", bib: null },
       ],
     }).success,
   );
@@ -159,10 +162,37 @@ test("finishBatchSchema validates station ops; checkStamp refuses future and sta
       .success,
     false,
   );
+  assert.equal(
+    finishBatchSchema.safeParse({
+      ops: [{ kind: "edit-bib", id: "uuid-0005", target: "uuid-0002", bib: 0 }],
+    }).success,
+    false,
+  );
   assert.equal(finishBatchSchema.safeParse({ ops: [] }).success, false);
   assert.equal(checkStamp(now, now), "ok");
   assert.equal(checkStamp(now + 3 * 60_000, now), "future");
   assert.equal(checkStamp(now - 25 * 3600_000, now), "stale");
+});
+
+test("blank bib occupies a slot and does not shift later times", () => {
+  const punches = [punch(ZERO + 1_000_000), punch(ZERO + 1_100_000), punch(ZERO + 1_200_000)];
+  const bibs = [bib(1, 1), bib(null, 2), bib(3, 3)];
+  const pairs = pairFinish(punches, bibs, startOf);
+  assert.equal(pairs.length, 3);
+  assert.equal(pairs[0]!.bib!.bib, 1);
+  assert.equal(pairs[0]!.time, 1000);
+  assert.equal(pairs[1]!.bib!.bib, null);
+  assert.equal(pairs[1]!.time, null);
+  assert.deepEqual(pairs[1]!.issues, []);
+  assert.equal(pairs[2]!.bib!.bib, 3);
+  assert.equal(pairs[2]!.time, 1170); // 3 starts at +30 s; punch at +1200 s
+  assert.deepEqual(
+    [...writablePairs(pairs)],
+    [
+      [1, 1000],
+      [3, 1170],
+    ],
+  );
 });
 
 test("parseFinishClock reads hh:mm:ss with optional tenths in Europe/Prague", () => {

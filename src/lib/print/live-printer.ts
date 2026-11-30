@@ -5,13 +5,30 @@
  * `nav` se dá podstrčit (testy s mockem).
  */
 import { CASHINO_BLE_SERVICES, EPSON_USB_PRODUCT_IDS, EPSON_USB_VENDOR_ID } from "./escpos-core";
-import { LivePrintError, type LivePrintConnection } from "./live-print-runner";
+import {
+  LivePrintError,
+  type LivePrintConnection,
+  type LivePrintErrorCode,
+} from "./live-print-runner";
 import type { LivePrintBaud, LivePrintTransport } from "./live-print-core";
 
 type Nav = Pick<Navigator, "serial" | "bluetooth" | "usb">;
 
 function errorName(cause: unknown): string {
   return cause && typeof cause === "object" && "name" in cause ? String(cause.name) : "";
+}
+
+/** Dialog zrušen, Permissions-Policy / oprávnění, nebo jiná chyba otevření. */
+function requestAccessError(
+  cause: unknown,
+  cancelled: LivePrintErrorCode,
+  blocked: LivePrintErrorCode,
+  other: LivePrintErrorCode,
+): LivePrintError {
+  const name = errorName(cause);
+  if (name === "NotFoundError") return new LivePrintError(cancelled);
+  if (name === "SecurityError" || name === "NotAllowedError") return new LivePrintError(blocked);
+  return new LivePrintError(other);
 }
 
 export const SERIAL_INFO_KEY = "mcvv.finishPrint.serialPort";
@@ -71,14 +88,7 @@ export async function requestSerialPort(nav: Nav): Promise<SerialPort> {
   try {
     return await serial.requestPort();
   } catch (cause) {
-    const name = errorName(cause);
-    throw new LivePrintError(
-      name === "NotFoundError"
-        ? "serial-cancelled"
-        : name === "SecurityError" || name === "NotAllowedError"
-          ? "serial-blocked"
-          : "serial-open",
-    );
+    throw requestAccessError(cause, "serial-cancelled", "serial-blocked", "serial-open");
   }
 }
 
@@ -171,8 +181,11 @@ export async function connectBluetooth(nav: Nav, prompt: boolean): Promise<LiveP
         optionalServices: [...CASHINO_BLE_SERVICES],
       });
     } catch (cause) {
-      throw new LivePrintError(
-        errorName(cause) === "NotFoundError" ? "bluetooth-cancelled" : "bluetooth-connect",
+      throw requestAccessError(
+        cause,
+        "bluetooth-cancelled",
+        "bluetooth-blocked",
+        "bluetooth-connect",
       );
     }
   } else {
@@ -226,7 +239,7 @@ export async function connectUsb(nav: Nav, prompt: boolean): Promise<LivePrintCo
         })),
       });
     } catch (cause) {
-      throw new LivePrintError(errorName(cause) === "NotFoundError" ? "usb-cancelled" : "usb-open");
+      throw requestAccessError(cause, "usb-cancelled", "usb-blocked", "usb-open");
     }
   } else {
     device = ((await usb.getDevices?.()) ?? [])[0];

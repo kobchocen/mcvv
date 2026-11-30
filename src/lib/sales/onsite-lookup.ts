@@ -7,10 +7,15 @@ import { suggestRunners } from "@/lib/admin/runner-directory";
 import { prisma } from "@/lib/db/client";
 import { matchExistingRunner } from "@/lib/entries/runner";
 import type { BibRange } from "@/lib/race/start-settings";
-import { loadStartSettings } from "@/lib/race/startlist-load";
+import { editionForYear, loadStartSettings } from "@/lib/race/startlist-load";
 import type { StartModel } from "@/lib/race/start-time";
 
-import { freeOnsiteBibs, type OnsiteBibSuggestion } from "./onsite-bib-core";
+import {
+  freeOnsiteBibs,
+  onsiteMinLeadMinutes,
+  onsiteMinLeadSecondsFromMin,
+  type OnsiteBibSuggestion,
+} from "./onsite-bib-core";
 import {
   extraTestRosterHits,
   onsiteRegisteredByName,
@@ -32,6 +37,8 @@ export type OnsiteBibContext = {
   taken: number[];
   /** Den závodu (UTC půlnoc, ISO) pro varování „start už proběhl“; v testu null. */
   raceDate: string | null;
+  /** Odstup startu v minutách z nastavení ročníku (v testu se neuplatní). */
+  minLeadMinutes: number;
   /** Volná čísla pro kategorii v pořadí návrhu (první = návrh). */
   free: OnsiteBibSuggestion[];
 };
@@ -64,15 +71,21 @@ export async function loadOnsiteBibContext(
   now = new Date(),
 ): Promise<OnsiteBibContext> {
   const year = desk.kind === "test" ? desk.configYear : desk.year;
-  const [settings, taken] = await Promise.all([loadStartSettings(year), takenBibs(desk)]);
+  const [settings, taken, edition] = await Promise.all([
+    loadStartSettings(year),
+    takenBibs(desk),
+    editionForYear(year),
+  ]);
   const champions = [settings.champions.men, settings.champions.women];
   const raceDate = desk.kind === "live" ? settings.raceDate : null;
+  const minLeadMinutes = onsiteMinLeadMinutes(edition?.onsiteMinLeadMin);
   return {
     model: settings.model,
     ranges: settings.ranges,
     champions,
     taken: [...taken].sort((a, b) => a - b),
     raceDate: raceDate ? raceDate.toISOString() : null,
+    minLeadMinutes,
     free: freeOnsiteBibs({
       model: settings.model,
       categoryId,
@@ -81,6 +94,7 @@ export async function loadOnsiteBibContext(
       champions,
       raceDate,
       now,
+      minLeadSeconds: raceDate ? onsiteMinLeadSecondsFromMin(minLeadMinutes) : undefined,
     }),
   };
 }

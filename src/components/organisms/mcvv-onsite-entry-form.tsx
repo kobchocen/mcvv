@@ -134,6 +134,7 @@ export function McvvOnsiteEntryForm({
     return () => clearInterval(timer);
   }, [selectedId]);
   const context = selectedId && bibContext?.forCategory === selectedId ? bibContext : null;
+  const leadMinutes = context?.minLeadMinutes ?? ONSITE_MIN_LEAD_MINUTES;
   const suggestion = context?.free[0] ?? null;
   const bibAuto = suggestion !== null && bib === String(suggestion.bib);
   const assessment =
@@ -146,6 +147,7 @@ export function McvvOnsiteEntryForm({
           champions: context.champions,
           raceDate: context.raceDate ? new Date(context.raceDate) : null,
           now: new Date(now),
+          minLeadSeconds: leadMinutes * 60,
         })
       : null;
   const bibFormatOk = /^\d{1,4}$/.test(bib) && Number(bib) >= 1;
@@ -291,7 +293,7 @@ export function McvvOnsiteEntryForm({
         result.error === "invalid"
           ? t(`onsiteInvalid_${result.field}`)
           : result.error === "no_bib"
-            ? t("onsite_no_bib", { minutes: ONSITE_MIN_LEAD_MINUTES })
+            ? t("onsite_no_bib", { minutes: leadMinutes })
             : t(`onsite_${result.error}`),
       );
     });
@@ -313,7 +315,7 @@ export function McvvOnsiteEntryForm({
           category: categoryName(assessment && assessment.ok ? assessment.otherCategoryId : null),
         });
       case "too_soon":
-        return t("onsiteBibWarn_too_soon", { minutes: ONSITE_MIN_LEAD_MINUTES });
+        return t("onsiteBibWarn_too_soon", { minutes: leadMinutes });
       default:
         return t(`onsiteBibWarn_${warning}`);
     }
@@ -615,7 +617,7 @@ export function McvvOnsiteEntryForm({
             ) : bib === "" ? (
               <span className="font-semibold text-red-600 dark:text-red-400">
                 {context && context.free.length === 0
-                  ? t("onsiteBibNoneLead", { minutes: ONSITE_MIN_LEAD_MINUTES })
+                  ? t("onsiteBibNoneLead", { minutes: leadMinutes })
                   : t("onsiteBibEmpty")}
               </span>
             ) : bibBlock ? (

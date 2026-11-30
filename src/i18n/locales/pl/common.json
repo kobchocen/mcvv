@@ -74,6 +74,8 @@
       "onlineResultsAria": "{cta} (otwiera się w nowej karcie)",
       "photosCta": "Zdjęcia",
       "statsCta": "Statystyki",
+      "archiveCta": "Archiwum wyników",
+      "programNewCta": "Regulamin nowej edycji",
       "stats": [
         {
           "value": "4300",

@@ -134,6 +134,24 @@ export function deadlineFromStandardEnd(to: Date): Date {
  * standard nebo pozdní přihlášky. Bez slotů: dosavadní chování – do konce dne uzávěrky
  * (bez uzávěrky vždy).
  */
+/**
+ * Start of the first active early or standard entry period.
+ * Without early/standard slots: legacy behaviour treats entries as already open
+ * (until the deadline, or always when there is no deadline), so the start is
+ * the Unix epoch. When slots exist but early/standard are inactive, returns null.
+ */
+export function entriesStart(slots: readonly Slot[]): Date | null {
+  const starts = (["early", "standard"] as const)
+    .map((type) => slotOf(slots, type))
+    .filter((slot): slot is Slot => Boolean(slot?.active));
+  if (starts.length > 0) {
+    return new Date(Math.min(...starts.map((slot) => slot.from.getTime())));
+  }
+  if (slots.length > 0) return null;
+  // No slots: legacy open-until-deadline (or always, without a deadline).
+  return new Date(0);
+}
+
 export function registrationOpen(
   slots: readonly Slot[],
   regDeadline: Date | null,

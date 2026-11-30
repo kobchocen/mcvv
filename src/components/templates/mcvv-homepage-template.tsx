@@ -19,10 +19,17 @@ import { canOpenAdmin, getAccess } from "@/lib/admin/access";
 import { getSession } from "@/lib/auth/session";
 import { adminHomeHref } from "@/lib/auth/roles";
 import { getHomeCounts } from "@/lib/home/cached";
-import { currentRaceYear } from "@/lib/entries/year";
-import { loadLiveWindow } from "@/lib/race/official";
-import { deadlineCountdown } from "@/lib/slots/core";
-import { heroButtons, raceStartFor, resolveHeroPhase, type HeroButton } from "@/lib/race/phase";
+import { currentRaceYear, previousRaceEdition } from "@/lib/entries/year";
+import { loadLiveWindowForYear } from "@/lib/race/official";
+import { deadlineCountdown, entriesStart } from "@/lib/slots/core";
+import {
+  heroButtons,
+  pragueYear,
+  raceStartFor,
+  resolveHeroPhase,
+  resolveHeroSeason,
+  type HeroButton,
+} from "@/lib/race/phase";
 import { isPublicYear } from "@/lib/testmode/public-year";
 import { yearHasPublicPhotos } from "@/lib/photos/queries";
 import { getSiteSettings } from "@/lib/settings/site";
@@ -41,19 +48,38 @@ export async function McvvHomepageTemplate({
   locale,
 }: McvvHomepageTemplateProps) {
   const session = await getSession();
-  const { year, open, raceDate, startModel, slots, standardEnd } = await currentRaceYear();
+  const current = await currentRaceYear();
   const now = new Date();
+  // Aktuální ročník = nejnovější záznam (založení = zveřejnění, bez přepínače).
+  // Když už existuje ročník na další rok, A–D zůstávají na posledním odzávoděném
+  // do 31. 12.; od 1. 1. je fáze E, dokud nezačnou early/standard přihlášky.
+  const previous = await previousRaceEdition(current.year);
+  const season = resolveHeroSeason({
+    now,
+    latestYear: current.year,
+    latestEntriesStart: entriesStart(current.slots),
+    previousYear: previous?.year ?? null,
+  });
+  const useCurrent = season.seasonYear === current.year;
+  const seasonDate = useCurrent ? current.raceDate : (previous?.raceDate ?? current.raceDate);
+  const seasonZero = useCurrent
+    ? current.startModel.zeroSeconds
+    : (previous?.startModel.zeroSeconds ?? current.startModel.zeroSeconds);
+  const raceStart = raceStartFor(seasonDate, season.seasonYear, seasonZero);
+  const inPhaseE =
+    pragueYear(now) > season.lastEditionYear &&
+    (season.nextEntriesStart == null || now.getTime() < season.nextEntriesStart.getTime());
+  const photoYear = inPhaseE ? season.lastEditionYear : season.seasonYear;
   const [settings, { resultsCount, startlistCount, entriesCount }, live, hasYearPhotos] =
     await Promise.all([
       getSiteSettings(),
       // cached per replica for a minute, revalidated by registrations and imports (DB load)
-      getHomeCounts(year),
+      getHomeCounts(season.seasonYear),
       // okno živých výsledků (#337): ruční přebití a zveřejnění oficiálních výsledků
-      loadLiveWindow(now),
-      // veřejné fotky ročníku (photo.hasImage) pro sekundární tlačítko ve fázi D
-      isPublicYear(year) ? yearHasPublicPhotos(year) : Promise.resolve(false),
+      loadLiveWindowForYear(season.seasonYear, raceStart, now),
+      // veřejné fotky posledního / sezonního ročníku pro sekundární tlačítko ve fázích D a E
+      isPublicYear(photoYear) ? yearHasPublicPhotos(photoYear) : Promise.resolve(false),
     ]);
-  const raceStart = raceStartFor(raceDate, year, startModel.zeroSeconds);
   const phase = resolveHeroPhase({
     now,
     raceStart,
@@ -61,6 +87,8 @@ export async function McvvHomepageTemplate({
     resultsCount,
     liveWindow: live.mode,
     published: live.state === "published",
+    lastEditionYear: season.lastEditionYear,
+    nextEntriesStart: season.nextEntriesStart,
   });
   const buttons = heroButtons({
     phase,
@@ -70,11 +98,13 @@ export async function McvvHomepageTemplate({
     // vlastní /vysledky/online (Q116); ručně zadaná URL je nouzové přebití
     onlineResultsUrl: settings.onlineResultsUrl,
     hasYearPhotos,
-    raceYear: year,
+    raceYear: phase === "E" ? season.lastEditionYear : season.seasonYear,
+    newEditionExists: season.newEditionExists,
   });
   // Odpočet do konce standardních přihlášek (ze slotu, jinak konec dne uzávěrky), v pozdním
   // termínu do konce pozdních přihlášek – s rozlišeným textem (Q401).
-  const countdown = deadlineCountdown(slots, standardEnd, now);
+  const countdown = deadlineCountdown(current.slots, current.standardEnd, now);
+  const open = current.open;
   const t = await getTranslations({ locale, namespace: "Home.hero" });
   const toCta = (button: HeroButton): McvvHeroCta => {
     switch (button.kind) {
@@ -119,6 +149,10 @@ export async function McvvHomepageTemplate({
         };
       case "stats":
         return { label: t("statsCta"), href: button.href };
+      case "resultsArchive":
+        return { label: t("archiveCta"), href: button.href };
+      case "programNew":
+        return { label: t("programNewCta"), href: button.href };
     }
   };
   return (
@@ -158,7 +192,13 @@ export async function McvvHomepageTemplate({
         deadlineTerm={countdown?.term ?? "standard"}
         primary={toCta(buttons.primary)}
         secondary={buttons.secondary ? toCta(buttons.secondary) : null}
-        refreshAtMs={phase === "A" || phase === "B" ? raceStart.getTime() : null}
+        refreshAtMs={
+          phase === "A" || phase === "B"
+            ? raceStart.getTime()
+            : phase === "E" && season.nextEntriesStart
+              ? season.nextEntriesStart.getTime()
+              : null
+        }
       />
       <McvvNewsBox content={content.news} />
       <McvvOverviewSection content={content.overview} />

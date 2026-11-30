@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { heroButtons, raceStartFor, resolveHeroPhase } from "./phase";
+import { heroButtons, raceStartFor, resolveHeroPhase, resolveHeroSeason } from "./phase";
 
 const race2026 = raceStartFor(new Date(Date.UTC(2026, 11, 6)), 2026);
 
@@ -175,5 +175,173 @@ describe("resolveHeroPhase – live window (#337)", () => {
   });
   it("publication switches to results immediately", () => {
     assert.equal(resolveHeroPhase({ ...base, now: during, published: true }), "D");
+  });
+});
+
+describe("resolveHeroSeason", () => {
+  const jan = new Date("2026-12-31T23:00:00Z"); // 1. 1. 2027 00:00 Prague
+  const dec = new Date("2026-12-31T22:59:59Z"); // 31. 12. 2026 23:59:59 Prague
+  const sep = new Date("2027-08-31T22:00:00Z"); // 1. 9. 2027 00:00 Prague (CEST)
+
+  it("without a next edition stays on the last year even if an older edition exists", () => {
+    const s = resolveHeroSeason({
+      now: jan,
+      latestYear: 2026,
+      latestEntriesStart: new Date("2026-08-31T22:00:00Z"),
+      previousYear: 2025,
+    });
+    assert.equal(s.lastEditionYear, 2026);
+    assert.equal(s.newEditionExists, false);
+    assert.equal(s.nextEntriesStart, null);
+    assert.equal(s.seasonYear, 2026);
+  });
+
+  it("during the season uses the current year once its entries have started", () => {
+    const s = resolveHeroSeason({
+      now: new Date("2026-10-20T12:00:00Z"),
+      latestYear: 2026,
+      latestEntriesStart: new Date("2026-08-31T22:00:00Z"),
+      previousYear: 2025,
+    });
+    assert.equal(s.lastEditionYear, 2025);
+    assert.equal(s.newEditionExists, true);
+    assert.equal(s.seasonYear, 2026);
+  });
+
+  it("keeps A–D on the last held year until the new entries start", () => {
+    const start = sep;
+    const before = resolveHeroSeason({
+      now: jan,
+      latestYear: 2027,
+      latestEntriesStart: start,
+      previousYear: 2026,
+    });
+    assert.equal(before.lastEditionYear, 2026);
+    assert.equal(before.newEditionExists, true);
+    assert.equal(before.seasonYear, 2026);
+    assert.equal(before.nextEntriesStart, start);
+    const after = resolveHeroSeason({
+      now: start,
+      latestYear: 2027,
+      latestEntriesStart: start,
+      previousYear: 2026,
+    });
+    assert.equal(after.seasonYear, 2027);
+    assert.equal(after.newEditionExists, true);
+  });
+
+  it("is still the 2026 season on 31 Dec even if 2027 already exists", () => {
+    const s = resolveHeroSeason({
+      now: dec,
+      latestYear: 2027,
+      latestEntriesStart: sep,
+      previousYear: 2026,
+    });
+    assert.equal(s.seasonYear, 2026);
+    assert.equal(s.lastEditionYear, 2026);
+  });
+});
+
+describe("resolveHeroPhase – E", () => {
+  const base = {
+    raceStart: race2026,
+    startlistPublished: true,
+    resultsCount: 266,
+    published: true,
+    lastEditionYear: 2026,
+  };
+  // 31. 12. 2026 23:59:59 Prague = 22:59:59Z; 1. 1. 2027 00:00 Prague = 23:00:00Z
+  const stillD = new Date("2026-12-31T22:59:59.000Z");
+  const alreadyE = new Date("2026-12-31T23:00:00.000Z");
+  const entriesStart = new Date("2027-08-31T22:00:00.000Z"); // 1. 9. 2027 00:00 Prague
+
+  it("stays D through 31 Dec of the last edition year", () => {
+    assert.equal(resolveHeroPhase({ ...base, now: stillD }), "D");
+    assert.equal(resolveHeroPhase({ ...base, now: stillD, nextEntriesStart: entriesStart }), "D");
+  });
+
+  it("switches to E at 1 Jan when the next edition does not exist", () => {
+    assert.equal(resolveHeroPhase({ ...base, now: alreadyE }), "E");
+    assert.equal(resolveHeroPhase({ ...base, now: alreadyE, nextEntriesStart: null }), "E");
+  });
+
+  it("stays E until early/standard entries of the next edition start, then A follows", () => {
+    assert.equal(resolveHeroPhase({ ...base, now: alreadyE, nextEntriesStart: entriesStart }), "E");
+    assert.equal(
+      resolveHeroPhase({
+        ...base,
+        now: new Date(entriesStart.getTime() - 1),
+        nextEntriesStart: entriesStart,
+      }),
+      "E",
+    );
+    // From the start of entries the new edition is in A–D (here no results yet).
+    assert.equal(
+      resolveHeroPhase({
+        raceStart: raceStartFor(new Date(Date.UTC(2027, 11, 5)), 2027),
+        startlistPublished: false,
+        resultsCount: 0,
+        published: false,
+        lastEditionYear: 2026,
+        nextEntriesStart: entriesStart,
+        now: entriesStart,
+      }),
+      "A",
+    );
+  });
+
+  it("does not return E when lastEditionYear is omitted (legacy callers)", () => {
+    assert.equal(
+      resolveHeroPhase({
+        raceStart: race2026,
+        startlistPublished: true,
+        resultsCount: 266,
+        now: alreadyE,
+      }),
+      "D",
+    );
+  });
+});
+
+describe("heroButtons – E", () => {
+  const counts = { entriesCount: 0, startlistCount: 0, resultsCount: 266 };
+
+  it("E: Archiv výsledků + Rozpis nového ročníku when the next edition exists", () => {
+    const b = heroButtons({
+      phase: "E",
+      onlineResultsUrl: null,
+      newEditionExists: true,
+      hasYearPhotos: true,
+      raceYear: 2026,
+      ...counts,
+    });
+    assert.deepEqual(b.primary, { kind: "resultsArchive", href: "/results" });
+    assert.deepEqual(b.secondary, { kind: "programNew", href: "/program" });
+    assert.equal(b.showCountdown, false);
+  });
+
+  it("E: Archiv výsledků + Fotky of the last year when no next edition and photos exist", () => {
+    const b = heroButtons({
+      phase: "E",
+      onlineResultsUrl: null,
+      newEditionExists: false,
+      hasYearPhotos: true,
+      raceYear: 2026,
+      ...counts,
+    });
+    assert.deepEqual(b.primary, { kind: "resultsArchive", href: "/results" });
+    assert.deepEqual(b.secondary, { kind: "gallery", href: "/fotogalerie", year: 2026 });
+  });
+
+  it("E: Archiv výsledků + Statistiky when no next edition and no photos", () => {
+    const b = heroButtons({
+      phase: "E",
+      onlineResultsUrl: null,
+      newEditionExists: false,
+      hasYearPhotos: false,
+      raceYear: 2026,
+      ...counts,
+    });
+    assert.deepEqual(b.secondary, { kind: "stats", href: "#results" });
   });
 });

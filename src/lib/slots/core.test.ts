@@ -9,6 +9,7 @@ import {
   entryPrices,
   parsePragueLocalInput,
   pragueLocalInput,
+  entriesStart,
   registrationOpen,
   slotFee,
   standardEnd,
@@ -80,6 +81,22 @@ test("without slots the legacy deadline rule applies", () => {
   assert.equal(registrationOpen([], day("2026-12-02"), iso("2026-12-02T23:00:00Z")), false);
   assert.deepEqual(standardEnd([], day("2026-12-02")), iso("2026-12-02T23:00:00Z"));
   assert.equal(standardEnd([], null), null);
+});
+
+test("entriesStart is the first active early or standard from-time", () => {
+  assert.deepEqual(entriesStart(slots2026), iso("2026-09-01T00:00:00Z"));
+  const withEarly = slots2026.map((s) =>
+    s.type === "early"
+      ? { ...s, active: true, from: iso("2026-06-01T22:00:00Z"), to: iso("2026-09-01T00:00:00Z") }
+      : s,
+  );
+  assert.deepEqual(entriesStart(withEarly), iso("2026-06-01T22:00:00Z"));
+  const inactive = slots2026.map((s) =>
+    s.type === "early" || s.type === "standard" ? { ...s, active: false } : s,
+  );
+  assert.equal(entriesStart(inactive), null);
+  assert.deepEqual(entriesStart([]), iso("1970-01-01T00:00:00Z"));
+  assert.deepEqual(entriesStart([]), iso("1970-01-01T00:00:00Z"));
 });
 
 test("standard pay deadline defaults to Thu 3. 12. 12:00 Prague, mail at 7:00", () => {

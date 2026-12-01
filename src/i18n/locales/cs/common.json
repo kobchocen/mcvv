@@ -15,6 +15,14 @@
       "unreadMessages": "Zprávy – nepřečtené konverzace: {count}",
       "menuLabel": "Otevřít menu",
       "closeLabel": "Zavřít menu",
+      "accountMenuLabel": "Otevřít menu účtu",
+      "metricPb": "PB",
+      "metricStarts": "Účasti",
+      "metricLast": "Poslední",
+      "lastStartValue": "{year} · {time}",
+      "thisYearStart": "Letos startuješ: #{bib} · {time}",
+      "linkRunner": "Spárovat účet s běžcem →",
+      "runnerClaimPending": "Žádost o spárování čeká na schválení",
       "home": {
         "label": "Malá cena Velké Verandy",
         "href": "/"

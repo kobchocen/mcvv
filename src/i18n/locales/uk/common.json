@@ -15,6 +15,14 @@
       "unreadMessages": "Повідомлення – непрочитані розмови: {count}",
       "menuLabel": "Відкрити меню",
       "closeLabel": "Закрити меню",
+      "accountMenuLabel": "Відкрити меню облікового запису",
+      "metricPb": "PB",
+      "metricStarts": "Участі",
+      "metricLast": "Остання",
+      "lastStartValue": "{year} · {time}",
+      "thisYearStart": "Цього року стартуєш: #{bib} · {time}",
+      "linkRunner": "Пов’язати обліковий запис із бігуном →",
+      "runnerClaimPending": "Запит на пов’язання очікує на затвердження",
       "home": {
         "label": "Malá cena Velké Verandy",
         "href": "/"

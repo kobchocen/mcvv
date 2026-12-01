@@ -404,6 +404,8 @@ model User {
   email           String    @unique @db.VarChar(255)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   name            String    @db.VarChar(80)
+  /// Profilová fotka z Google účtu (https URL); null u Apple / e-mail+heslo.
+  avatarUrl       String?   @map("avatar_url") @db.VarChar(512)
   clubName        String?   @map("club_name") @db.VarChar(50)
   role            UserRole
   emailVerified   DateTime? @map("email_verified")

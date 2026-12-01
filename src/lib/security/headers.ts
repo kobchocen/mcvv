@@ -19,6 +19,8 @@ export const CSP_EXTERNAL = {
   connect: ["https://cloudflareinsights.com"],
   /** OAuth sign-in (redirect navigations; listed for form submissions that redirect). */
   formAction: ["https://accounts.google.com", "https://appleid.apple.com"],
+  /** Profilové fotky z Google účtu v uživatelském menu hlavičky. */
+  img: ["https://*.googleusercontent.com"],
 } as const;
 
 export const CSP_REPORT_PATH = "/api/csp-report";
@@ -53,7 +55,7 @@ export function reportOnlyCsp(options: { dev?: boolean } = {}): string {
     "default-src": ["'self'"],
     "script-src": script,
     "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "blob:"],
+    "img-src": ["'self'", "data:", "blob:", ...CSP_EXTERNAL.img],
     "font-src": ["'self'", "data:"],
     "connect-src": connect,
     "frame-src": ["'self'"],

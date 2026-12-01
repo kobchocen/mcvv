@@ -15,6 +15,14 @@
       "unreadMessages": "Nachrichten – ungelesene Unterhaltungen: {count}",
       "menuLabel": "Menü öffnen",
       "closeLabel": "Menü schließen",
+      "accountMenuLabel": "Kontomenü öffnen",
+      "metricPb": "PB",
+      "metricStarts": "Teilnahmen",
+      "metricLast": "Letzte",
+      "lastStartValue": "{year} · {time}",
+      "thisYearStart": "Du startest dieses Jahr: #{bib} · {time}",
+      "linkRunner": "Konto mit einem Läufer verknüpfen →",
+      "runnerClaimPending": "Anfrage zur Verknüpfung wartet auf Freigabe",
       "home": {
         "label": "Malá cena Velké Verandy",
         "href": "/"

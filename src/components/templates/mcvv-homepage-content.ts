@@ -99,6 +99,14 @@ export type McvvHomepageContent = {
     unreadMessages: string;
     menuLabel: string;
     closeLabel: string;
+    accountMenuLabel: string;
+    metricPb: string;
+    metricStarts: string;
+    metricLast: string;
+    lastStartValue: string;
+    thisYearStart: string;
+    linkRunner: string;
+    runnerClaimPending: string;
   };
   hero: {
     kicker: string;

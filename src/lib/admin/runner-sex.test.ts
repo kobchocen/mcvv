@@ -324,6 +324,26 @@ function fakeDb() {
       [{ userId: 5, runnerId: "19830002", createdAt: new Date("2026-11-01T10:00:00Z") }],
       (r) => `${r.userId}|${r.runnerId}`,
     ),
+    // Propojení účtu s běžcem: vazba i žádost jdou s novým id.
+    user: table(
+      [
+        {
+          id: 5,
+          runnerId: "19830002",
+          requestedRunnerId: null,
+          runnerClaimRequestedAt: null,
+          runnerClaimNote: null,
+        },
+        {
+          id: 8,
+          runnerId: null,
+          requestedRunnerId: "19830002",
+          runnerClaimRequestedAt: new Date("2026-11-01T10:00:00Z"),
+          runnerClaimNote: "já",
+        },
+      ],
+      (r) => String(r.id),
+    ),
   };
   let failAt: string | null = null;
   const client = {
@@ -474,6 +494,14 @@ describe("applySexChange (re-keying in one transaction)", () => {
       [[5, "19835003"]],
       "quick-add hiding follows the runner",
     );
+    assert.deepEqual(
+      fake.user.rows.map((r) => [r.id, r.runnerId, r.requestedRunnerId]),
+      [
+        [5, "19835003", null],
+        [8, null, "19835003"],
+      ],
+      "account runner link follows the runner",
+    );
     for (const model of [
       "registrationLine",
       "startEntry",
@@ -488,6 +516,10 @@ describe("applySexChange (re-keying in one transaction)", () => {
         `${model} still references the old id`,
       );
     }
+    assert.ok(
+      !fake.user.rows.some((r) => r.runnerId === "19830002" || r.requestedRunnerId === "19830002"),
+      "user still references the old id",
+    );
     // Both registrations (2026/4 and 2025/17) moved and got the women's category.
     const lines = fake.registrationLine.rows.filter((r) => r.runnerId === "19835003");
     assert.deepEqual(lines.map((r) => [r.year, r.registrationId, r.categoryId]).sort(), [

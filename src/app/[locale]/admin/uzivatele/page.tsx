@@ -12,6 +12,7 @@ import { isRoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { isUserRole, USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import { isStaffRoleCode, STAFF_ROLES, type StaffRole } from "@/lib/auth/staff-roles";
 import { parseUserRoleFilter, userRoleFilterWhere } from "@/lib/admin/users-filter";
+import { countPendingRunnerClaims } from "@/lib/account/runner-link";
 import { prisma } from "@/lib/db/client";
 import { formatDate } from "@/lib/format/date";
 import { hasStartCorridorRole } from "@/lib/live/prestarter-core";
@@ -80,7 +81,7 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     ...(q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }] } : {}),
   };
 
-  const [total, users, roleCounts, audit, raceCtx] = await Promise.all([
+  const [total, users, roleCounts, audit, raceCtx, pendingClaims] = await Promise.all([
     prisma.user.count({ where }),
     prisma.user.findMany({
       where,
@@ -96,6 +97,8 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
         startCorridor: true,
         emailVerified: true,
         createdAt: true,
+        runnerId: true,
+        requestedRunnerId: true,
       },
     }),
     prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
@@ -105,6 +108,7 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
       take: 20,
     }),
     getRaceContext(),
+    countPendingRunnerClaims(),
   ]);
   const secondStartFrom = raceCtx.secondStartFrom;
   const corridorSavedId = Number.parseInt(sp.corridor ?? "", 10);
@@ -173,6 +177,15 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
           {copy("title")}
         </h1>
         <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{copy("intro")}</p>
+        <p className="mt-3 text-sm">
+          <Link
+            href="/admin/uzivatele/propojeni"
+            className="font-medium text-race-accent hover:underline"
+          >
+            {copy("linkNav")}
+            {pendingClaims > 0 ? ` (${pendingClaims})` : ""}
+          </Link>
+        </p>
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-race-muted">
           {USER_ROLES.map((role) => (
             <span key={role}>
@@ -267,12 +280,13 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
 
         <p className="mt-4 text-sm text-race-muted">{copy("total", { count: total })}</p>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[60rem] border-collapse text-left text-sm">
+          <table className="w-full min-w-[68rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
                 <th className="py-2 pr-3">{copy("colName")}</th>
                 <th className="py-2 pr-3">{copy("colEmail")}</th>
                 <th className="py-2 pr-3">{copy("colClub")}</th>
+                <th className="py-2 pr-3">{copy("colRunner")}</th>
                 <th className="py-2 pr-3">{copy("colVerified")}</th>
                 <th className="py-2 pr-3">{copy("colCreated")}</th>
                 <th className="py-2 pr-3">{copy("colRegistrations")}</th>
@@ -293,6 +307,22 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
                   <td className="py-2.5 pr-3 font-medium">{user.name}</td>
                   <td className="py-2.5 pr-3">{user.email}</td>
                   <td className="py-2.5 pr-3">{user.clubName ?? ""}</td>
+                  <td className="py-2.5 pr-3">
+                    {user.runnerId ? (
+                      <Link
+                        href={{ pathname: "/bezec/[id]", params: { id: user.runnerId } }}
+                        className="font-medium text-race-accent hover:underline"
+                      >
+                        {user.runnerId}
+                      </Link>
+                    ) : user.requestedRunnerId ? (
+                      <span className="text-race-muted">
+                        {copy("linkPendingShort")}: {user.requestedRunnerId}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="py-2.5 pr-3">
                     {user.emailVerified ? copy("verifiedYes") : copy("verifiedNo")}
                   </td>

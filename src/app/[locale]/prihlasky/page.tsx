@@ -6,6 +6,8 @@ import { FileDown, PlayCircle, Trash2 } from "lucide-react";
 import { McvvPublicNavbar } from "@/components/organisms";
 import { nationalityField } from "@/lib/runner/nationality-field";
 import { McvvAccountPromotionForm } from "@/components/organisms/mcvv-account-promotion-form";
+import { McvvAccountRunnerLink } from "@/components/organisms/mcvv-account-runner-link";
+import { loadAccountRunnerLink } from "@/lib/account/runner-link";
 import { McvvEntryHeaderForm } from "@/components/organisms/mcvv-entry-header-form";
 import { McvvClubDatalist } from "@/components/organisms/mcvv-club-datalist";
 import { McvvLineClubSelect } from "@/components/organisms/mcvv-line-club-select";
@@ -153,7 +155,7 @@ async function EntryBody({
 }) {
   const email = session.email;
   // Nezávislá data souběžně (#189): stránka se po každé akci v přihlášce vykresluje znovu.
-  const [entry, categories, noMail, clubOptions, messageSettings] = await Promise.all([
+  const [entry, categories, noMail, clubOptions, messageSettings, runnerLink] = await Promise.all([
     loadMyEntry(email, session.id),
     prisma.category.findMany({ orderBy: { sort: "asc" } }),
     // Souhlas se zasíláním informací patří účtu (dřív jen přihlášce).
@@ -161,6 +163,7 @@ async function EntryBody({
     // Všechna id klubů z číselníku, ne jen letošní ročník (Q35).
     loadClubOptions(),
     getMessageSettings(),
+    loadAccountRunnerLink(session.id),
   ]);
   const {
     year,
@@ -216,6 +219,53 @@ async function EntryBody({
           copy={{ noMail: copy("noMail"), save: copy("save"), saved: copy("saved") }}
         />
       </div>
+      <McvvAccountRunnerLink
+        runner={runnerLink.runner}
+        requested={runnerLink.requested}
+        copy={{
+          title: copy("runnerLinkTitle"),
+          intro: copy("runnerLinkIntro"),
+          linkedAs: runnerLink.runner
+            ? copy("runnerLinkLinkedAs", {
+                name: runnerLink.runner.name,
+                born: runnerLink.runner.id.slice(0, 4),
+              })
+            : "",
+          openProfile: copy("runnerLinkOpenProfile"),
+          mailNote: copy("runnerLinkMailNote"),
+          unlink: copy("runnerLinkUnlink"),
+          unlinkConfirm: copy("runnerLinkUnlinkConfirm"),
+          pendingAs: runnerLink.requested
+            ? copy("runnerLinkPendingAs", {
+                name: runnerLink.requested.name,
+                born: runnerLink.requested.id.slice(0, 4),
+              })
+            : "",
+          pendingStatus: copy("runnerLinkPendingStatus"),
+          cancelRequest: copy("runnerLinkCancelRequest"),
+          searchPlaceholder: copy("runnerLinkSearchPlaceholder"),
+          searchEmpty: copy("runnerLinkSearchEmpty"),
+          noteLabel: copy("runnerLinkNoteLabel"),
+          notePlaceholder: copy("runnerLinkNotePlaceholder"),
+          request: copy("runnerLinkRequest"),
+          born: copy("runnerLinkBorn"),
+          club: copy("runnerLinkClub"),
+          requested: copy("runnerLinkRequested"),
+          unlinked: copy("runnerLinkUnlinked"),
+          cancelled: copy("runnerLinkCancelled"),
+          needQuery: copy("runnerLinkNeedQuery"),
+          errors: {
+            unauthenticated: copy("runnerLinkErrorGeneric"),
+            invalid_id: copy("runnerLinkErrorInvalid"),
+            already_linked: copy("runnerLinkErrorLinked"),
+            pending: copy("runnerLinkErrorPending"),
+            not_found: copy("runnerLinkErrorNotFound"),
+            taken: copy("runnerLinkErrorTaken"),
+            note_too_long: copy("runnerLinkErrorGeneric"),
+            failed: copy("runnerLinkErrorGeneric"),
+          },
+        }}
+      />
     </section>
   );
   const lineRunnerIds = registration ? registration.lines.map((line) => line.runnerId) : [];

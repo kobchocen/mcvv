@@ -165,7 +165,7 @@ export type AdminChapter = {
   external?: boolean;
   allowed?: (role: UserRole) => boolean;
   /** Odznak s počtem (dopočítá layout). */
-  badge?: "unreadMessages";
+  badge?: "unreadMessages" | "pendingRunnerClaims";
   children?: AdminSubsection[];
 };
 
@@ -473,7 +473,14 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
     id: "system",
     label: "groupSystem",
     chapters: [
-      { id: "users", label: "users", icon: "users", href: "/admin/uzivatele", allowed: isAdmin },
+      {
+        id: "users",
+        label: "users",
+        icon: "users",
+        href: "/admin/uzivatele",
+        allowed: isAdmin,
+        badge: "pendingRunnerClaims",
+      },
       {
         id: "settings",
         label: "settings",

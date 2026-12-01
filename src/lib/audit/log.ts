@@ -57,6 +57,14 @@ export type AuditAction =
   // detail = id a jméno běžce. Jen preference účtu, mimo denní souhrn změn přihlášek.
   | "account.quick_hidden"
   | "account.quick_restored"
+  // Propojení účtu s ID běžce (žádost, schválení, ruční správa, auto-spárování).
+  | "user.runner_claimed"
+  | "user.runner_claim_cancelled"
+  | "user.runner_link_approved"
+  | "user.runner_link_rejected"
+  | "user.runner_link_set"
+  | "user.runner_link_cleared"
+  | "user.runner_auto_paired"
   // Závodní kancelář (#207): prodejky a ceník. Spárování z Fio je v mcvv_bank_tx (bez auditu).
   | "sale.created"
   | "sale.paid_cash"

@@ -16,17 +16,27 @@ import { prisma } from "@/lib/db/client";
 import { redirect } from "@/i18n/routing";
 
 const PATHNAME = "/admin/uzivatele/propojeni" as const;
+const USERS_LIST = "/admin/uzivatele" as const;
+type FinishPath = typeof PATHNAME | typeof USERS_LIST;
 
 function backQuery(formData: FormData): Record<string, string> {
   const raw = String(formData.get("back") ?? "");
   return Object.fromEntries(new URLSearchParams(/^[\w%=&+.@-]*$/.test(raw) ? raw : ""));
 }
 
-async function finish(query: Record<string, string>): Promise<void> {
+function returnPath(formData: FormData): FinishPath {
+  return formData.get("returnTo") === "users" ? USERS_LIST : PATHNAME;
+}
+
+async function finish(
+  query: Record<string, string>,
+  pathname: FinishPath = PATHNAME,
+): Promise<void> {
   revalidatePath("/[locale]/admin/uzivatele", "layout");
+  revalidatePath("/[locale]/admin/prihlasky", "page");
   revalidatePath("/[locale]/prihlasky", "page");
   const locale = await getLocale();
-  redirect({ href: { pathname: PATHNAME, query }, locale });
+  redirect({ href: { pathname, query }, locale });
 }
 
 export async function approveRunnerClaimAction(formData: FormData): Promise<void> {
@@ -114,7 +124,7 @@ export async function assignUserRunnerAction(formData: FormData): Promise<void> 
   const userId = Number.parseInt(String(formData.get("userId") ?? ""), 10);
   const runnerId = formString(formData, "runnerId").trim();
   if (!Number.isSafeInteger(userId) || userId <= 0) {
-    return finish({ ...query, error: "not_found" });
+    return finish({ ...query, error: "not_found" }, returnPath(formData));
   }
   const result = await prisma.$transaction(async (tx) => {
     const target = await tx.user.findUnique({
@@ -154,8 +164,8 @@ export async function assignUserRunnerAction(formData: FormData): Promise<void> 
     );
     return { ok: true as const };
   });
-  if (!result.ok) return finish({ ...query, error: result.error });
-  return finish({ ...query, assigned: String(userId) });
+  if (!result.ok) return finish({ ...query, error: result.error }, returnPath(formData));
+  return finish({ ...query, assigned: String(userId) }, returnPath(formData));
 }
 
 export async function clearUserRunnerAction(formData: FormData): Promise<void> {
@@ -163,13 +173,13 @@ export async function clearUserRunnerAction(formData: FormData): Promise<void> {
   const query = backQuery(formData);
   const userId = Number.parseInt(String(formData.get("userId") ?? ""), 10);
   if (!Number.isSafeInteger(userId) || userId <= 0) {
-    return finish({ ...query, error: "not_found" });
+    return finish({ ...query, error: "not_found" }, returnPath(formData));
   }
   const target = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true, runnerId: true },
   });
-  if (!target) return finish({ ...query, error: "not_found" });
+  if (!target) return finish({ ...query, error: "not_found" }, returnPath(formData));
   if (target.runnerId) {
     await prisma.user.update({
       where: { id: target.id },
@@ -182,7 +192,7 @@ export async function clearUserRunnerAction(formData: FormData): Promise<void> {
       detail: { email: target.email, runnerId: target.runnerId, by: "admin" },
     });
   }
-  return finish({ ...query, cleared: String(userId) });
+  return finish({ ...query, cleared: String(userId) }, returnPath(formData));
 }
 
 export async function applyAutoPairAction(formData: FormData): Promise<void> {

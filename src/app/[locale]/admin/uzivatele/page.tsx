@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvAdminRoleForm } from "@/components/organisms/mcvv-admin-role-form";
 import { Button } from "@/components/ui/button";
-import { getAccess, requireSection } from "@/lib/admin/access";
+import { can, getAccess, requireSection } from "@/lib/admin/access";
 import { viewAsRolesFor } from "@/lib/admin/view-as-core";
 import { McvvAdminViewAsForm } from "@/components/organisms/mcvv-admin-view-as";
 import { changeStartCorridor, changeUserRoles } from "@/lib/admin/users";
@@ -12,7 +12,10 @@ import { isRoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { isUserRole, USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import { isStaffRoleCode, STAFF_ROLES, type StaffRole } from "@/lib/auth/staff-roles";
 import { parseUserRoleFilter, userRoleFilterWhere } from "@/lib/admin/users-filter";
-import { countPendingRunnerClaims } from "@/lib/account/runner-link";
+import { countPendingRunnerClaims, loadSuggestedRunnersByEmails } from "@/lib/account/runner-link";
+import { McvvAdminUserRunnerAssign } from "@/components/organisms/mcvv-admin-user-runner-assign";
+import { currentRaceYear } from "@/lib/entries/year";
+import { normalizeEmail } from "@/lib/account/runner-link-core";
 import { prisma } from "@/lib/db/client";
 import { formatDate } from "@/lib/format/date";
 import { hasStartCorridorRole } from "@/lib/live/prestarter-core";
@@ -34,6 +37,8 @@ type SearchParams = {
   corridor?: string;
   /** Náhled role: nevybraná žádná role. */
   nahled?: string;
+  assigned?: string;
+  cleared?: string;
 };
 
 type PageProps = Readonly<{
@@ -138,6 +143,22 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     const key = (row.email ?? "").toLowerCase();
     countByEmail.set(key, (countByEmail.get(key) ?? 0) + row._count._all);
   }
+  const canWriteUsers = can(access, "users", "write");
+  const unpairedEmails = users.filter((user) => !user.runnerId).map((user) => user.email);
+  const suggestionsByEmail = canWriteUsers
+    ? await loadSuggestedRunnersByEmails(unpairedEmails, (await currentRaceYear()).year)
+    : new Map();
+  const assignCopy = {
+    assignHint: copy("linkAssignHint"),
+    assignFromEntries: copy("linkAssignFromEntries"),
+    assignEmpty: copy("linkAssignEmpty"),
+    assignManual: copy("linkAssignManual"),
+    assign: copy("linkAssign"),
+    assignMore: copy("linkAssignMore"),
+    yearClub: (year: number, club: string | null) =>
+      copy("linkYearClub", { year, club: club ? ` · ${club}` : "" }),
+    requested: copy("linkRequested"),
+  };
   const roles = (access.v2 ? STAFF_ROLES : USER_ROLES).map((role) => ({
     value: role,
     label: access.v2
@@ -161,12 +182,20 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     ...(page > 1 ? { strana: String(page) } : {}),
   }).toString();
   const savedId = Number.parseInt(sp.saved ?? "", 10);
+  const assignedId = Number.parseInt(sp.assigned ?? "", 10);
+  const clearedId = Number.parseInt(sp.cleared ?? "", 10);
   const errorKey =
     sp.error &&
     ["invalid_role", "same_role", "self_change", "last_admin", "unverified", "not_found"].includes(
       sp.error,
     )
       ? (`error_${sp.error}` as const)
+      : null;
+  const linkErrorKey =
+    !errorKey &&
+    sp.error &&
+    ["taken", "runner_missing", "invalid_id", "no_request"].includes(sp.error)
+      ? (`linkError_${sp.error}` as const)
       : null;
   const mailKey = isRoleChangeMailOutcome(sp.mail) ? (`mail_${sp.mail}` as const) : null;
 
@@ -215,6 +244,18 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
         {errorKey ? (
           <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
             {copy(errorKey)}
+          </p>
+        ) : linkErrorKey ? (
+          <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
+            {copy(linkErrorKey)}
+          </p>
+        ) : Number.isFinite(assignedId) ? (
+          <p role="status" className="mt-4 text-sm text-race-accent">
+            {copy("linkAssigned")}
+          </p>
+        ) : Number.isFinite(clearedId) ? (
+          <p role="status" className="mt-4 text-sm text-race-accent">
+            {copy("linkCleared")}
           </p>
         ) : Number.isFinite(corridorSavedId) ? (
           <p role="status" className="mt-4 text-sm text-race-accent">
@@ -298,7 +339,10 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
                 <tr
                   key={user.id}
                   className={
-                    user.id === savedId || user.id === corridorSavedId
+                    user.id === savedId ||
+                    user.id === corridorSavedId ||
+                    user.id === assignedId ||
+                    user.id === clearedId
                       ? "border-b border-race-line/40 bg-race-accent/10"
                       : "border-b border-race-line/40"
                   }
@@ -315,12 +359,26 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
                       >
                         {user.runnerId}
                       </Link>
-                    ) : user.requestedRunnerId ? (
-                      <span className="text-race-muted">
-                        {copy("linkPendingShort")}: {user.requestedRunnerId}
-                      </span>
                     ) : (
-                      "—"
+                      <div className="grid gap-1">
+                        {user.requestedRunnerId ? (
+                          <span className="text-race-muted">
+                            {copy("linkPendingShort")}: {user.requestedRunnerId}
+                          </span>
+                        ) : null}
+                        {canWriteUsers ? (
+                          <McvvAdminUserRunnerAssign
+                            userId={user.id}
+                            requestedRunnerId={user.requestedRunnerId}
+                            suggestions={suggestionsByEmail.get(normalizeEmail(user.email)) ?? []}
+                            back={back}
+                            returnTo="users"
+                            copy={assignCopy}
+                          />
+                        ) : user.requestedRunnerId ? null : (
+                          "—"
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="py-2.5 pr-3">

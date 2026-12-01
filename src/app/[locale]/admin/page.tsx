@@ -11,6 +11,7 @@ import { requireStaff } from "@/lib/admin/staff";
 import { adminAccess } from "@/lib/auth/roles";
 import { mailPolicy } from "@/lib/mail/queue";
 import { mailStats } from "@/lib/mail/queue-store";
+import { countPendingRunnerClaims } from "@/lib/account/runner-link";
 import { staffUnreadCount } from "@/lib/messages/store";
 import buildInfo from "@/lib/build-info.json";
 import { Link, type Locale } from "@/i18n/routing";
@@ -46,11 +47,13 @@ export default async function AdminPage({ params }: PageProps) {
   }
   const copy = await getTranslations({ locale, namespace: "Admin" });
   const { year } = await currentRaceYear();
-  const [mail, policy, unreadThreads, dashboard] = await Promise.all([
+  const canReadUsers = can(access, "users", "read");
+  const [mail, policy, unreadThreads, dashboard, pendingRunnerClaims] = await Promise.all([
     mailStats().catch(() => null),
     mailPolicy(),
     staffUnreadCount().catch(() => null),
     loadAdminDashboard(year).catch(() => null),
+    canReadUsers ? countPendingRunnerClaims().catch(() => 0) : Promise.resolve(0),
   ]);
 
   return (
@@ -79,19 +82,37 @@ export default async function AdminPage({ params }: PageProps) {
             {mail.quotaExceeded ? ` ${copy("mailQuotaExceeded")}` : ""}
           </p>
         ) : null}
-        {(unreadThreads ?? 0) > 0 ? (
-          <Link
-            href="/admin/zpravy"
-            className="mt-8 block max-w-xl border border-race-accent bg-race-surface p-5"
-            data-testid="admin-unread"
-          >
-            <p className="font-display text-xl font-semibold text-foreground dark:text-white">
-              {copy("navMessages")}
-            </p>
-            <p className="mt-1 text-sm font-semibold text-race-accent">
-              {copy("messagesTile", { count: unreadThreads ?? 0 })}
-            </p>
-          </Link>
+        {(unreadThreads ?? 0) > 0 || pendingRunnerClaims > 0 ? (
+          <div className="mt-8 grid max-w-xl gap-4">
+            {(unreadThreads ?? 0) > 0 ? (
+              <Link
+                href="/admin/zpravy"
+                className="block border border-race-accent bg-race-surface p-5"
+                data-testid="admin-unread"
+              >
+                <p className="font-display text-xl font-semibold text-foreground dark:text-white">
+                  {copy("navMessages")}
+                </p>
+                <p className="mt-1 text-sm font-semibold text-race-accent">
+                  {copy("messagesTile", { count: unreadThreads ?? 0 })}
+                </p>
+              </Link>
+            ) : null}
+            {pendingRunnerClaims > 0 ? (
+              <Link
+                href="/admin/uzivatele/propojeni"
+                className="block border border-race-accent bg-race-surface p-5"
+                data-testid="admin-pending-runner-claims"
+              >
+                <p className="font-display text-xl font-semibold text-foreground dark:text-white">
+                  {copy("runnerClaimsTitle")}
+                </p>
+                <p className="mt-1 text-sm font-semibold text-race-accent">
+                  {copy("runnerClaimsTile", { count: pendingRunnerClaims })}
+                </p>
+              </Link>
+            ) : null}
+          </div>
         ) : null}
         {dashboard ? <McvvAdminDashboard data={dashboard} locale={locale} /> : null}
       </div>

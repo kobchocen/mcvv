@@ -10,6 +10,8 @@ export type RegistrationListFlags = {
   includeEmpty: boolean;
   /** `kvraceni=1` – odhlášky s platbou / přeplatky k vrácení. */
   refundsOnly: boolean;
+  /** `nesparovano=1` – jen přihlášky s existujícím nespárovaným účtem (vč. čekající žádosti). */
+  unlinkedOnly: boolean;
 };
 
 export function registrationListFlags(query: {
@@ -17,13 +19,15 @@ export function registrationListFlags(query: {
   zrusene?: string;
   prazdne?: string;
   kvraceni?: string;
+  nesparovano?: string;
 }): RegistrationListFlags {
   const statusFilter = Number.parseInt(query.stav ?? "", 10);
   const refundsOnly = query.kvraceni === "1";
   const includeCancelled =
     query.zrusene === "1" || statusFilter === ENTRY_STATUS.cancelled || refundsOnly;
   const includeEmpty = query.prazdne === "1" || statusFilter === ENTRY_STATUS.empty || refundsOnly;
-  return { includeCancelled, includeEmpty, refundsOnly };
+  const unlinkedOnly = query.nesparovano === "1";
+  return { includeCancelled, includeEmpty, refundsOnly, unlinkedOnly };
 }
 
 /**

@@ -16,6 +16,7 @@ describe("registrationListFlags", () => {
     assert.equal(flags.includeCancelled, false);
     assert.equal(flags.includeEmpty, false);
     assert.equal(flags.refundsOnly, false);
+    assert.equal(flags.unlinkedOnly, false);
   });
   it("včetně zrušených nechce prázdné, ale emptyWhere zrušené pustí", () => {
     const flags = registrationListFlags({ zrusene: "1" });
@@ -63,5 +64,15 @@ describe("yearForRefundsFilter", () => {
   it("kvraceni=1 vždy bere aktuální ročník, i když je v URL starší rok", () => {
     assert.equal(yearForRefundsFilter(2018, 2026, true), 2026);
     assert.equal(yearForRefundsFilter(2026, 2026, true), 2026);
+  });
+});
+
+describe("unlinkedOnly", () => {
+  it("nesparovano=1 zapne filtr nespárovaných účtů a nic jiného nemění", () => {
+    const flags = registrationListFlags({ nesparovano: "1" });
+    assert.equal(flags.unlinkedOnly, true);
+    assert.equal(flags.includeCancelled, false);
+    assert.equal(flags.includeEmpty, false);
+    assert.equal(flags.refundsOnly, false);
   });
 });

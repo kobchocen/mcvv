@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { writeAudit, type AuditActor } from "@/lib/audit/log";
 import { prisma } from "@/lib/db/client";
+import { scheduleFinishMailsAfterSync } from "@/lib/mail/finish";
 import { loadRoster } from "@/lib/race/roster";
 
 import {
@@ -28,7 +29,6 @@ import { OWNING_OUTCOMES } from "./ingest-core";
 import type { RaceContext } from "./race-context";
 import { startInstant } from "./start-time";
 import { autoMarkStart } from "./starter";
-
 /**
  * Cíl (#252) – DB vrstva: zápisy stanic (stopky, čísla), párování, zápis cílových časů do
  * `mcvv_split` (split 9, autor `cil`) a ruční opravy párování. Online výsledky, tabule
@@ -249,7 +249,7 @@ export async function syncFinish(
   actor: Actor,
   now = new Date(),
 ): Promise<FinishSyncPlan> {
-  return prisma.$transaction(
+  const sync = await prisma.$transaction(
     async (tx) => {
       const lock = await tx.$queryRaw<{ ok: bigint | number | null }[]>`
         SELECT GET_LOCK(${SYNC_LOCK}, 10) AS ok`;
@@ -262,6 +262,9 @@ export async function syncFinish(
     },
     { timeout: 30_000 },
   );
+  // Až po commitu cílových časů: chyba pošty nesmí vrátit zápis času.
+  await scheduleFinishMailsAfterSync(plan.year, sync, now);
+  return sync;
 }
 
 async function syncInTx(

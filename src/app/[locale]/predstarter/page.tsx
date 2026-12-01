@@ -78,6 +78,8 @@ export default async function PrestarterPage({ params, searchParams }: PageProps
       <McvvTestRunBanner locale={locale} className="flex-none" />
       <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
       <McvvPrestarterClient
+        year={ctx.year}
+        testRunId={ctx.testRunId}
         userId={session.id}
         initialCorridor={access.corridor}
         canSwitch={access.canSwitch}

@@ -10,6 +10,14 @@ import {
   type AutoPairMatch,
   type AutoPairPreview,
 } from "@/lib/account/runner-link-core";
+import {
+  groupSuggestedRunnersByEmail,
+  unpairedAccountsWithYearEntries,
+  type AccountLinkRecord,
+  type RegistrationRunnerLine,
+  type SuggestedLinkRunner,
+  type UnpairedYearAccount,
+} from "@/lib/admin/account-link-status";
 
 export type LinkedRunner = {
   id: string;
@@ -288,4 +296,107 @@ export async function searchClaimableRunners(query: string): Promise<ClaimRunner
       lastClub: clubs[0]?.name ?? null,
     };
   });
+}
+
+export async function loadAccountLinksByEmails(
+  emails: readonly (string | null | undefined)[],
+): Promise<AccountLinkRecord[]> {
+  const candidates = [
+    ...new Set(
+      emails.flatMap((email) => {
+        if (!email?.trim()) return [];
+        return [email.trim(), normalizeEmail(email)];
+      }),
+    ),
+  ];
+  if (candidates.length === 0) return [];
+  const users = await prisma.user.findMany({
+    where: { email: { in: candidates } },
+    select: { id: true, name: true, email: true, runnerId: true, requestedRunnerId: true },
+  });
+  return users.map((row) => ({
+    userId: row.id,
+    name: row.name,
+    email: row.email,
+    runnerId: row.runnerId,
+    requestedRunnerId: row.requestedRunnerId,
+  }));
+}
+
+export async function loadUnpairedAccountsWithYearEntries(
+  year: number,
+): Promise<UnpairedYearAccount[]> {
+  const [users, registrations] = await Promise.all([
+    prisma.user.findMany({
+      where: { runnerId: null },
+      select: { id: true, name: true, email: true, runnerId: true, requestedRunnerId: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+    prisma.registration.findMany({
+      where: {
+        year,
+        OR: [{ status: { not: ENTRY_STATUS.cancelled } }, { status: null }],
+      },
+      select: {
+        email: true,
+        status: true,
+        lines: { select: { runnerId: true, runner: { select: { name: true } } } },
+      },
+    }),
+  ]);
+  return unpairedAccountsWithYearEntries(
+    users.map((row) => ({
+      userId: row.id,
+      name: row.name,
+      email: row.email,
+      runnerId: row.runnerId,
+      requestedRunnerId: row.requestedRunnerId,
+    })),
+    registrations.map((registration) => ({
+      email: registration.email,
+      status: registration.status,
+      lines: registration.lines.map((line) => ({
+        runnerId: line.runnerId,
+        runnerName: line.runner.name,
+      })),
+    })),
+  );
+}
+
+export async function loadSuggestedRunnersByEmails(
+  emails: readonly string[],
+  currentYear: number,
+): Promise<Map<string, SuggestedLinkRunner[]>> {
+  const candidates = [
+    ...new Set(emails.flatMap((email) => [email.trim(), normalizeEmail(email)]).filter(Boolean)),
+  ];
+  if (candidates.length === 0) return new Map();
+  const registrations = await prisma.registration.findMany({
+    where: { email: { in: candidates } },
+    select: {
+      email: true,
+      year: true,
+      lines: {
+        select: {
+          runnerId: true,
+          year: true,
+          runner: { select: { name: true } },
+          club: { select: { name: true } },
+        },
+      },
+    },
+  });
+  const lines: RegistrationRunnerLine[] = [];
+  for (const registration of registrations) {
+    for (const line of registration.lines) {
+      lines.push({
+        email: registration.email,
+        year: line.year || registration.year,
+        runnerId: line.runnerId,
+        runnerName: line.runner.name,
+        clubName: line.club?.name ?? null,
+      });
+    }
+  }
+  return groupSuggestedRunnersByEmail(lines, currentYear);
 }

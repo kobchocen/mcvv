@@ -7,7 +7,6 @@ import { rankOfficialResults } from "@/lib/runner/ranks";
 
 import {
   accountSettingsUrl,
-  igCardUrl,
   officialResultsUrl,
   pickResultsPreviewDraft,
   planResultsMails,
@@ -117,7 +116,8 @@ test("paired entrant gets their own result and the others from the same entry", 
   assert.match(rendered.html, /Jana Nováková/);
   assert.match(rendered.html, /Ostatní z tvé přihlášky/);
   assert.match(rendered.html, /Petr Svoboda/);
-  assert.match(rendered.html, /Stáhnout kartu pro Instagram/);
+  assert.doesNotMatch(rendered.html, /Stáhnout kartu pro Instagram/);
+  assert.doesNotMatch(rendered.html, /IG karta/);
   assert.doesNotMatch(rendered.html, /Propoj účet/);
 });
 
@@ -150,8 +150,9 @@ test("a linked runner entered under someone else gets a personal result mail", (
   assert.equal(rendered.subject, "Tvůj výsledek na MCVV 2026");
   assert.match(rendered.html, /Tvůj výsledek na MCVV/);
   assert.match(rendered.html, /Eva Klubová/);
-  assert.ok(rendered.html.includes(igCardUrl("https://mcvv.org", EVA.runnerId, 2026)));
   assert.match(rendered.html, /\/cs\/bezec\/19905002/);
+  assert.doesNotMatch(rendered.html, /Stáhnout kartu pro Instagram/);
+  assert.doesNotMatch(rendered.html, /IG karta/);
   assert.doesNotMatch(rendered.html, /Propoj účet/);
 });
 

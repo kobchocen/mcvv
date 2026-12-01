@@ -22,6 +22,12 @@ import {
   statusWhere,
   yearForRefundsFilter,
 } from "@/lib/admin/registration-filters";
+import {
+  accountLinkForEmail,
+  indexUsersByEmail,
+  isUnpairedAccountLink,
+} from "@/lib/admin/account-link-status";
+import { loadAccountLinksByEmails } from "@/lib/account/runner-link";
 import { confirmRegistration } from "@/lib/admin/registrations";
 import { refundableAmount } from "@/lib/entries/line-payment";
 import { ENTRY_STATUS } from "@/lib/entries/status";
@@ -50,6 +56,7 @@ type PageProps = Readonly<{
     spec?: string;
     termin?: string;
     kvraceni?: string;
+    nesparovano?: string;
   }>;
 }>;
 
@@ -117,9 +124,9 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
   await requireSection("entries.list", "read");
   const copy = await getTranslations({ locale, namespace: "Admin" });
   const specialT = await getTranslations({ locale, namespace: "SpecialStart" });
-  const { rok, stav, zrusene, prazdne, spec, termin, kvraceni } = await searchParams;
+  const { rok, stav, zrusene, prazdne, spec, termin, kvraceni, nesparovano } = await searchParams;
   const slotFilter = parseSlotFilter(termin);
-  const flags = registrationListFlags({ stav, zrusene, prazdne, kvraceni });
+  const flags = registrationListFlags({ stav, zrusene, prazdne, kvraceni, nesparovano });
 
   const [latest, yearRows, race] = await Promise.all([
     prisma.edition.findFirst({ orderBy: { id: "desc" }, select: { date: true, id: true } }),
@@ -216,10 +223,15 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
     );
   }).length;
 
-  const threadSummaries = await registrationThreadSummaries(
-    registrations.map((row) => ({ year: row.year, id: row.id })),
-    "staff",
-  );
+  const [threadSummaries, accountUsers] = await Promise.all([
+    registrationThreadSummaries(
+      registrations.map((row) => ({ year: row.year, id: row.id })),
+      "staff",
+    ),
+    loadAccountLinksByEmails(registrations.map((row) => row.email)),
+  ]);
+  const usersByEmail = indexUsersByEmail(accountUsers);
+  const entryLink = (email: string | null | undefined) => accountLinkForEmail(email, usersByEmail);
 
   const paidById = new Map<number, number>();
   for (const payment of payments) {
@@ -230,7 +242,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
     paidById.set(id, (paidById.get(id) ?? 0) + (payment.amount ?? 0));
   }
 
-  const visibleRegistrations = flags.refundsOnly
+  const afterRefunds = flags.refundsOnly
     ? registrations.filter((row) => {
         const fee = row.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
         const paid = paidById.get(row.id) ?? 0;
@@ -245,6 +257,12 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
         );
       })
     : registrations;
+  const unpairedCount = afterRefunds.filter((row) =>
+    isUnpairedAccountLink(entryLink(row.email).status),
+  ).length;
+  const visibleRegistrations = flags.unlinkedOnly
+    ? afterRefunds.filter((row) => isUnpairedAccountLink(entryLink(row.email).status))
+    : afterRefunds;
 
   const totals = visibleRegistrations.reduce(
     (sum, row) => ({
@@ -367,6 +385,17 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
               />
               {specialT("regsFilter")}
             </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="nesparovano"
+                value="1"
+                defaultChecked={flags.unlinkedOnly}
+                className="size-4 accent-race-accent"
+                data-testid="regs-unlinked-filter"
+              />
+              {copy("includeUnlinked")}
+            </label>
           </fieldset>
           <Button
             type="submit"
@@ -415,6 +444,30 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
                     prazdne: "1",
                     ...(Number.isFinite(statusFilter) ? { stav: String(statusFilter) } : {}),
                     ...(zrusene === "1" ? { zrusene: "1" } : {}),
+                    ...(slotFilter ? { termin: slotFilter } : {}),
+                    ...(flags.unlinkedOnly ? { nesparovano: "1" } : {}),
+                  },
+                }}
+                className="font-medium text-race-accent hover:underline"
+              >
+                {copy("showEmpty")}
+              </Link>
+            </span>
+          ) : null}
+          {unpairedCount > 0 && !flags.unlinkedOnly ? (
+            <span className="text-race-muted" data-testid="regs-unlinked-summary">
+              {copy("hiddenUnlinked", { count: unpairedCount })}{" "}
+              <Link
+                href={{
+                  pathname: "/admin/prihlasky",
+                  query: {
+                    rok: String(selectedYear),
+                    nesparovano: "1",
+                    ...(Number.isFinite(statusFilter) ? { stav: String(statusFilter) } : {}),
+                    ...(zrusene === "1" ? { zrusene: "1" } : {}),
+                    ...(includeEmpty && !flags.refundsOnly ? { prazdne: "1" } : {}),
+                    ...(flags.refundsOnly ? { kvraceni: "1" } : {}),
+                    ...(onlySpecial ? { spec: "1" } : {}),
                     ...(slotFilter ? { termin: slotFilter } : {}),
                   },
                 }}
@@ -550,6 +603,15 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
                               {row.email}
                             </span>
                           ) : null}
+                          <AccountLinkBadge
+                            registrationId={row.id}
+                            link={entryLink(row.email)}
+                            labels={{
+                              linked: copy("regsLinkLinked"),
+                              pending: copy("regsLinkPending"),
+                              unlinked: copy("regsLinkUnlinked"),
+                            }}
+                          />
                           {summary ? (
                             <Link
                               href={detailHref(row)}
@@ -728,6 +790,48 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
         )}
       </div>
     </main>
+  );
+}
+
+function AccountLinkBadge({
+  registrationId,
+  link,
+  labels,
+}: {
+  registrationId: number;
+  link: ReturnType<typeof accountLinkForEmail>;
+  labels: { linked: string; pending: string; unlinked: string };
+}) {
+  if (link.status === "none" || !link.user) return null;
+  const href =
+    link.status === "linked" && link.user.runnerId
+      ? { pathname: "/bezec/[id]" as const, params: { id: link.user.runnerId } }
+      : {
+          pathname: "/admin/uzivatele/propojeni" as const,
+          query: { userId: String(link.user.userId) },
+        };
+  const label =
+    link.status === "linked"
+      ? labels.linked
+      : link.status === "pending"
+        ? labels.pending
+        : labels.unlinked;
+  const tone =
+    link.status === "linked"
+      ? "border-race-line text-race-muted"
+      : "border-amber-600/40 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "relative z-10 shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium",
+        tone,
+      )}
+      title={link.status === "linked" ? `${label}: ${link.user.runnerId}` : label}
+      data-testid={`regs-account-link-${registrationId}`}
+    >
+      {link.status === "linked" && link.user.runnerId ? `${label} · ${link.user.runnerId}` : label}
+    </Link>
   );
 }
 

@@ -62,20 +62,43 @@ export function splitWarningStateKey(
   }
 }
 
+/** Stavy, ve kterých řádek nese svůj vlastní štítek a žádné varování ze startovky. */
+const NO_WARNING_STATES = new Set(["deleted", "duplicate", "draft", "rejected", "error"]);
+
 /**
  * Varování u řádku zápisu na stanici. Smazaný zápis žádné varování nemá – jinak by zůstal
  * štítek „neodstartoval?“ z poznámky deníku, i když je zápis smazaný (a tlačítko už nejde).
+ * Stejně tak duplicita: její štítek je vždy „duplicita“. Poznámka deníku u ní nese i varování
+ * (`unknown-bib;existing=12`), které by jinak štítek „duplicita“ přebilo „neznámým číslem“.
  * Po potvrzení serveru platí jen poznámka z deníku (auto-start by jinak varování shodil).
  */
 export function recordSplitWarning(
-  record: { bib: number | null; split: string; state: string; note?: string | null },
+  record: {
+    bib: number | null;
+    split: string;
+    state: string;
+    note?: string | null;
+    dupHint?: boolean;
+  },
   field: SplitWarningField,
 ): SplitWarning | null {
-  if (record.state === "deleted") return null;
+  if (NO_WARNING_STATES.has(record.state)) return null;
+  // Čeká na server, ale z fronty je už jasné, že číslo na stanovišti je → štítek „duplicita“.
+  if (record.state === "pending" && record.dupHint) return null;
   const fromNote = primarySplitWarning(record.note);
   if (fromNote) return fromNote;
   if (record.bib === null || record.state !== "pending") return null;
   return classifySplitWarning(record.bib, record.split, field);
+}
+
+/** Startovka je načtená – jen pak se dá říct, že číslo „není ve startovce“. */
+export function isRosterLoaded(field: SplitWarningField): boolean {
+  return field.roster.size > 0;
+}
+
+/** Číslo, které při zadání není ve (načtené) startovce → ukládá se jako razítko `?`. */
+export function isUnknownBib(bib: number, field: SplitWarningField): boolean {
+  return isRosterLoaded(field) && !field.roster.has(bib);
 }
 
 /** Poznámka do deníku zápisu (`mcvv_split_entry.note`). */

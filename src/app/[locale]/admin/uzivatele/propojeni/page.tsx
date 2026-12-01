@@ -14,8 +14,10 @@ import { requireSection } from "@/lib/admin/access";
 import {
   countPendingRunnerClaims,
   loadPendingRunnerClaims,
+  loadUnpairedAccountsWithYearEntries,
   previewAutoPairFromDb,
 } from "@/lib/account/runner-link";
+import { currentRaceYear } from "@/lib/entries/year";
 import { prisma } from "@/lib/db/client";
 import { formatDateTime } from "@/lib/format/date";
 import { Link, type Locale } from "@/i18n/routing";
@@ -27,6 +29,7 @@ type SearchParams = {
   cleared?: string;
   auto?: string;
   error?: string;
+  userId?: string;
 };
 
 type PageProps = Readonly<{
@@ -60,10 +63,14 @@ export default async function AdminUserRunnerLinkPage({ params, searchParams }: 
     ? (`linkError_${sp.error}` as const)
     : null;
 
-  const [pending, pendingCount, preview] = await Promise.all([
+  const selectedUserId = Number.parseInt(sp.userId ?? "", 10);
+  const selectedId =
+    Number.isSafeInteger(selectedUserId) && selectedUserId > 0 ? selectedUserId : null;
+  const [pending, pendingCount, preview, unpairedYear] = await Promise.all([
     loadPendingRunnerClaims(),
     countPendingRunnerClaims(),
     previewAutoPairFromDb(),
+    currentRaceYear().then((race) => loadUnpairedAccountsWithYearEntries(race.year)),
   ]);
 
   return (
@@ -180,10 +187,124 @@ export default async function AdminUserRunnerLinkPage({ params, searchParams }: 
         )}
       </section>
 
-      <section className="mt-12">
+      <section className="mt-12" id="unpaired-year" data-testid="unpaired-year">
+        <h2 className="font-display text-xl font-semibold">
+          {copy("linkUnpairedYearTitle")}
+          {unpairedYear.length > 0 ? (
+            <span className="ml-2 text-base font-medium text-race-accent">
+              ({unpairedYear.length})
+            </span>
+          ) : null}
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm text-race-muted">{copy("linkUnpairedYearIntro")}</p>
+        {unpairedYear.length === 0 ? (
+          <p className="mt-3 text-sm text-race-muted">{copy("linkUnpairedYearEmpty")}</p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
+                  <th className="py-2 pr-3">{copy("colName")}</th>
+                  <th className="py-2 pr-3">{copy("colEmail")}</th>
+                  <th className="py-2 pr-3">{copy("linkUnpairedYearRunners")}</th>
+                  <th className="py-2">{copy("linkColActions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unpairedYear.map((row) => (
+                  <tr
+                    key={row.user.userId}
+                    id={`user-${row.user.userId}`}
+                    className={
+                      selectedId === row.user.userId
+                        ? "border-b border-race-line/40 bg-race-accent/10 align-top"
+                        : "border-b border-race-line/40 align-top"
+                    }
+                    data-testid={`unpaired-year-${row.user.userId}`}
+                  >
+                    <td className="py-2.5 pr-3 font-medium">
+                      {row.user.name}
+                      {row.user.requestedRunnerId ? (
+                        <div className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+                          {copy("linkPendingShort")}: {row.user.requestedRunnerId}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="py-2.5 pr-3">{row.user.email}</td>
+                    <td className="py-2.5 pr-3">
+                      {row.lines.length === 0 ? (
+                        <span className="text-race-muted">—</span>
+                      ) : (
+                        <ul className="grid gap-1">
+                          {row.lines.map((line) => (
+                            <li key={line.runnerId}>
+                              <form
+                                action={assignUserRunnerAction}
+                                className="flex flex-wrap items-center gap-2"
+                              >
+                                <input type="hidden" name="userId" value={row.user.userId} />
+                                <input type="hidden" name="runnerId" value={line.runnerId} />
+                                <Link
+                                  href={{ pathname: "/bezec/[id]", params: { id: line.runnerId } }}
+                                  className="font-medium text-race-accent hover:underline"
+                                >
+                                  {line.runnerName}
+                                </Link>
+                                <span className="text-xs text-race-muted">{line.runnerId}</span>
+                                <Button
+                                  type="submit"
+                                  variant="outline"
+                                  className="h-8 border-race-line bg-race-surface px-2 text-xs"
+                                >
+                                  {copy("linkAssign")}
+                                </Button>
+                              </form>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                    <td className="py-2.5">
+                      <form
+                        action={assignUserRunnerAction}
+                        className="flex flex-wrap items-end gap-2"
+                      >
+                        <input type="hidden" name="userId" value={row.user.userId} />
+                        <label className="grid gap-1 text-xs">
+                          <span className="text-race-muted">{copy("linkManualRunner")}</span>
+                          <input
+                            name="runnerId"
+                            required
+                            maxLength={8}
+                            pattern="[0-9]{8}"
+                            defaultValue={
+                              row.user.requestedRunnerId ??
+                              (row.lines.length === 1 ? row.lines[0].runnerId : "")
+                            }
+                            className="h-8 w-28 border border-race-line bg-race-surface px-2 font-mono"
+                          />
+                        </label>
+                        <Button
+                          type="submit"
+                          variant="outline"
+                          className="h-8 border-race-line bg-race-surface px-2 text-xs"
+                        >
+                          {copy("linkAssign")}
+                        </Button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="mt-12" id="manual-assign">
         <h2 className="font-display text-xl font-semibold">{copy("linkManualTitle")}</h2>
         <p className="mt-2 max-w-3xl text-sm text-race-muted">{copy("linkManualIntro")}</p>
-        <ManualAssignForm copy={copy} />
+        <ManualAssignForm copy={copy} selectedUserId={selectedId} />
       </section>
 
       <section className="mt-12">
@@ -213,15 +334,23 @@ export default async function AdminUserRunnerLinkPage({ params, searchParams }: 
   );
 }
 
-async function ManualAssignForm({ copy }: { copy: Awaited<ReturnType<typeof getTranslations>> }) {
-  // Server component fragment: lookup by e-mail in the form itself would need a round-trip.
-  // Admin vyplní id účtu (z tabulky Uživatelé) a id běžce.
+async function ManualAssignForm({
+  copy,
+  selectedUserId,
+}: {
+  copy: Awaited<ReturnType<typeof getTranslations>>;
+  selectedUserId: number | null;
+}) {
   return (
     <div className="mt-4 grid max-w-xl gap-6">
       <form action={assignUserRunnerAction} className="grid gap-3">
         <label className="grid gap-1 text-sm">
           <span className="text-race-muted">{copy("linkManualUser")}</span>
-          <UserPicker />
+          <UserPicker
+            mode="unpaired"
+            selectedUserId={selectedUserId}
+            emptyLabel={copy("linkManualUserEmpty")}
+          />
         </label>
         <label className="grid gap-1 text-sm">
           <span className="text-race-muted">{copy("linkManualRunner")}</span>
@@ -242,9 +371,10 @@ async function ManualAssignForm({ copy }: { copy: Awaited<ReturnType<typeof getT
         </Button>
       </form>
       <form action={clearUserRunnerAction} className="grid gap-3">
+        <p className="text-sm text-race-muted">{copy("linkManualClearIntro")}</p>
         <label className="grid gap-1 text-sm">
           <span className="text-race-muted">{copy("linkManualUser")}</span>
-          <UserPicker />
+          <UserPicker mode="paired" emptyLabel={copy("linkManualUserEmpty")} />
         </label>
         <Button
           type="submit"
@@ -258,15 +388,40 @@ async function ManualAssignForm({ copy }: { copy: Awaited<ReturnType<typeof getT
   );
 }
 
-async function UserPicker() {
+async function UserPicker({
+  mode,
+  selectedUserId,
+  emptyLabel,
+}: {
+  mode: "unpaired" | "paired";
+  selectedUserId?: number | null;
+  emptyLabel: string;
+}) {
   const users = await prisma.user.findMany({
+    where: mode === "unpaired" ? { runnerId: null } : { runnerId: { not: null } },
     orderBy: [{ name: "asc" }, { id: "asc" }],
     select: { id: true, name: true, email: true, runnerId: true },
     take: 500,
   });
+  if (mode === "unpaired" && selectedUserId && !users.some((user) => user.id === selectedUserId)) {
+    const extra = await prisma.user.findUnique({
+      where: { id: selectedUserId },
+      select: { id: true, name: true, email: true, runnerId: true },
+    });
+    if (extra && extra.runnerId == null) users.unshift(extra);
+  }
+  const selected =
+    selectedUserId && users.some((user) => user.id === selectedUserId)
+      ? String(selectedUserId)
+      : "";
   return (
-    <select name="userId" required className="h-10 border border-race-line bg-race-surface px-2">
-      <option value="">—</option>
+    <select
+      name="userId"
+      required
+      defaultValue={selected}
+      className="h-10 border border-race-line bg-race-surface px-2"
+    >
+      <option value="">{users.length === 0 ? emptyLabel : "—"}</option>
       {users.map((user) => (
         <option key={user.id} value={user.id}>
           {user.name} ({user.email}){user.runnerId ? ` · ${user.runnerId}` : ""}

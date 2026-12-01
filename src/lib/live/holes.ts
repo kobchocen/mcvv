@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/client";
 import { rosterHasBib } from "@/lib/race/roster";
 
 import { parseHoleNote } from "./hole-core";
+import { parseEnteredNote } from "./ingest-core";
 import { MAX_RACE_SECONDS, OWNING_OUTCOMES } from "./ingest-core";
 import { MANUAL_AUTHOR, MANUAL_SOURCE } from "./manual-core";
 import type { RaceContext } from "./race-context";
@@ -27,6 +28,8 @@ export type HoleRow = {
   /** U přiřazené díry číslo a klíč zápisu přiřazení. */
   assignedBib: number | null;
   assignedEntry: string | null;
+  /** U otevřené díry číslo, které obsluha zadala (neznámé číslo / přehozeno na razítko). */
+  enteredBib: number | null;
 };
 
 /** Otevřené a přiřazené díry ročníku podle okamžiku razítka. */
@@ -52,6 +55,7 @@ export async function loadHoles(year: number): Promise<HoleRow[]> {
       outcome: row.outcome as "hole" | "assigned",
       assignedBib: parsed.bib,
       assignedEntry: parsed.entry,
+      enteredBib: row.outcome === "hole" ? parseEnteredNote(row.note) : null,
     };
   });
 }

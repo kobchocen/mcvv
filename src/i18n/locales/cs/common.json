@@ -405,6 +405,11 @@
           "id": "x",
           "label": "X",
           "href": "https://x.com/velkaveranda"
+        },
+        {
+          "id": "strava",
+          "label": "Strava",
+          "href": "https://www.strava.com/clubs/mcvv"
         }
       ],
       "copyright": "© 2026 Malá cena Velké Verandy · K.O.B. Choceň, z.s.",

@@ -3131,6 +3131,7 @@
     "unpublished": "Startovka zatím není zveřejněná.",
     "publishLink": "Nouzové skrytí v nastavení",
     "pdf": "Stáhnout startovku k tisku (PDF)",
+    "emailsLink": "E-maily startovní listiny",
     "stats": "Platných běžců: {valid} · s číslem: {withBib} · bez čísla: {withoutBib}",
     "reserveHeading": "Rezerva čísel",
     "reserveHint": "Generátor tato čísla nepřiděluje – jsou pro ruční přidělení (přihlášky na místě apod.).",

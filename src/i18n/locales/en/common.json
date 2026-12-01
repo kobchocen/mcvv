@@ -3131,6 +3131,7 @@
     "unpublished": "The start list is not published yet.",
     "publishLink": "Emergency hide in settings",
     "pdf": "Download printable start list (PDF)",
+    "emailsLink": "Start-list e-mails",
     "stats": "Valid runners: {valid} · with bib: {withBib} · without bib: {withoutBib}",
     "reserveHeading": "Reserve numbers",
     "reserveHint": "The generator does not assign these – they are for manual assignment (on-site entries etc.).",

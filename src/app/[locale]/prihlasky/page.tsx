@@ -5,9 +5,6 @@ import { FileDown, PlayCircle, Trash2 } from "lucide-react";
 
 import { McvvPublicNavbar } from "@/components/organisms";
 import { nationalityField } from "@/lib/runner/nationality-field";
-import { McvvAccountPromotionForm } from "@/components/organisms/mcvv-account-promotion-form";
-import { McvvAccountRunnerLink } from "@/components/organisms/mcvv-account-runner-link";
-import { loadAccountRunnerLink } from "@/lib/account/runner-link";
 import { McvvEntryHeaderForm } from "@/components/organisms/mcvv-entry-header-form";
 import { McvvClubDatalist } from "@/components/organisms/mcvv-club-datalist";
 import { McvvLineClubSelect } from "@/components/organisms/mcvv-line-club-select";
@@ -26,7 +23,6 @@ import {
   McvvLatePayment,
   McvvLateTotal,
 } from "@/components/organisms/mcvv-late-entry";
-import { userThreadCopy } from "@/components/organisms/mcvv-message-copy";
 import { activeSlot, slotOf } from "@/lib/slots/core";
 import { loadLateBibView } from "@/lib/slots/late-bib-view";
 import {
@@ -35,16 +31,8 @@ import {
   lateReadOnlyBibSection,
 } from "@/lib/slots/late-core";
 import { entryDeadlineLabel } from "@/lib/slots/term-end";
-import { McvvMessageBubble, McvvMessageThread } from "@/components/organisms/mcvv-message-thread";
-import { markReadByUser, postUserMessage } from "@/lib/messages/actions";
-import { countUnreadMessages } from "@/lib/messages/core";
-import {
-  loadRegistrationThread,
-  registrationThreadSummaries,
-  summaryKey,
-  userUnreadCount,
-} from "@/lib/messages/store";
-import { recordUserView } from "@/lib/messages/service";
+import { McvvMessageBubble } from "@/components/organisms/mcvv-message-thread";
+import { registrationThreadSummaries, summaryKey } from "@/lib/messages/store";
 import { getMessageSettings } from "@/lib/settings/messages";
 import { removeRunner } from "@/lib/entries/actions";
 import { loadClubOptions } from "@/lib/entries/club";
@@ -155,7 +143,7 @@ async function EntryBody({
 }) {
   const email = session.email;
   // Nezávislá data souběžně (#189): stránka se po každé akci v přihlášce vykresluje znovu.
-  const [entry, categories, noMail, clubOptions, messageSettings, runnerLink] = await Promise.all([
+  const [entry, categories, noMail, clubOptions, messageSettings] = await Promise.all([
     loadMyEntry(email, session.id),
     prisma.category.findMany({ orderBy: { sort: "asc" } }),
     // Souhlas se zasíláním informací patří účtu (dřív jen přihlášce).
@@ -163,7 +151,6 @@ async function EntryBody({
     // Všechna id klubů z číselníku, ne jen letošní ročník (Q35).
     loadClubOptions(),
     getMessageSettings(),
-    loadAccountRunnerLink(session.id),
   ]);
   const {
     year,
@@ -210,64 +197,6 @@ async function EntryBody({
           minutes: LATE_PAY_MINUTES,
         })
       : copy("addAnotherEntry");
-  const promotionForm = (
-    <section>
-      <h2 className="font-display text-2xl font-semibold">{copy("accountSettings")}</h2>
-      <div className="mt-3">
-        <McvvAccountPromotionForm
-          noMail={noMail}
-          copy={{ noMail: copy("noMail"), save: copy("save"), saved: copy("saved") }}
-        />
-      </div>
-      <McvvAccountRunnerLink
-        runner={runnerLink.runner}
-        requested={runnerLink.requested}
-        copy={{
-          title: copy("runnerLinkTitle"),
-          intro: copy("runnerLinkIntro"),
-          linkedAs: runnerLink.runner
-            ? copy("runnerLinkLinkedAs", {
-                name: runnerLink.runner.name,
-                born: runnerLink.runner.id.slice(0, 4),
-              })
-            : "",
-          openProfile: copy("runnerLinkOpenProfile"),
-          mailNote: copy("runnerLinkMailNote"),
-          unlink: copy("runnerLinkUnlink"),
-          unlinkConfirm: copy("runnerLinkUnlinkConfirm"),
-          pendingAs: runnerLink.requested
-            ? copy("runnerLinkPendingAs", {
-                name: runnerLink.requested.name,
-                born: runnerLink.requested.id.slice(0, 4),
-              })
-            : "",
-          pendingStatus: copy("runnerLinkPendingStatus"),
-          cancelRequest: copy("runnerLinkCancelRequest"),
-          searchPlaceholder: copy("runnerLinkSearchPlaceholder"),
-          searchEmpty: copy("runnerLinkSearchEmpty"),
-          noteLabel: copy("runnerLinkNoteLabel"),
-          notePlaceholder: copy("runnerLinkNotePlaceholder"),
-          request: copy("runnerLinkRequest"),
-          born: copy("runnerLinkBorn"),
-          club: copy("runnerLinkClub"),
-          requested: copy("runnerLinkRequested"),
-          unlinked: copy("runnerLinkUnlinked"),
-          cancelled: copy("runnerLinkCancelled"),
-          needQuery: copy("runnerLinkNeedQuery"),
-          errors: {
-            unauthenticated: copy("runnerLinkErrorGeneric"),
-            invalid_id: copy("runnerLinkErrorInvalid"),
-            already_linked: copy("runnerLinkErrorLinked"),
-            pending: copy("runnerLinkErrorPending"),
-            not_found: copy("runnerLinkErrorNotFound"),
-            taken: copy("runnerLinkErrorTaken"),
-            note_too_long: copy("runnerLinkErrorGeneric"),
-            failed: copy("runnerLinkErrorGeneric"),
-          },
-        }}
-      />
-    </section>
-  );
   const lineRunnerIds = registration ? registration.lines.map((line) => line.runnerId) : [];
   const [account, startsById, startsCopy, nationality] = await Promise.all([
     registration ? null : prisma.user.findUnique({ where: { email }, select: { clubName: true } }),
@@ -348,21 +277,12 @@ async function EntryBody({
   const vs = registration ? variableSymbol(year, registration.id) : "";
   const messagesEnabled = messageSettings.enabled;
   const msg = await getTranslations({ locale, namespace: "Messages" });
-  const [thread, pastSummaries] = await Promise.all([
-    messagesEnabled && registration ? loadRegistrationThread(year, registration.id) : null,
-    messagesEnabled
-      ? registrationThreadSummaries(
-          past.map((row) => ({ year: row.year, id: row.id })),
-          "user",
-        )
-      : (new Map() as Awaited<ReturnType<typeof registrationThreadSummaries>>),
-  ]);
-  const threadUnread = thread
-    ? countUnreadMessages(thread.messages, thread.lastReadByUser, "user")
-    : 0;
-  // Vlákno se v sekci #zpravy vykreslí celé → zprávy pořadatele přihlašující viděl
-  // (přihláška je dohledaná podle e-mailu účtu, tedy vlastník).
-  if (thread) await recordUserView(thread, session);
+  const pastSummaries = messagesEnabled
+    ? await registrationThreadSummaries(
+        past.map((row) => ({ year: row.year, id: row.id })),
+        "user",
+      )
+    : (new Map() as Awaited<ReturnType<typeof registrationThreadSummaries>>);
 
   const pastSection =
     past.length > 0 ? (
@@ -436,7 +356,6 @@ async function EntryBody({
   if (!registration) {
     // Účet bez přihlášky (např. obsluha mezičasů nebo ještě nepřihlášený běžec):
     // přihláška vznikne až s prvním přidaným běžcem.
-    const unread = messagesEnabled ? await userUnreadCount(session) : 0;
     return (
       <div className="mt-8 space-y-12">
         {/* Skrytý prvek jako první potomek: space-y (Tailwind 4) odsazuje jen spodní okraj. */}
@@ -502,31 +421,6 @@ async function EntryBody({
 
         {lockedSections}
 
-        {messagesEnabled ? (
-          <section id="zpravy" className="scroll-mt-28">
-            <h2 className="font-display text-2xl font-semibold">{msg("sectionTitle")}</h2>
-            <p className="mt-2 max-w-2xl text-sm text-race-muted">{copy("accountMessagesIntro")}</p>
-            <p className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              <Link href="/kontakt" className="font-medium text-race-accent hover:underline">
-                {msg("newMessage")}
-              </Link>
-              <Link
-                href="/zpravy"
-                className="inline-flex items-center gap-2 font-medium text-race-accent hover:underline"
-              >
-                {msg("backToList")}
-                {unread > 0 ? (
-                  <span className="text-race-muted">
-                    ({copy("messagesUnread", { count: unread })})
-                  </span>
-                ) : null}
-              </Link>
-            </p>
-          </section>
-        ) : null}
-
-        {promotionForm}
-
         {pastSection}
       </div>
     );
@@ -551,28 +445,6 @@ async function EntryBody({
         </div>
       ) : null}
 
-      {messagesEnabled ? (
-        <p className="-mt-6 flex flex-wrap items-center gap-2 text-sm">
-          <a
-            href="#zpravy"
-            className="inline-flex items-center gap-2 font-medium text-race-accent hover:underline"
-          >
-            <McvvMessageBubble
-              count={thread?.messages.length ?? 0}
-              unread={threadUnread}
-              label={msg("sectionTitle")}
-            />
-            {msg("sectionTitle")}
-          </a>
-          <span className="text-race-muted">
-            {thread && thread.messages.length > 0
-              ? copy("messagesCount", { count: thread.messages.length })
-              : copy("messagesNone")}
-            {threadUnread > 0 ? ` · ${copy("messagesUnread", { count: threadUnread })}` : ""}
-          </span>
-        </p>
-      ) : null}
-
       <section>
         <McvvEntryHeaderForm
           key={`${registration.name ?? ""}:${noMail ? "N" : ""}`}
@@ -591,40 +463,6 @@ async function EntryBody({
           }}
         />
       </section>
-
-      {editable ? null : promotionForm}
-
-      {messagesEnabled ? (
-        <section id="zpravy" className="scroll-mt-28">
-          <h2 className="font-display text-2xl font-semibold">{msg("sectionTitle")}</h2>
-          <p className="mt-2 max-w-2xl text-sm text-race-muted">{msg("sectionIntro")}</p>
-          <div className="mt-4">
-            <McvvMessageThread
-              viewer="user"
-              messages={(thread?.messages ?? []).map((message) => ({
-                id: message.id,
-                side: message.side,
-                body: message.body,
-                createdAt: message.createdAt,
-                authorName: message.author?.name ?? "",
-              }))}
-              lastRead={thread?.lastReadByUser ?? null}
-              status={thread?.status ?? null}
-              threadId={thread?.id ?? null}
-              createFields={{ year, registrationId: registration.id }}
-              locale={locale}
-              copy={await userThreadCopy(locale)}
-              replyAction={postUserMessage}
-              markReadAction={markReadByUser}
-            />
-          </div>
-          <p className="mt-3 text-sm">
-            <Link href="/zpravy" className="font-medium text-race-accent hover:underline">
-              {msg("backToList")}
-            </Link>
-          </p>
-        </section>
-      ) : null}
 
       {registrationBibSection === "cards" && registrationBibs ? (
         <section>

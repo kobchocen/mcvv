@@ -173,7 +173,7 @@ test("pairing CTA is only in e-mails for recipients without a runnerId", () => {
   const rendered = allRendered(plan.toSend);
   const byEmail = new Map(plan.toSend.map((d, i) => [d.email, rendered[i]!]));
   assert.match(byEmail.get("klub@example.com")!.html, /Propoj účet s kartou běžce/);
-  assert.match(byEmail.get("klub@example.com")!.html, /https:\/\/www\.mcvv\.org\/cs\/prihlasky/);
+  assert.match(byEmail.get("klub@example.com")!.html, /https:\/\/www\.mcvv\.org\/cs\/ucet/);
   assert.doesNotMatch(byEmail.get("rodina@example.com")!.html, /Propoj účet s kartou běžce/);
   assert.doesNotMatch(byEmail.get("eva@example.com")!.html, /Propoj účet s kartou běžce/);
 });
@@ -185,7 +185,7 @@ test("every e-mail includes the unsubscribe link, account settings and the Strav
     assert.match(mail.html, /Odhlásit e-maily jedním kliknutím/);
     assert.match(mail.html, /newsletter\/odhlasit\?token=abc/);
     assert.match(mail.text, /newsletter\/odhlasit\?token=abc/);
-    assert.match(blob, /https:\/\/www\.mcvv\.org\/cs\/prihlasky/);
+    assert.match(blob, /https:\/\/www\.mcvv\.org\/cs\/ucet/);
     assert.match(blob, new RegExp(STRAVA_CLUB_URL.replaceAll("/", "\\/")));
     assert.match(blob, /Malá cena Velké Verandy \(MCVV\)/);
     assert.equal(STRAVA_CLUB_NAME, "Malá cena Velké Verandy (MCVV)");
@@ -288,12 +288,6 @@ test("dedupe key is stable, unique per year and e-mail, and fits the queue colum
 });
 
 test("account settings URL uses the locale prefix", () => {
-  assert.equal(
-    accountSettingsUrl("https://www.mcvv.org/", "cs"),
-    "https://www.mcvv.org/cs/prihlasky",
-  );
-  assert.equal(
-    accountSettingsUrl("https://www.mcvv.org", "en"),
-    "https://www.mcvv.org/en/prihlasky",
-  );
+  assert.equal(accountSettingsUrl("https://www.mcvv.org/", "cs"), "https://www.mcvv.org/cs/ucet");
+  assert.equal(accountSettingsUrl("https://www.mcvv.org", "en"), "https://www.mcvv.org/en/ucet");
 });

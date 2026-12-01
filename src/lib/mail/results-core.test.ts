@@ -135,8 +135,8 @@ test("unlinked club leader gets the entry results and a pairing invitation", () 
   assert.equal(rendered.subject, "Oficiální výsledky MCVV 2026");
   assert.match(rendered.html, /Výsledky běžců z tvé přihlášky/);
   assert.match(rendered.html, /Propoj účet s kartou běžce/);
-  assert.match(rendered.html, /https:\/\/mcvv\.org\/cs\/prihlasky/);
-  assert.match(rendered.text, /Propojit účet: https:\/\/mcvv\.org\/cs\/prihlasky/);
+  assert.match(rendered.html, /https:\/\/mcvv\.org\/cs\/ucet/);
+  assert.match(rendered.text, /Propojit účet: https:\/\/mcvv\.org\/cs\/ucet/);
 });
 
 test("a linked runner entered under someone else gets a personal result mail", () => {
@@ -212,7 +212,7 @@ test("footer has one-click unsubscribe, account settings and the Strava club", (
   assert.match(rendered.html, /newsletter\/odhlasit\?t=token/);
   assert.match(rendered.html, /Odhlásit e-maily jedním kliknutím/);
   assert.ok(rendered.html.includes(accountSettingsUrl("https://mcvv.org")));
-  assert.match(rendered.html, /Moje přihlášky/);
+  assert.match(rendered.html, /Můj účet/);
   assert.ok(rendered.html.includes(ORGANIZER_STRAVA_URL));
   assert.ok(rendered.html.includes(ORGANIZER_STRAVA_CLUB_NAME));
   assert.ok(rendered.text.includes(ORGANIZER_STRAVA_URL));

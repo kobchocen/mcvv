@@ -11,6 +11,7 @@ import {
   checkPunch,
   checkStampAt,
   decideWrite,
+  enteredNote,
   isDuplicateEntry,
   OWNING_OUTCOMES,
   type Outcome,
@@ -177,7 +178,7 @@ async function applyWebEntry(
         bib: 0,
         punchedAt: new Date(entry.punchedAt),
         outcome: reason ? "rejected" : "hole",
-        note: reason,
+        note: reason ?? enteredNote(entry.entered),
       },
     });
     return storedResult(row);

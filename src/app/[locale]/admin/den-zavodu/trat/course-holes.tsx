@@ -204,6 +204,11 @@ export async function CourseHoles({
                 >
                   {t("holeRow", { point: label(hole.split), at: clock(hole.punchedAt) })}
                 </Link>
+                {hole.enteredBib !== null ? (
+                  <span className="text-race-muted" data-testid={`hole-entered-${hole.id}`}>
+                    {t("holeEntered", { bib: hole.enteredBib })}
+                  </span>
+                ) : null}
                 <span className="text-race-muted">
                   {hole.candidates.length > 0
                     ? t("holeTop", {

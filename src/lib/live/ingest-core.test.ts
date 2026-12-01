@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkPunch, decideWrite, sameOrigin, summarize, webBatchSchema } from "./ingest-core";
+import {
+  checkPunch,
+  decideWrite,
+  enteredNote,
+  parseEnteredNote,
+  sameOrigin,
+  summarize,
+  webBatchSchema,
+} from "./ingest-core";
 
 const now = new Date("2026-12-06T10:00:00.000Z");
 const start = new Date("2026-12-06T09:30:00.000Z");
@@ -98,4 +106,21 @@ test("summary and same-origin check", () => {
   assert.ok(!sameOrigin("https://evil.example", "mcvv.org"));
   assert.ok(!sameOrigin(null, "mcvv.org"));
   assert.ok(!sameOrigin("not a url", "mcvv.org"));
+});
+
+test("stamp can carry the number the operator entered (unknown bib / moved to stamp)", () => {
+  const parse = (entered: unknown) =>
+    webBatchSchema.safeParse({
+      entries: [{ action: "stamp", id: "abcdefgh-1", split: "1", punchedAt: 1, entered }],
+    });
+  assert.ok(parse(88).success);
+  assert.ok(parse(undefined).success);
+  assert.ok(!parse(0).success);
+  assert.ok(!parse(1000).success);
+  assert.equal(enteredNote(88), "entered=88");
+  assert.equal(enteredNote(undefined), null);
+  assert.equal(parseEnteredNote("entered=88"), 88);
+  assert.equal(parseEnteredNote("x;entered=7;y"), 7);
+  assert.equal(parseEnteredNote("bib=88;entry=abc"), null);
+  assert.equal(parseEnteredNote(null), null);
 });

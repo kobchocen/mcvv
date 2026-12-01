@@ -69,6 +69,8 @@ export const webEntrySchema = z.discriminatedUnion("action", [
     id: entryId,
     split: webStation,
     punchedAt: z.number().int().positive(),
+    /** Číslo, které obsluha zadala (neznámé číslo / přehozeno na razítko) – jen informace k díře. */
+    entered: bib.optional(),
   }),
   /** Duplicita (MD-70): ✗ uvolní nový zápis na díru, původní zůstane. */
   z.object({
@@ -133,6 +135,17 @@ export function decideWrite(
 }
 
 export type TimeCheck = { ok: true; time: number } | { ok: false; reason: string };
+
+/** Poznámka u díry s kontextem „obsluha zadala číslo …“ (`entered=88`). */
+export function enteredNote(entered: number | undefined): string | null {
+  return entered === undefined ? null : `entered=${entered}`;
+}
+
+/** Zadané číslo z poznámky díry (`entered=88`), jinak null. */
+export function parseEnteredNote(note: string | null | undefined): number | null {
+  const match = /(?:^|;)entered=(\d{1,3})(?:;|$)/.exec(note ?? "");
+  return match ? Number(match[1]) : null;
+}
 
 /** Okamžik razítka bez čísla: jen kontrola hodin (start čísla ještě neznáme). */
 export function checkStampAt(punchedAt: number, now: Date): string | null {

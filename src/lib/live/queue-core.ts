@@ -31,6 +31,15 @@ export type SplitRecord = {
   note?: string;
   /** Klíč razítka odeslaného jako díra (MD-62); doplnění čísla / smazání ho uzavře. */
   stampKey?: string;
+  /**
+   * Razítko `?` s kontextem: číslo, které obsluha zadala (neznámé číslo, přehozeno na razítko,
+   * vrácené smazané). Drží se v IndexedDB i po reloadu a odchází na server s razítkem.
+   */
+  enteredBib?: number;
+  /** Zadané číslo není ve startovce (vysvětlení u razítka `?`). */
+  enteredUnknown?: boolean;
+  /** Číslo už na stanovišti bylo, než se zápis odeslal → do potvrzení serveru štítek „duplicita“. */
+  dupHint?: boolean;
 };
 
 export type OutboxOp = WebEntry & { attempts: number };
@@ -48,21 +57,36 @@ export const MAX_RECORDS = 500;
 
 export type IdFactory = () => string;
 
+function randomId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-4000-8000-${Math.random().toString(16).slice(2, 14)}`;
+}
+
 function trim(records: SplitRecord[]): SplitRecord[] {
   return records.length > MAX_RECORDS ? records.slice(0, MAX_RECORDS) : records;
 }
 
 /**
  * Nový průběh. `bib === null` = razítko bez čísla (draft): odejde jako `stamp` (díra pro šéfa
- * trati, MD-62) a po doplnění čísla jako `create` s odkazem na razítko.
+ * trati, MD-62) a po doplnění čísla jako `create` s odkazem na razítko. Razítko může nést
+ * zadané číslo (`enteredBib`), např. neznámé číslo (`enteredUnknown`), aby obsluha věděla,
+ * co zadala. `expectDuplicate` = číslo už na stanovišti je (zapíše se bez dotazu).
  */
 export function addPunch(
   state: QueueState,
-  input: { split: string; bib: number | null; punchedAt: number },
+  input: {
+    split: string;
+    bib: number | null;
+    punchedAt: number;
+    enteredBib?: number;
+    enteredUnknown?: boolean;
+    expectDuplicate?: boolean;
+  },
   newId: IdFactory,
 ): QueueState {
   const id = newId();
   const stampKey = input.bib === null ? newId() : undefined;
+  const entered = input.bib === null ? input.enteredBib : undefined;
   const record: SplitRecord = {
     id,
     currentKey: id,
@@ -71,19 +95,13 @@ export function addPunch(
     punchedAt: input.punchedAt,
     state: input.bib === null ? "draft" : "pending",
     ...(stampKey ? { stampKey } : {}),
+    ...(entered !== undefined ? { enteredBib: entered } : {}),
+    ...(entered !== undefined && input.enteredUnknown ? { enteredUnknown: true } : {}),
+    ...(input.bib !== null && input.expectDuplicate ? { dupHint: true } : {}),
   };
   const outbox =
     input.bib === null
-      ? [
-          ...state.outbox,
-          {
-            action: "stamp" as const,
-            id: stampKey!,
-            split: input.split,
-            punchedAt: input.punchedAt,
-            attempts: 0,
-          },
-        ]
+      ? [...state.outbox, stampOp(stampKey!, input.split, input.punchedAt, entered)]
       : [
           ...state.outbox,
           {
@@ -96,6 +114,17 @@ export function addPunch(
           },
         ];
   return { ...state, records: trim([record, ...state.records]), outbox, nextAttemptAt: 0 };
+}
+
+function stampOp(id: string, split: string, punchedAt: number, entered?: number): OutboxOp {
+  return {
+    action: "stamp",
+    id,
+    split,
+    punchedAt,
+    ...(entered !== undefined ? { entered } : {}),
+    attempts: 0,
+  };
 }
 
 /** Už zapsané (a nesmazané) číslo na stanovišti – pro varování před dvojím zápisem. */
@@ -156,6 +185,8 @@ export function correctBib(
         bib,
         state: "pending",
         stampKey: settled.stamp ?? undefined,
+        enteredBib: undefined,
+        enteredUnknown: undefined,
       })),
       outbox: [
         ...settled.outbox,
@@ -368,6 +399,69 @@ export function resolveDuplicateRecord(
   };
 }
 
+/**
+ * „Na razítko (?)“: průběh (čas) zůstane, číslo se uvolní. Funguje pro každý zápis s číslem
+ * (uložený, čekající, duplicitu, odmítnutý, neznámé číslo): původní zápis se smaže (uvolní číslo
+ * i oficiální čas v `mcvv_split`) a stejným okamžikem se otevře razítko bez čísla (díra), které
+ * si pamatuje, jaké číslo to bylo. Obě operace jdou frontou za sebou, takže nic neztratí
+ * ani výpadek signálu.
+ */
+export function toStamp(
+  state: QueueState,
+  recordId: string,
+  newId: IdFactory,
+  inFlight: ReadonlySet<string> = new Set(),
+): QueueState {
+  const record = state.records.find((r) => r.id === recordId);
+  if (!record || record.bib === null || record.state === "draft" || record.state === "deleted") {
+    return state;
+  }
+  const deleted = deleteRecord(state, recordId, newId, inFlight);
+  return reopenAsStamp(deleted, record, record.bib, newId, record.enteredUnknown);
+}
+
+/**
+ * „Vrátit“ smazaný zápis (pro případ omylu): vrací se jako razítko `?` se stejným časem
+ * průběhu, ne jako číslo – obsluha ho doplní ve frontě.
+ */
+export function restoreDeleted(state: QueueState, recordId: string, newId: IdFactory): QueueState {
+  const record = state.records.find((r) => r.id === recordId);
+  if (!record || record.state !== "deleted") return state;
+  return reopenAsStamp(state, record, record.bib ?? record.enteredBib ?? null, newId);
+}
+
+function reopenAsStamp(
+  state: QueueState,
+  record: SplitRecord,
+  entered: number | null,
+  newId: IdFactory,
+  unknown?: boolean,
+): QueueState {
+  const stampKey = newId();
+  return {
+    ...state,
+    records: updateRecord(state, record.id, (r) => ({
+      ...r,
+      bib: null,
+      state: "draft",
+      // nový klíč: původní už server zná (zápis, smazání), doplnění čísla musí být nový `create`
+      currentKey: newId(),
+      stampKey,
+      time: undefined,
+      existingTime: undefined,
+      note: undefined,
+      dupHint: undefined,
+      enteredBib: entered ?? undefined,
+      enteredUnknown: entered !== null && unknown ? true : undefined,
+    })),
+    outbox: [
+      ...state.outbox,
+      stampOp(stampKey, record.split, record.punchedAt, entered ?? undefined),
+    ],
+    nextAttemptAt: 0,
+  };
+}
+
 export type ServerResult = {
   id: string;
   outcome: string;
@@ -396,19 +490,28 @@ function stateFromOutcome(outcome: string): RecordState {
 }
 
 /** Potvrzení ze serveru: odebere operace z outboxu a promítne výsledek do řádků. */
-function asHole(record: SplitRecord, stampKey: string, note?: string): SplitRecord {
+function asHole(record: SplitRecord, stampKey: string, newKey: string, note?: string): SplitRecord {
   return {
     ...record,
     bib: null,
     state: "draft",
     stampKey,
+    // Klíč původní operace už server zná (zápis / rozhodnutí o duplicitě). Doplnění čísla
+    // k díře musí jít pod novým klíčem, jinak by server vrátil jen uloženou odpověď „díra“.
+    currentKey: newKey,
     time: undefined,
     existingTime: undefined,
+    dupHint: undefined,
+    enteredBib: record.bib ?? record.enteredBib,
     note,
   };
 }
 
-export function applyAck(state: QueueState, results: ServerResult[]): QueueState {
+export function applyAck(
+  state: QueueState,
+  results: ServerResult[],
+  newId: IdFactory = randomId,
+): QueueState {
   const byId = new Map(results.map((result) => [result.id, result]));
   const released = new Map<string, ServerResult>();
   for (const result of results) {
@@ -419,7 +522,7 @@ export function applyAck(state: QueueState, results: ServerResult[]): QueueState
     const result = byId.get(record.currentKey);
     if (result && record.state !== "deleted") {
       if (result.outcome === "hole" && result.stampKey) {
-        return asHole(record, result.stampKey, result.note);
+        return asHole(record, result.stampKey, newId(), result.note);
       }
       return {
         ...record,
@@ -427,12 +530,13 @@ export function applyAck(state: QueueState, results: ServerResult[]): QueueState
         time: result.time ?? record.time,
         existingTime: result.existingTime,
         note: result.note,
+        dupHint: undefined,
       };
     }
     const rel = released.get(record.id) ?? released.get(record.currentKey);
     if (rel?.stampKey && record.state !== "deleted" && rel.outcome === "applied") {
       // ✓: původní oficiální zápis na tomhle zařízení uvolníme na díru.
-      return asHole(record, rel.stampKey, rel.note);
+      return asHole(record, rel.stampKey, newId(), rel.note);
     }
     return record;
   });

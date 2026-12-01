@@ -11,7 +11,13 @@ import { changeStartCorridor, changeUserRoles } from "@/lib/admin/users";
 import { isRoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { isUserRole, USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import { isStaffRoleCode, STAFF_ROLES, type StaffRole } from "@/lib/auth/staff-roles";
-import { parseUserRoleFilter, userRoleFilterWhere } from "@/lib/admin/users-filter";
+import {
+  parseUnlinkedUsersFilter,
+  parseUserRoleFilter,
+  userRoleFilterWhere,
+  userUnlinkedFilterWhere,
+  usersListFilterQuery,
+} from "@/lib/admin/users-filter";
 import { countPendingRunnerClaims, loadSuggestedRunnersByEmails } from "@/lib/account/runner-link";
 import { McvvAdminUserRunnerAssign } from "@/components/organisms/mcvv-admin-user-runner-assign";
 import { currentRaceYear } from "@/lib/entries/year";
@@ -39,6 +45,8 @@ type SearchParams = {
   nahled?: string;
   assigned?: string;
   cleared?: string;
+  /** `nesparovano=1` – jen účty bez přiřazeného běžce. */
+  nesparovano?: string;
 };
 
 type PageProps = Readonly<{
@@ -78,43 +86,50 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
   const verifiedFilter = sp.overeno === "ano" || sp.overeno === "ne" ? sp.overeno : undefined;
   const q = (sp.q ?? "").trim().slice(0, 80);
   const page = Math.max(1, Number.parseInt(sp.strana ?? "", 10) || 1);
+  const unlinkedOnly = parseUnlinkedUsersFilter(sp.nesparovano);
 
-  const where: Prisma.UserWhereInput = {
+  const baseWhere: Prisma.UserWhereInput = {
     ...(userRoleFilterWhere(roleFilter) as Prisma.UserWhereInput),
     ...(verifiedFilter === "ano" ? { emailVerified: { not: null } } : {}),
     ...(verifiedFilter === "ne" ? { emailVerified: null } : {}),
     ...(q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }] } : {}),
   };
+  const where: Prisma.UserWhereInput = {
+    ...baseWhere,
+    ...userUnlinkedFilterWhere(unlinkedOnly),
+  };
 
-  const [total, users, roleCounts, audit, raceCtx, pendingClaims] = await Promise.all([
-    prisma.user.count({ where }),
-    prisma.user.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        clubName: true,
-        role: true,
-        startCorridor: true,
-        emailVerified: true,
-        createdAt: true,
-        runnerId: true,
-        requestedRunnerId: true,
-      },
-    }),
-    prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
-    prisma.auditLog.findMany({
-      where: { action: "user.role_change" },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-    }),
-    getRaceContext(),
-    countPendingRunnerClaims(),
-  ]);
+  const [total, unlinkedCount, users, roleCounts, audit, raceCtx, pendingClaims] =
+    await Promise.all([
+      prisma.user.count({ where }),
+      prisma.user.count({ where: { ...baseWhere, runnerId: null } }),
+      prisma.user.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          clubName: true,
+          role: true,
+          startCorridor: true,
+          emailVerified: true,
+          createdAt: true,
+          runnerId: true,
+          requestedRunnerId: true,
+        },
+      }),
+      prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
+      prisma.auditLog.findMany({
+        where: { action: "user.role_change" },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+      getRaceContext(),
+      countPendingRunnerClaims(),
+    ]);
   const secondStartFrom = raceCtx.secondStartFrom;
   const corridorSavedId = Number.parseInt(sp.corridor ?? "", 10);
   const emails = users.map((user) => user.email);
@@ -152,12 +167,19 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     assignHint: copy("linkAssignHint"),
     assignFromEntries: copy("linkAssignFromEntries"),
     assignEmpty: copy("linkAssignEmpty"),
-    assignManual: copy("linkAssignManual"),
     assign: copy("linkAssign"),
     assignMore: copy("linkAssignMore"),
     yearClub: (year: number, club: string | null) =>
       copy("linkYearClub", { year, club: club ? ` · ${club}` : "" }),
     requested: copy("linkRequested"),
+    search: {
+      label: copy("linkAssignManual"),
+      placeholder: copy("linkAssignSearchPlaceholder"),
+      empty: copy("linkAssignSearchEmpty"),
+      needQuery: copy("linkAssignNeedQuery"),
+      born: copy("linkAssignBorn"),
+      club: copy("linkAssignClub"),
+    },
   };
   const roles = (access.v2 ? STAFF_ROLES : USER_ROLES).map((role) => ({
     value: role,
@@ -172,15 +194,21 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     return grants.map((role) => copy(`staffRole_${role}`)).join(", ");
   };
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filterQuery: Record<string, string> = {
-    ...(roleFilter ? { role: roleFilter.role } : {}),
-    ...(verifiedFilter ? { overeno: verifiedFilter } : {}),
-    ...(q ? { q } : {}),
-  };
-  const back = new URLSearchParams({
-    ...filterQuery,
-    ...(page > 1 ? { strana: String(page) } : {}),
-  }).toString();
+  const filterQuery = usersListFilterQuery({
+    role: roleFilter?.role,
+    overeno: verifiedFilter,
+    q: q || undefined,
+    unlinkedOnly,
+  });
+  const back = new URLSearchParams(
+    usersListFilterQuery({
+      role: roleFilter?.role,
+      overeno: verifiedFilter,
+      q: q || undefined,
+      unlinkedOnly,
+      page,
+    }),
+  ).toString();
   const savedId = Number.parseInt(sp.saved ?? "", 10);
   const assignedId = Number.parseInt(sp.assigned ?? "", 10);
   const clearedId = Number.parseInt(sp.cleared ?? "", 10);
@@ -314,12 +342,37 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
               className="h-10 w-64 border border-race-line bg-race-surface px-2"
             />
           </label>
+          <label className="flex h-10 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="nesparovano"
+              value="1"
+              defaultChecked={unlinkedOnly}
+              className="size-4 accent-race-accent"
+              data-testid="users-unlinked-filter"
+            />
+            {copy("filterUnlinked")}
+          </label>
           <Button type="submit" variant="outline" className="h-10 border-race-line bg-race-surface">
             {copy("filter")}
           </Button>
         </form>
 
         <p className="mt-4 text-sm text-race-muted">{copy("total", { count: total })}</p>
+        {unlinkedCount > 0 && !unlinkedOnly ? (
+          <p className="mt-1 text-sm text-race-muted" data-testid="users-unlinked-summary">
+            {copy("unlinkedCount", { count: unlinkedCount })}{" "}
+            <Link
+              href={{
+                pathname: "/admin/uzivatele",
+                query: { ...filterQuery, nesparovano: "1" },
+              }}
+              className="font-medium text-race-accent hover:underline"
+            >
+              {copy("showUnlinked")}
+            </Link>
+          </p>
+        ) : null}
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[68rem] border-collapse text-left text-sm">
             <thead>

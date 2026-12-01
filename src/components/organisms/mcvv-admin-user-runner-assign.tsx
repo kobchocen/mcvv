@@ -1,6 +1,10 @@
 import { Link2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  McvvAdminRunnerAutocomplete,
+  type McvvAdminRunnerAutocompleteCopy,
+} from "@/components/organisms/mcvv-admin-runner-autocomplete";
 import { assignUserRunnerAction } from "@/lib/admin/runner-link-actions";
 import { withRequestedRunner, type SuggestedLinkRunner } from "@/lib/admin/account-link-status";
 import { Link } from "@/i18n/routing";
@@ -9,11 +13,11 @@ export type McvvAdminUserRunnerAssignCopy = {
   assignHint: string;
   assignFromEntries: string;
   assignEmpty: string;
-  assignManual: string;
   assign: string;
   assignMore: string;
   yearClub: (year: number, club: string | null) => string;
   requested: string;
+  search: McvvAdminRunnerAutocompleteCopy;
 };
 
 type Props = Readonly<{
@@ -27,7 +31,7 @@ type Props = Readonly<{
 
 /**
  * Kompaktní nabídka spárování účtu s běžcem z přihlášek (jeden klik)
- * a ručním ID jako zálohou.
+ * a našeptávačem jména / ID jako zálohou.
  */
 export function McvvAdminUserRunnerAssign({
   userId,
@@ -44,7 +48,7 @@ export function McvvAdminUserRunnerAssign({
         <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
         {copy.assignHint}
       </summary>
-      <div className="mt-2 min-w-[16rem] max-w-xs rounded-md border border-race-line bg-race-surface p-3 shadow-sm">
+      <div className="mt-2 min-w-[16rem] max-w-xs overflow-visible rounded-md border border-race-line bg-race-surface p-3 shadow-sm">
         <p className="text-xs font-semibold text-race-muted">{copy.assignFromEntries}</p>
         {runners.length === 0 ? (
           <p className="mt-2 text-xs text-race-muted">{copy.assignEmpty}</p>
@@ -84,16 +88,7 @@ export function McvvAdminUserRunnerAssign({
           <input type="hidden" name="userId" value={userId} />
           {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
           {back ? <input type="hidden" name="back" value={back} /> : null}
-          <label className="grid gap-1 text-xs">
-            <span className="text-race-muted">{copy.assignManual}</span>
-            <input
-              name="runnerId"
-              required
-              maxLength={8}
-              pattern="[0-9]{8}"
-              className="h-8 border border-race-line bg-background px-2 font-mono"
-            />
-          </label>
+          <McvvAdminRunnerAutocomplete compact required copy={copy.search} />
           <Button
             type="submit"
             variant="outline"

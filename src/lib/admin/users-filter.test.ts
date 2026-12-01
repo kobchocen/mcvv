@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { parseUserRoleFilter, userRoleFilterWhere } from "./users-filter";
+import {
+  parseUnlinkedUsersFilter,
+  parseUserRoleFilter,
+  userRoleFilterWhere,
+  userUnlinkedFilterWhere,
+  usersListFilterQuery,
+} from "./users-filter";
 
 describe("parseUserRoleFilter", () => {
   it("in v2 accepts staff grants including roles without a legacy column", () => {
@@ -30,5 +36,42 @@ describe("userRoleFilterWhere", () => {
     });
     assert.deepEqual(userRoleFilterWhere({ mode: "legacy", role: "starter" }), { role: "starter" });
     assert.deepEqual(userRoleFilterWhere(undefined), {});
+  });
+});
+
+describe("parseUnlinkedUsersFilter", () => {
+  it("zapne se jen při nesparovano=1", () => {
+    assert.equal(parseUnlinkedUsersFilter("1"), true);
+    assert.equal(parseUnlinkedUsersFilter("0"), false);
+    assert.equal(parseUnlinkedUsersFilter("ano"), false);
+    assert.equal(parseUnlinkedUsersFilter(undefined), false);
+    assert.equal(parseUnlinkedUsersFilter(""), false);
+  });
+});
+
+describe("userUnlinkedFilterWhere", () => {
+  it("omezí výběr na účty bez runnerId", () => {
+    assert.deepEqual(userUnlinkedFilterWhere(true), { runnerId: null });
+    assert.deepEqual(userUnlinkedFilterWhere(false), {});
+  });
+});
+
+describe("usersListFilterQuery", () => {
+  it("zachová ostatní filtry a přidá nesparovano=1", () => {
+    assert.deepEqual(
+      usersListFilterQuery({
+        role: "user",
+        overeno: "ano",
+        q: "novak",
+        unlinkedOnly: true,
+        page: 3,
+      }),
+      { role: "user", overeno: "ano", q: "novak", nesparovano: "1", strana: "3" },
+    );
+  });
+
+  it("vynechá prázdné filtry a první stránku", () => {
+    assert.deepEqual(usersListFilterQuery({ unlinkedOnly: false, page: 1 }), {});
+    assert.deepEqual(usersListFilterQuery({ q: "pavel", unlinkedOnly: false }), { q: "pavel" });
   });
 });

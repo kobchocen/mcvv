@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Button } from "@/components/ui/button";
 import { PendingSubmitButton } from "@/components/molecules/pending-submit-button";
+import { McvvAdminRunnerAutocomplete } from "@/components/organisms/mcvv-admin-runner-autocomplete";
 import {
   applyAutoPairAction,
   approveRunnerClaimAction,
@@ -352,16 +353,17 @@ async function ManualAssignForm({
             emptyLabel={copy("linkManualUserEmpty")}
           />
         </label>
-        <label className="grid gap-1 text-sm">
-          <span className="text-race-muted">{copy("linkManualRunner")}</span>
-          <input
-            name="runnerId"
-            required
-            maxLength={8}
-            pattern="[0-9]{8}"
-            className="h-10 border border-race-line bg-race-surface px-2 font-mono"
-          />
-        </label>
+        <McvvAdminRunnerAutocomplete
+          required
+          copy={{
+            label: copy("linkManualRunner"),
+            placeholder: copy("linkAssignSearchPlaceholder"),
+            empty: copy("linkAssignSearchEmpty"),
+            needQuery: copy("linkAssignNeedQuery"),
+            born: copy("linkAssignBorn"),
+            club: copy("linkAssignClub"),
+          }}
+        />
         <Button
           type="submit"
           variant="outline"

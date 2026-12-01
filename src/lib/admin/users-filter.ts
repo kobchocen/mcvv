@@ -23,3 +23,34 @@ export function userRoleFilterWhere(filter: UserRoleFilter | undefined): Record<
     roleGrants: { some: { role: filter.role } },
   };
 }
+
+/** `nesparovano=1` – jen účty bez přiřazeného běžce (`runnerId === null`). */
+export function parseUnlinkedUsersFilter(value: unknown): boolean {
+  return value === "1";
+}
+
+export function userUnlinkedFilterWhere(
+  unlinkedOnly: boolean,
+): { runnerId: null } | Record<string, never> {
+  return unlinkedOnly ? { runnerId: null } : {};
+}
+
+/**
+ * Query parametry filtrů seznamu uživatelů (bez flash zpráv).
+ * `page` se přidá jen když je větší než 1.
+ */
+export function usersListFilterQuery(input: {
+  role?: string;
+  overeno?: string;
+  q?: string;
+  unlinkedOnly?: boolean;
+  page?: number;
+}): Record<string, string> {
+  const query: Record<string, string> = {};
+  if (input.role) query.role = input.role;
+  if (input.overeno) query.overeno = input.overeno;
+  if (input.q) query.q = input.q;
+  if (input.unlinkedOnly) query.nesparovano = "1";
+  if (input.page && input.page > 1) query.strana = String(input.page);
+  return query;
+}

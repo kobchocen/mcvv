@@ -161,6 +161,9 @@ export type AuditAction =
   // Spec. start běžce (pořadatel / brzy / pozdě / spolu s), cíl `startlist:<rok>/<bezec>`.
   | "startlist.special_set"
   | "startlist.special_cleared"
+  // E-maily ze startovní listiny: ostrá fronta a testovací náhled adminovi.
+  | "startlist.emails_queued"
+  | "startlist.email_previewed"
   // Partneři (#107), cíl `partner:<id>`. Smazání = deaktivace (řádek zůstává).
   | "partner.created"
   | "partner.updated"

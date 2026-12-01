@@ -9,7 +9,7 @@ export type McvvFooterProps = {
   content: Pick<McvvHomepageContent, "brand" | "footer">;
 };
 
-export type McvvFooterSocialId = "instagram" | "x";
+export type McvvFooterSocialId = "instagram" | "x" | "strava";
 
 function isExternalHref(href: string): boolean {
   return href.startsWith("http://") || href.startsWith("https://");
@@ -55,6 +55,13 @@ function SocialIcon({ id }: { id: McvvFooterSocialId }) {
         <rect x="3" y="3" width="18" height="18" rx="5" />
         <circle cx="12" cy="12" r="4" />
         <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  if (id === "strava") {
+    return (
+      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="currentColor" aria-hidden="true">
+        <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
       </svg>
     );
   }

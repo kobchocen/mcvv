@@ -93,6 +93,18 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
             {t("heading", { year: state.year })}
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted">{t("intro")}</p>
+          <p className="mt-4">
+            <Link
+              href={{
+                pathname: "/admin/den-zavodu/vysledky/emaily",
+                query: { rok: String(state.year) },
+              }}
+              className="inline-flex h-10 items-center border border-race-line px-4 font-display text-sm font-semibold text-foreground hover:border-race-accent hover:text-race-accent"
+              data-testid="official-results-emails"
+            >
+              {t("emailsLink")}
+            </Link>
+          </p>
           {state.testRunId != null ? (
             <p
               className="mt-3 max-w-3xl border border-amber-500/60 p-3 text-sm"

@@ -14,6 +14,7 @@ import {
   otherStationPending,
   rejectFinishBatch,
   reviveFinishQueue,
+  finishQueueKey,
   scheduleFinishRetry,
   toFinishOp,
 } from "./finish-queue-core";
@@ -220,4 +221,11 @@ test("queuedAt is stored locally and stripped from the batch sent to the server"
     outbox: [{ kind: "bib", id: q.records[0]!.id, at: T, bib: 12 }],
   });
   assert.equal(legacy.outbox[0]!.queuedAt, undefined);
+});
+
+test("finishQueueKey is backward compatible and appends a session tag in test mode", () => {
+  assert.equal(finishQueueKey(2026, 7, "watch"), "finish:watch:2026:7");
+  assert.equal(finishQueueKey(2026, 7, "bibs", null), "finish:bibs:2026:7");
+  assert.equal(finishQueueKey(9026, 7, "watch", "42"), "finish:watch:9026:7:42");
+  assert.equal(finishQueueKey(9026, 7, "bibs", "42"), "finish:bibs:9026:7:42");
 });

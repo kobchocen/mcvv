@@ -282,13 +282,22 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
             <h1 className="font-display text-3xl font-bold text-foreground dark:text-white">
               {t("title", { year })}
             </h1>
-            <a
-              href={`/api/admin/startovka/pdf?rok=${year}&lang=${locale}`}
-              className="inline-flex h-10 items-center bg-race-accent-solid px-4 font-display text-sm font-semibold text-white hover:bg-race-accent-solid-hover"
-              data-testid="startlist-pdf"
-            >
-              {t("pdf")}
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={{ pathname: "/admin/startovka/emaily", query: { rok: String(year) } }}
+                className="inline-flex h-10 items-center border border-race-line px-4 font-display text-sm font-semibold text-foreground hover:border-race-accent hover:text-race-accent"
+                data-testid="startlist-emails"
+              >
+                {t("emailsLink")}
+              </Link>
+              <a
+                href={`/api/admin/startovka/pdf?rok=${year}&lang=${locale}`}
+                className="inline-flex h-10 items-center bg-race-accent-solid px-4 font-display text-sm font-semibold text-white hover:bg-race-accent-solid-hover"
+                data-testid="startlist-pdf"
+              >
+                {t("pdf")}
+              </a>
+            </div>
           </div>
           <p className="mt-3 flex flex-wrap gap-3 text-sm">
             {yearLinks.map((value) => (

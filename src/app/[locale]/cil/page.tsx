@@ -61,6 +61,7 @@ export default async function FinishPage({ params, searchParams }: PageProps) {
       <McvvTestRunBanner locale={locale} />
       <McvvFinishClient
         year={ctx.year}
+        testRunId={ctx.testRunId}
         userId={session.id}
         userName={session.name}
         locale={locale}

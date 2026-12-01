@@ -57,6 +57,14 @@ export type AuditAction =
   // detail = id a jméno běžce. Jen preference účtu, mimo denní souhrn změn přihlášek.
   | "account.quick_hidden"
   | "account.quick_restored"
+  // Propojení účtu s ID běžce (žádost, schválení, ruční správa, auto-spárování).
+  | "user.runner_claimed"
+  | "user.runner_claim_cancelled"
+  | "user.runner_link_approved"
+  | "user.runner_link_rejected"
+  | "user.runner_link_set"
+  | "user.runner_link_cleared"
+  | "user.runner_auto_paired"
   // Závodní kancelář (#207): prodejky a ceník. Spárování z Fio je v mcvv_bank_tx (bez auditu).
   | "sale.created"
   | "sale.paid_cash"
@@ -153,6 +161,14 @@ export type AuditAction =
   // Spec. start běžce (pořadatel / brzy / pozdě / spolu s), cíl `startlist:<rok>/<bezec>`.
   | "startlist.special_set"
   | "startlist.special_cleared"
+  // E-maily ze startovní listiny: ostrá fronta a testovací náhled adminovi.
+  | "startlist.emails_queued"
+  | "startlist.email_previewed"
+  // Oficiální výsledkové e-maily a e-maily fotogalerie: ostrá fronta a náhled adminovi.
+  | "results.emails_queued"
+  | "results.email_previewed"
+  | "photos.emails_queued"
+  | "photos.email_previewed"
   // Partneři (#107), cíl `partner:<id>`. Smazání = deaktivace (řádek zůstává).
   | "partner.created"
   | "partner.updated"

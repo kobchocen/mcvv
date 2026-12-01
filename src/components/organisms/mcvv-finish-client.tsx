@@ -54,7 +54,13 @@ import {
   typedFinishBib,
 } from "@/lib/live/finish-layout";
 import { clockSample, pickOffset } from "@/lib/live/queue-core";
-import { loadValue, saveValue } from "@/lib/live/queue-store";
+import {
+  finishTestStorageFamilies,
+  loadValue,
+  purgeStaleTestStorage,
+  saveValue,
+  testRunSessionTag,
+} from "@/lib/live/queue-store";
 import {
   evaluateStaleFinishOutbox,
   finishQueueAgeParts,
@@ -63,6 +69,8 @@ import {
 
 type Props = {
   year: number;
+  /** ID běžícího testu (9026); mimo test nedefinované. */
+  testRunId?: number;
   userId: number;
   userName: string;
   locale: string;
@@ -110,8 +118,17 @@ function staleQueueAgeLabel(
  * doběhu). Fronta v zařízení přežije výpadek sítě i zavření prohlížeče a dosynchronizuje se;
  * čas zařízení se koriguje proti serveru stejně jako na mezičasech.
  */
-export function McvvFinishClient({ year, userId, userName, locale, lockedKind, canSwitch }: Props) {
+export function McvvFinishClient({
+  year,
+  testRunId,
+  userId,
+  userName,
+  locale,
+  lockedKind,
+  canSwitch,
+}: Props) {
   const t = useTranslations("Finish");
+  const sessionTag = testRunSessionTag(testRunId);
   const [chosenKind, setChosenKind] = useState<StationKind>(lockedKind ?? "watch");
   const kind = lockedKind ?? chosenKind;
   const kindRef = useRef<StationKind>("watch");
@@ -157,9 +174,9 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
       const next = update(queuesRef.current[station]);
       queuesRef.current = { ...queuesRef.current, [station]: next };
       setQueuesState(queuesRef.current);
-      void saveValue(finishQueueKey(year, userId, station), next);
+      void saveValue(finishQueueKey(year, userId, station, sessionTag), next);
     },
-    [year, userId],
+    [year, userId, sessionTag],
   );
 
   useEffect(() => {
@@ -206,9 +223,15 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      await purgeStaleTestStorage({
+        year,
+        sessionTag,
+        families: finishTestStorageFamilies(userId),
+      });
+      if (cancelled) return;
       const [watch, bibs] = await Promise.all(
         FINISH_STATIONS.map(async (station) =>
-          reviveFinishQueue(await loadValue(finishQueueKey(year, userId, station))),
+          reviveFinishQueue(await loadValue(finishQueueKey(year, userId, station, sessionTag))),
         ),
       );
       if (cancelled) return;
@@ -220,7 +243,7 @@ export function McvvFinishClient({ year, userId, userName, locale, lockedKind, c
     return () => {
       cancelled = true;
     };
-  }, [year, userId]);
+  }, [year, userId, sessionTag]);
 
   // service worker – stránka cíle se otevře i bez signálu (#366), API se necachuje
   useEffect(() => {

@@ -13,7 +13,7 @@ import {
   parseTombolaSeed,
   tombolaClubs,
 } from "@/lib/raceday/tombola-core";
-import { redirect, type Locale } from "@/i18n/routing";
+import { Link, redirect, type Locale } from "@/i18n/routing";
 
 type SearchParams = {
   rok?: string;
@@ -92,6 +92,15 @@ export default async function AfterRacePage({ params, searchParams }: PageProps)
           {t("heading", { year })}
         </h1>
         <p className="mt-3 max-w-3xl text-sm text-race-muted">{t("intro")}</p>
+        <p className="mt-4">
+          <Link
+            href={{ pathname: "/admin/po-zavode/emaily", query: { rok: String(year) } }}
+            className="inline-flex h-10 items-center border border-race-line px-4 font-display text-sm font-semibold text-foreground hover:border-race-accent hover:text-race-accent"
+            data-testid="gallery-emails"
+          >
+            {t("emailsLink")}
+          </Link>
+        </p>
 
         <section className="mt-8 border border-race-line/55 bg-race-surface p-5 print:hidden">
           <h2 className="font-display text-xl font-semibold">{t("tombola")}</h2>

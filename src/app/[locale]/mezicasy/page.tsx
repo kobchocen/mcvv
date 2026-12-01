@@ -121,6 +121,7 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
         initialField={field.counts}
         initialBibs={field.bibs}
         year={ctx.year}
+        testRunId={ctx.testRunId}
         userId={session.id}
         zeroIso={ctx.zero.toISOString()}
         intervalS={ctx.intervalS}

@@ -16,6 +16,7 @@ import { defaultPins, storedPins } from "@/lib/admin/pins";
 import { navTree, visibleSectionsBy } from "@/lib/admin/sections";
 import { finishStationAccess } from "@/lib/live/finish-access";
 import { expandFinishPins, isFinishNavId, withFinishStations } from "@/lib/live/finish-links";
+import { countPendingRunnerClaims } from "@/lib/account/runner-link";
 import { staffUnreadCount } from "@/lib/messages/store";
 import { withFooterYear, type McvvHomepageContent } from "@/components/templates";
 import { prisma } from "@/lib/db/client";
@@ -51,6 +52,9 @@ export default async function AdminLayout({ children, params }: LayoutProps) {
   const unreadMessages = can(access, "messages", "read")
     ? await staffUnreadCount().catch(() => 0)
     : 0;
+  const pendingRunnerClaims = can(access, "users", "read")
+    ? await countPendingRunnerClaims().catch(() => 0)
+    : 0;
   // Flag vypnutý: can() = dnešní predikáty rolí, navigace je stejná jako dřív.
   // Editor oprávnění (P8) jen při zapnutém přepínači.
   // Stanice v cíli: odkaz Cíl – stopky / Cíl – čísla jen pro stanici, kterou účet smí.
@@ -66,6 +70,7 @@ export default async function AdminLayout({ children, params }: LayoutProps) {
   );
   const groups = navTree(visible, (key) => navCopy(key), {
     unreadMessages,
+    pendingRunnerClaims,
   });
   // Připnuté (P6): jen při zapnutém permissions.v2, jinak panel beze změny.
   let pins: string[] | null = null;

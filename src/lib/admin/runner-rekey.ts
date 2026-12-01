@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import { moveUserRunnerLinks } from "@/lib/account/runner-link-move";
 import { moveQuickHidden } from "@/lib/entries/quick-hidden-move";
 
 import {
@@ -235,6 +236,8 @@ export async function applySexChange(
       };
       // Skrytí v rychlé nabídce účtů (MD-31) jdou s běžcem na nové id (mimo počty v auditu).
       await moveQuickHidden(tx, oldId, newId);
+      // Propojení účtu s ID běžce jde s novým id.
+      await moveUserRunnerLinks(tx, oldId, newId);
       for (const line of plan.lines) {
         if (!line.newCategory) continue;
         await tx.registrationLine.update({

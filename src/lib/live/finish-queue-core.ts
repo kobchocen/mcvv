@@ -7,6 +7,7 @@
  * `queuedAt` je jen v zařízení (kdy položka do fronty přibyla); na server se neposílá.
  */
 import { FINISH_BIB_MAX, type FinishOp, type FinishOpResult } from "./finish-core";
+import { withSessionTag } from "./queue-store-core";
 
 export type StationKind = "watch" | "bibs";
 
@@ -272,6 +273,11 @@ export function otherStationPending(
   return count > 0 ? { station, count } : null;
 }
 
-export function finishQueueKey(year: number, userId: number, kind: StationKind): string {
-  return `finish:${kind}:${year}:${userId}`;
+export function finishQueueKey(
+  year: number,
+  userId: number,
+  kind: StationKind,
+  sessionTag?: string | null,
+): string {
+  return withSessionTag(`finish:${kind}:${year}:${userId}`, sessionTag);
 }

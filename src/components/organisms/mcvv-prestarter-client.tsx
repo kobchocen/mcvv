@@ -33,7 +33,15 @@ import {
 } from "@/lib/live/starter-core";
 import { DEFAULT_START_INTERVAL_S } from "@/lib/live/start-time";
 import { formatStartCountdown, isLongCountdown } from "@/lib/live/start-countdown";
-import { loadValue, saveValue } from "@/lib/live/queue-store";
+import {
+  livePendingKey,
+  liveSnapKey,
+  loadValue,
+  purgeStaleTestStorage,
+  saveValue,
+  startScreenTestStorageFamilies,
+  testRunSessionTag,
+} from "@/lib/live/queue-store";
 
 import styles from "./mcvv-prestarter-client.module.css";
 
@@ -50,6 +58,9 @@ const TOAST_MS = 2200;
 const CORRIDOR_KEY = "mcvv-prestarter-corridor";
 
 type Props = Readonly<{
+  year: number;
+  /** ID běžícího testu (9026); mimo test nedefinované. */
+  testRunId?: number;
   userId: number;
   initialCorridor: Corridor;
   canSwitch: boolean;
@@ -88,8 +99,17 @@ function fold(value: string): string {
  * startér – platí pozdější ťuknutí), box Neodstartovali s pozdním startem a celá startovka
  * s hledáním. Hodiny, offline fronta ťuknutí a startovka v IndexedDB jako u startéra.
  */
-export function McvvPrestarterClient({ userId, initialCorridor, canSwitch, locale }: Props) {
+export function McvvPrestarterClient({
+  year,
+  testRunId,
+  userId,
+  initialCorridor,
+  canSwitch,
+  locale,
+}: Props) {
   const t = useTranslations("Prestarter");
+  const sessionTag = testRunSessionTag(testRunId);
+  const pendingKey = livePendingKey("prestarter", year, userId, sessionTag);
   const [corridor, setCorridor] = useState<Corridor>(initialCorridor);
   const [rawSnapshot, setSnapshot] = useState<Snapshot | null>(null);
   // Jen startovka koridoru ze štítku – zastaralá odpověď jiného koridoru se nezobrazí.
@@ -137,10 +157,17 @@ export function McvvPrestarterClient({ userId, initialCorridor, canSwitch, local
         : NaN;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage on mount
     if (stored === 1 || stored === 2) setCorridor(stored);
-    void Promise.all([
-      loadValue<PendingAction[]>(`prestarter:pending:${userId}`),
-      loadValue<ClockState>("prestarter:clock"),
-    ]).then(([queue, savedClock]) => {
+    void (async () => {
+      await purgeStaleTestStorage({
+        year,
+        sessionTag,
+        families: startScreenTestStorageFamilies("prestarter", userId),
+      });
+      if (cancelled) return;
+      const [queue, savedClock] = await Promise.all([
+        loadValue<PendingAction[]>(pendingKey),
+        loadValue<ClockState>("prestarter:clock"),
+      ]);
       if (cancelled) return;
       if (queue?.length) {
         pendingRef.current = queue;
@@ -151,31 +178,33 @@ export function McvvPrestarterClient({ userId, initialCorridor, canSwitch, local
         setClock(savedClock);
       }
       setHydrated(true);
-    });
+    })();
     return () => {
       cancelled = true;
     };
-  }, [userId, canSwitch]);
+  }, [userId, canSwitch, year, sessionTag, pendingKey]);
 
   useEffect(() => {
     let cancelled = false;
     etagRef.current = null;
-    void loadValue<Snapshot>(`prestarter:snap:${corridor}`).then((cached) => {
-      if (cancelled || !cached || cached.corridor !== corridor) return;
-      setSnapshot((current) => snapshotForCorridor(current, corridor) ?? cached);
-    });
+    void loadValue<Snapshot>(liveSnapKey("prestarter", year, corridor, sessionTag)).then(
+      (cached) => {
+        if (cancelled || !cached || cached.corridor !== corridor) return;
+        setSnapshot((current) => snapshotForCorridor(current, corridor) ?? cached);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [corridor]);
+  }, [corridor, year, sessionTag]);
 
   const persistPending = useCallback(
     (next: PendingAction[]) => {
       pendingRef.current = next;
       setPending(next);
-      void saveValue(`prestarter:pending:${userId}`, next);
+      void saveValue(pendingKey, next);
     },
-    [userId],
+    [pendingKey],
   );
 
   // --- service worker (stránka jde otevřít i bez signálu) a wake lock ---
@@ -294,12 +323,12 @@ export function McvvPrestarterClient({ userId, initialCorridor, canSwitch, local
         setOnline(true);
         setSnapshot(data);
         setAcked((list) => list.filter((entry) => entry.ackAt >= startedAt));
-        void saveValue(`prestarter:snap:${data.corridor}`, data);
+        void saveValue(liveSnapKey("prestarter", year, data.corridor, sessionTag), data);
       } catch {
         if (!signal?.aborted) setOnline(false);
       }
     },
-    [corridor],
+    [corridor, year, sessionTag],
   );
 
   useEffect(() => {

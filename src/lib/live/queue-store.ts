@@ -3,9 +3,22 @@
  * Přežije zavření prohlížeče i restart telefonu. Jen pro klientské komponenty.
  */
 import { reviveQueue, type QueueState } from "./queue-core";
+import { staleTestStorageKeys, type TestStorageFamily } from "./queue-store-core";
 
 const DB_NAME = "mcvv-splits";
 const STORE = "kv";
+
+export {
+  finishTestStorageFamilies,
+  livePendingKey,
+  liveSnapKey,
+  queueKey,
+  splitsTestStorageFamilies,
+  staleTestStorageKeys,
+  startScreenTestStorageFamilies,
+  testRunSessionTag,
+  type TestStorageFamily,
+} from "./queue-store-core";
 
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
@@ -24,8 +37,57 @@ function db() {
   return dbPromise;
 }
 
-export function queueKey(year: number, userId: number): string {
-  return `queue:${year}:${userId}`;
+async function listStorageKeys(): Promise<string[]> {
+  const keys = new Set<string>();
+  if (typeof localStorage !== "undefined") {
+    const prefix = `${DB_NAME}:`;
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const raw = localStorage.key(i);
+      if (raw?.startsWith(prefix)) keys.add(raw.slice(prefix.length));
+    }
+  }
+  const database = await db();
+  if (database) {
+    const stored = await new Promise<string[]>((resolve) => {
+      const request = database.transaction(STORE, "readonly").objectStore(STORE).getAllKeys();
+      request.onsuccess = () => resolve((request.result as IDBValidKey[]).map(String));
+      request.onerror = () => resolve([]);
+    });
+    for (const key of stored) keys.add(key);
+  }
+  return [...keys];
+}
+
+export async function deleteValue(key: string): Promise<void> {
+  if (typeof localStorage !== "undefined") localStorage.removeItem(`${DB_NAME}:${key}`);
+  const database = await db();
+  if (!database) return;
+  await new Promise<void>((resolve) => {
+    const tx = database.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+    tx.onabort = () => resolve();
+  });
+}
+
+/**
+ * V testovacím režimu smaže staré klíče stínového ročníku 9026 (včetně legacy
+ * klíče bez session tagu) v IndexedDB i v záložním localStorage. Na ostrý
+ * ročník nikdy nesahá.
+ */
+export async function purgeStaleTestStorage(input: {
+  year: number;
+  sessionTag: string | null;
+  families: readonly TestStorageFamily[];
+}): Promise<void> {
+  const stale = staleTestStorageKeys({
+    existingKeys: await listStorageKeys(),
+    year: input.year,
+    sessionTag: input.sessionTag,
+    families: input.families,
+  });
+  for (const key of stale) await deleteValue(key);
 }
 
 export async function loadValue<T>(key: string): Promise<T | null> {

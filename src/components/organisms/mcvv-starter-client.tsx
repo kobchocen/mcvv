@@ -31,7 +31,15 @@ import {
 } from "@/lib/live/starter-core";
 import { DEFAULT_START_INTERVAL_S } from "@/lib/live/start-time";
 import { formatStartCountdown, isLongCountdown } from "@/lib/live/start-countdown";
-import { loadValue, saveValue } from "@/lib/live/queue-store";
+import {
+  livePendingKey,
+  liveSnapKey,
+  loadValue,
+  purgeStaleTestStorage,
+  saveValue,
+  startScreenTestStorageFamilies,
+  testRunSessionTag,
+} from "@/lib/live/queue-store";
 import {
   nextStarterSoundWhen,
   parseStarterSoundWhen,
@@ -63,6 +71,9 @@ const MUTE_KEY = "mcvv-starter-muted";
 const CORRIDOR_KEY = "mcvv-starter-corridor";
 
 type Props = Readonly<{
+  year: number;
+  /** ID běžícího testu (9026); mimo test nedefinované. */
+  testRunId?: number;
   userId: number;
   initialCorridor: Corridor;
   canSwitch: boolean;
@@ -96,8 +107,17 @@ type ArmedTone =
  * čtyř závodníků koridoru, ťuknutí „na startu“, pruh Nevyběhli, číselník, celá startovka a
  * potvrzení pozdního startu. Funguje i bez signálu (startovka a fronta zápisů v IndexedDB).
  */
-export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }: Props) {
+export function McvvStarterClient({
+  year,
+  testRunId,
+  userId,
+  initialCorridor,
+  canSwitch,
+  locale,
+}: Props) {
   const t = useTranslations("Starter");
+  const sessionTag = testRunSessionTag(testRunId);
+  const pendingKey = livePendingKey("starter", year, userId, sessionTag);
   const [corridor, setCorridor] = useState<Corridor>(initialCorridor);
   const [rawSnapshot, setSnapshot] = useState<Snapshot | null>(null);
   // Jen startovka koridoru ze štítku – zastaralá odpověď jiného koridoru se nezobrazí.
@@ -161,10 +181,17 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
         : "when_due";
     mutedRef.current = initialWhen === "off";
     setSoundWhen(initialWhen);
-    void Promise.all([
-      loadValue<PendingAction[]>(`starter:pending:${userId}`),
-      loadValue<ClockState>("starter:clock"),
-    ]).then(([queue, savedClock]) => {
+    void (async () => {
+      await purgeStaleTestStorage({
+        year,
+        sessionTag,
+        families: startScreenTestStorageFamilies("starter", userId),
+      });
+      if (cancelled) return;
+      const [queue, savedClock] = await Promise.all([
+        loadValue<PendingAction[]>(pendingKey),
+        loadValue<ClockState>("starter:clock"),
+      ]);
       if (cancelled) return;
       if (queue?.length) {
         pendingRef.current = queue;
@@ -175,31 +202,31 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
         setClock(savedClock);
       }
       setHydrated(true);
-    });
+    })();
     return () => {
       cancelled = true;
     };
-  }, [userId, canSwitch]);
+  }, [userId, canSwitch, year, sessionTag, pendingKey]);
 
   useEffect(() => {
     let cancelled = false;
     etagRef.current = null;
-    void loadValue<Snapshot>(`starter:snap:${corridor}`).then((cached) => {
+    void loadValue<Snapshot>(liveSnapKey("starter", year, corridor, sessionTag)).then((cached) => {
       if (cancelled || !cached || cached.corridor !== corridor) return;
       setSnapshot((current) => snapshotForCorridor(current, corridor) ?? cached);
     });
     return () => {
       cancelled = true;
     };
-  }, [corridor]);
+  }, [corridor, year, sessionTag]);
 
   const persistPending = useCallback(
     (next: PendingAction[]) => {
       pendingRef.current = next;
       setPending(next);
-      void saveValue(`starter:pending:${userId}`, next);
+      void saveValue(pendingKey, next);
     },
-    [userId],
+    [pendingKey],
   );
 
   // --- service worker (stránka jde otevřít i bez signálu) a wake lock ---
@@ -318,12 +345,12 @@ export function McvvStarterClient({ userId, initialCorridor, canSwitch, locale }
         setOnline(true);
         setSnapshot(data);
         setAcked((list) => list.filter((entry) => entry.ackAt >= startedAt));
-        void saveValue(`starter:snap:${data.corridor}`, data);
+        void saveValue(liveSnapKey("starter", year, data.corridor, sessionTag), data);
       } catch {
         if (!signal?.aborted) setOnline(false);
       }
     },
-    [corridor],
+    [corridor, year, sessionTag],
   );
 
   useEffect(() => {

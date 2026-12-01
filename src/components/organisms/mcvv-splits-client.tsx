@@ -24,7 +24,15 @@ import {
   type SplitRecord,
 } from "@/lib/live/queue-core";
 import { Link } from "@/i18n/routing";
-import { loadQueue, loadValue, queueKey, saveValue } from "@/lib/live/queue-store";
+import {
+  loadQueue,
+  loadValue,
+  purgeStaleTestStorage,
+  queueKey,
+  saveValue,
+  splitsTestStorageFamilies,
+  testRunSessionTag,
+} from "@/lib/live/queue-store";
 import {
   correctedNow,
   countRecords,
@@ -66,6 +74,8 @@ type Props = {
   initialField: FieldCounts;
   initialBibs: FieldBibs;
   year: number;
+  /** ID běžícího testu (9026); mimo test nedefinované. */
+  testRunId?: number;
   userId: number;
   zeroIso: string;
   intervalS: number;
@@ -128,6 +138,7 @@ export function McvvSplitsClient({
   initialField,
   initialBibs,
   year,
+  testRunId,
   userId,
   zeroIso,
   intervalS,
@@ -138,7 +149,8 @@ export function McvvSplitsClient({
   courseHref,
 }: Props) {
   const t = useTranslations("Splits");
-  const storageKey = queueKey(year, userId);
+  const sessionTag = testRunSessionTag(testRunId);
+  const storageKey = queueKey(year, userId, sessionTag);
   const zero = useMemo(() => new Date(zeroIso), [zeroIso]);
   const [queue, setQueueState] = useState<QueueState>(EMPTY_QUEUE);
   const queueRef = useRef<QueueState>(EMPTY_QUEUE);
@@ -226,6 +238,12 @@ export function McvvSplitsClient({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      await purgeStaleTestStorage({
+        year,
+        sessionTag,
+        families: splitsTestStorageFamilies(userId),
+      });
+      if (cancelled) return;
       const [stored, savedStation, savedOffset] = await Promise.all([
         loadQueue(storageKey),
         loadValue<string>("station"),
@@ -252,7 +270,7 @@ export function McvvSplitsClient({
     return () => {
       cancelled = true;
     };
-  }, [storageKey, stations, canChooseStation, urlStation]);
+  }, [storageKey, stations, canChooseStation, urlStation, year, sessionTag, userId]);
 
   // service worker – stránka se otevře i bez signálu
   useEffect(() => {

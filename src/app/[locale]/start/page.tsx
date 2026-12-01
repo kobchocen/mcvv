@@ -74,6 +74,8 @@ export default async function StarterPage({ params, searchParams }: PageProps) {
       <McvvTestRunBanner locale={locale} className="flex-none" />
       <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
       <McvvStarterClient
+        year={ctx.year}
+        testRunId={ctx.testRunId}
         userId={session.id}
         initialCorridor={access.corridor}
         canSwitch={access.canSwitch}

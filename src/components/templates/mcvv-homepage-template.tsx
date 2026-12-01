@@ -4,7 +4,7 @@ import {
   McvvFooter,
   McvvGallerySection,
   McvvHeroSection,
-  McvvNavbar,
+  McvvPublicNavbar,
   McvvNewsBox,
   McvvOverviewSection,
   McvvPartnersSection,
@@ -15,9 +15,6 @@ import {
 import type { McvvHomepageContent } from "@/components/templates/mcvv-homepage-content";
 import { getTranslations } from "next-intl/server";
 
-import { canOpenAdmin, getAccess } from "@/lib/admin/access";
-import { getSession } from "@/lib/auth/session";
-import { adminHomeHref } from "@/lib/auth/roles";
 import { getHomeCounts } from "@/lib/home/cached";
 import { currentRaceYear, previousRaceEdition } from "@/lib/entries/year";
 import { loadLiveWindowForYear } from "@/lib/race/official";
@@ -33,7 +30,6 @@ import {
 import { isPublicYear } from "@/lib/testmode/public-year";
 import { yearHasPublicPhotos } from "@/lib/photos/queries";
 import { getSiteSettings } from "@/lib/settings/site";
-import { getUnreadCount } from "@/lib/messages/store";
 import type { McvvHeroCta } from "@/components/organisms/mcvv-hero-section";
 
 export type McvvHomepageTemplateProps = {
@@ -47,7 +43,6 @@ export async function McvvHomepageTemplate({
   galleryPhotoIds,
   locale,
 }: McvvHomepageTemplateProps) {
-  const session = await getSession();
   const current = await currentRaceYear();
   const now = new Date();
   // Aktuální ročník = nejnovější záznam (založení = zveřejnění, bez přepínače).
@@ -157,35 +152,7 @@ export async function McvvHomepageTemplate({
   };
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvNavbar
-        content={content}
-        variant="solid"
-        account={
-          session
-            ? {
-                name: session.name,
-                email: session.email,
-                staff: canOpenAdmin(await getAccess()),
-                adminHref: adminHomeHref(),
-                starter:
-                  session.role === "starter"
-                    ? {
-                        href: "/start",
-                        label: (await getTranslations({ locale, namespace: "Starter" }))("navLink"),
-                      }
-                    : session.role === "prestarter"
-                      ? {
-                          href: "/predstarter",
-                          label: (await getTranslations({ locale, namespace: "Prestarter" }))(
-                            "navLink",
-                          ),
-                        }
-                      : null,
-                messages: await getUnreadCount(),
-              }
-            : null
-        }
-      />
+      <McvvPublicNavbar content={content} variant="solid" />
       <McvvHeroSection
         content={content}
         deadlineMs={buttons.showCountdown && open ? (countdown?.targetMs ?? null) : null}

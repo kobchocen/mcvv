@@ -34,7 +34,7 @@ test("report-only CSP allows what the site loads (OAuth, CF analytics, data imag
     csp,
     /form-action 'self' https:\/\/accounts\.google\.com https:\/\/appleid\.apple\.com/,
   );
-  assert.match(csp, /img-src 'self' data: blob:/);
+  assert.match(csp, /img-src 'self' data: blob: https:\/\/\*\.googleusercontent\.com/);
   assert.match(csp, /report-uri \/api\/csp-report/);
   assert.doesNotMatch(csp, /unsafe-eval/);
   assert.match(

@@ -15,6 +15,14 @@
       "unreadMessages": "Messages – unread conversations: {count}",
       "menuLabel": "Open menu",
       "closeLabel": "Close menu",
+      "accountMenuLabel": "Open account menu",
+      "metricPb": "PB",
+      "metricStarts": "Starts",
+      "metricLast": "Last",
+      "lastStartValue": "{year} · {time}",
+      "thisYearStart": "You're starting this year: #{bib} · {time}",
+      "linkRunner": "Link your account to a runner →",
+      "runnerClaimPending": "Runner link request is waiting for approval",
       "home": {
         "label": "Malá cena Velké Verandy",
         "href": "/"

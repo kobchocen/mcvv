@@ -16,6 +16,7 @@ import { loginAdminLevel } from "@/lib/admin/access";
 import { redirectAfterLogin, safeNext } from "@/lib/auth/login-next";
 import { setSession, type UserRole } from "@/lib/auth/session";
 import { type Locale } from "@/i18n/routing";
+import { sanitizeAvatarUrl } from "@/lib/account/avatar";
 import { isLocale, siteLocale } from "@/lib/i18n/locale";
 
 const STATE_COOKIE = "mcvv_oauth";
@@ -156,7 +157,7 @@ export async function startApple(locale: Locale, next: string | null): Promise<N
 }
 
 async function finishLogin(
-  profile: { email: string; name: string },
+  profile: { email: string; name: string; avatarUrl?: string | null },
   locale: Locale,
   next: string | null,
 ): Promise<NextResponse> {
@@ -165,6 +166,7 @@ async function finishLogin(
     return NextResponse.redirect(new URL(`/${locale}/prihlaseni`, origin()));
   }
   const name = profile.name.trim().slice(0, 80) || email.split("@")[0]!;
+  const avatarUrl = sanitizeAvatarUrl(profile.avatarUrl);
   let user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     user = await prisma.user.create({
@@ -174,7 +176,13 @@ async function finishLogin(
         role: "registrar",
         emailVerified: new Date(),
         passwordHash: await bcrypt.hash(randomBytes(32).toString("hex"), 12),
+        ...(avatarUrl ? { avatarUrl } : {}),
       },
+    });
+  } else if (avatarUrl && user.avatarUrl !== avatarUrl) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { avatarUrl },
     });
   }
   const written = await setSession({
@@ -227,9 +235,17 @@ export async function finishGoogle(
   if (!profileRes.ok) {
     return NextResponse.redirect(new URL(`/${parsed.locale}/prihlaseni`, origin()));
   }
-  const profile = (await profileRes.json()) as { email?: string; name?: string };
+  const profile = (await profileRes.json()) as {
+    email?: string;
+    name?: string;
+    picture?: string;
+  };
   return finishLogin(
-    { email: profile.email ?? "", name: profile.name ?? "" },
+    {
+      email: profile.email ?? "",
+      name: profile.name ?? "",
+      avatarUrl: sanitizeAvatarUrl(profile.picture),
+    },
     parsed.locale,
     parsed.next,
   );

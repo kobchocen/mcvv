@@ -68,6 +68,7 @@ export default defineRouting({
     "/admin/zpravy/dotazy": "/admin/zpravy/dotazy",
     "/admin/zpravy/dotazy/[id]": "/admin/zpravy/dotazy/[id]",
     "/admin/uzivatele": "/admin/uzivatele",
+    "/admin/uzivatele/propojeni": "/admin/uzivatele/propojeni",
     "/admin/audit": "/admin/audit",
     // editor oprávnění rolí (P8, jen při zapnutém permissions.v2)
     "/admin/opravneni": "/admin/opravneni",

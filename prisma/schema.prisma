@@ -415,6 +415,13 @@ model User {
   splitStations   String?   @map("split_stations") @db.VarChar(8)
   /// Koridor startéra a předstartéra: 1 = čísla 1 … st_druhy_od − 1, 2 = od st_druhy_od; null = nepřiřazen.
   startCorridor   Int?      @map("start_corridor") @db.TinyInt
+  /// Propojení účtu s kartou běžce (osobní e-maily ke startu a výsledku).
+  /// Bez cizího klíče na `cis_bezec`: id se mění sloučením a změnou pohlaví, vazba se
+  /// přesouvá v kódu. Unikátní index = jeden běžec patří nejvýš jednomu účtu.
+  runnerId               String?   @unique @map("runner_id") @db.VarChar(8)
+  requestedRunnerId      String?   @map("requested_runner_id") @db.VarChar(8)
+  runnerClaimRequestedAt DateTime? @map("runner_claim_requested_at")
+  runnerClaimNote        String?   @map("runner_claim_note") @db.VarChar(255)
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
@@ -427,6 +434,7 @@ model User {
   pins           UserPin[]
   quickHidden    UserQuickHidden[]
 
+  @@index([requestedRunnerId])
   @@map("mcvv_user")
 }
 

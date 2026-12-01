@@ -4,7 +4,7 @@
  * Fotogalerie v projektu už má vazbu fotek na běžce: tabulky `mcvv_fotky` (Photo)
  * a `mcvv_bezec_fotka` (RunnerPhoto). Pokud má spárovaný běžec v ročníku označené
  * fotky, e-mail uvede jejich počet a přímý odkaz (`/fotogalerie?year=&bezec=`).
- * Vždy přidá odkaz na galerii ročníku a na IG kartu s daty ze závodu.
+ * Vždy přidá odkaz na galerii ročníku.
  */
 import { SIGNATURE } from "@/lib/entries/confirm-mail-render";
 import {
@@ -15,7 +15,7 @@ import {
 } from "@/lib/mail/layout";
 import type { MailKind } from "@/lib/mail/queue-core";
 import { normalizeEmail } from "@/lib/newsletter/core";
-import { accountSettingsUrl, igCardUrl, officialResultsUrl } from "@/lib/mail/results-core";
+import { accountSettingsUrl, officialResultsUrl } from "@/lib/mail/results-core";
 import { isShadowYear } from "@/lib/testmode/config-core";
 
 export const PHOTOS_MAIL_KIND: MailKind = "other";
@@ -220,13 +220,12 @@ export function renderPhotosMail(input: PhotosMailRenderInput): {
   const { draft, year } = input;
   const yearUrl = galleryUrl(site, locale, galleryYearPath(year));
   const runnerUrl = galleryUrl(site, locale, galleryRunnerPath(year, draft.runner.runnerId));
-  const cardUrl = igCardUrl(site, draft.runner.runnerId, year);
   const resultsUrl = officialResultsUrl(site, year, locale);
   const hasPhotos = draft.runner.photoCount > 0;
   const greeting = "Dobrý den,";
   const intro = hasPhotos
     ? `fotogalerie MCVV ${year} je hotová a máme v ní ${photoCountLabel(draft.runner.photoCount)} s tebou.`
-    : `fotogalerie MCVV ${year} je hotová. Prohlédni si snímky ze závodu a stáhni si kartu s tvým výsledkem pro Instagram.`;
+    : `fotogalerie MCVV ${year} je hotová. Prohlédni si snímky ze závodu.`;
   const p = (value: string) => `<p style="margin:0 0 16px">${value}</p>`;
   const htmlBlocks: string[] = [];
   const textLines: string[] = [];
@@ -252,8 +251,7 @@ export function renderPhotosMail(input: PhotosMailRenderInput): {
     textLines.push(`Tvoje fotky: ${runnerUrl}`);
   }
   buttons.push({ label: "Fotogalerie ročníku", url: yearUrl });
-  buttons.push({ label: "Stáhnout kartu pro Instagram", url: cardUrl });
-  textLines.push(`Fotogalerie ročníku: ${yearUrl}`, `Karta pro Instagram: ${cardUrl}`, "");
+  textLines.push(`Fotogalerie ročníku: ${yearUrl}`, "");
 
   htmlBlocks.push(
     buttons

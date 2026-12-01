@@ -14,7 +14,6 @@ const nextConfig: NextConfig = {
     "/api/admin/tisk/cisla": ["./src/assets/fonts/*.ttf", "./src/assets/print/*"],
     "/api/admin/tisky": ["./src/assets/fonts/*.ttf", "./src/assets/print/*"],
     "/api/statistiky/[slug]/pdf": ["./src/assets/fonts/*.ttf"],
-    "/api/bezec/[id]/ig-karta": ["./src/assets/fonts/*.ttf"],
   },
   poweredByHeader: false,
   experimental: {

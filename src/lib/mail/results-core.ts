@@ -19,7 +19,6 @@ import {
   type PersonalBestComparison,
   type ResultRanks,
 } from "@/lib/runner/ranks";
-import { igCardPath } from "@/lib/runner/ig-card-core";
 import { isShadowYear } from "@/lib/testmode/config-core";
 import { formatRaceTime } from "@/lib/utils";
 
@@ -307,15 +306,6 @@ export function runnerProfileUrl(site: string, locale: string, runnerId: string)
   return `${site.replace(/\/$/, "")}/${locale}/bezec/${encodeURIComponent(runnerId)}`;
 }
 
-export function igCardUrl(
-  site: string,
-  runnerId: string,
-  year: number,
-  format: "story" | "post" = "story",
-): string {
-  return `${site.replace(/\/$/, "")}${igCardPath(runnerId, year, format)}`;
-}
-
 function pbCopy(comparison: PersonalBestComparison, currentTime: number): string {
   const current = formatRaceTime(currentTime);
   if (comparison.kind === "debut") {
@@ -339,9 +329,8 @@ function resultFacts(runner: ResultsMailRunner): string[] {
   ];
 }
 
-function resultHtml(runner: ResultsMailRunner, site: string, year: number, locale: string): string {
+function resultHtml(runner: ResultsMailRunner, site: string, locale: string): string {
   const profile = escapeHtml(runnerProfileUrl(site, locale, runner.runnerId));
-  const card = escapeHtml(igCardUrl(site, runner.runnerId, year));
   const facts = resultFacts(runner)
     .map((line) => `<p style="margin:0 0 4px;font-size:15px;color:#0f2a1c">${escapeHtml(line)}</p>`)
     .join("");
@@ -353,33 +342,26 @@ function resultHtml(runner: ResultsMailRunner, site: string, year: number, local
       : "";
   const comparison = comparePersonalBest(runner.time, runner.previousBest);
   return `${facts}${splits}<p style="margin:10px 0 0;font-size:14px">${escapeHtml(pbCopy(comparison, runner.time))}</p>
-<p style="margin:10px 0 0;font-size:14px"><a href="${profile}" style="color:#e2531c;font-weight:bold">Profil běžce</a> · <a href="${card}" style="color:#e2531c;font-weight:bold">Stáhnout kartu pro Instagram</a></p>`;
+<p style="margin:10px 0 0;font-size:14px"><a href="${profile}" style="color:#e2531c;font-weight:bold">Profil běžce</a></p>`;
 }
 
-function othersTable(
-  runners: readonly ResultsMailRunner[],
-  site: string,
-  year: number,
-  locale: string,
-): string {
+function othersTable(runners: readonly ResultsMailRunner[], site: string, locale: string): string {
   const th =
     'style="text-align:left;padding:6px 8px;border-bottom:2px solid #e2531c;font-size:13px;color:#5d6d63"';
   const td = 'style="padding:6px 8px;border-bottom:1px solid #e3e9e2;font-size:14px"';
   const rows = runners
     .map((runner) => {
       const href = escapeHtml(runnerProfileUrl(site, locale, runner.runnerId));
-      const card = escapeHtml(igCardUrl(site, runner.runnerId, year));
       return `<tr>
 <td ${td}><a href="${href}" style="color:#0f2a1c;font-weight:bold;text-decoration:none">${escapeHtml(runner.name)}</a></td>
 <td ${td}>${escapeHtml(formatRaceTime(runner.time))}</td>
 <td ${td}>${runner.ranks.sexRank}. ${escapeHtml(sexRankLabel(runner.ranks.sex))}</td>
 <td ${td}>${runner.ranks.categoryRank}. ${escapeHtml(runner.categoryName)}</td>
-<td ${td}><a href="${card}" style="color:#e2531c">IG karta</a></td>
 </tr>`;
     })
     .join("");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">
-<tr><th ${th}>Jméno</th><th ${th}>Čas</th><th ${th}>Pořadí</th><th ${th}>Kategorie</th><th ${th}></th></tr>
+<tr><th ${th}>Jméno</th><th ${th}>Čas</th><th ${th}>Pořadí</th><th ${th}>Kategorie</th></tr>
 ${rows}
 </table>`;
 }
@@ -432,7 +414,7 @@ export function renderResultsMail(input: ResultsMailRenderInput): {
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#fff6f2;border-left:4px solid #e2531c"><tr><td style="padding:16px 18px">
 <h2 style="margin:0 0 4px;font-size:18px;color:#0f2a1c">${escapeHtml(heading)}</h2>
 <p style="margin:0 0 10px;font-size:16px;font-weight:bold;color:#0f2a1c">${escapeHtml(draft.yourResult.name)}</p>
-${resultHtml(draft.yourResult, site, year, locale)}
+${resultHtml(draft.yourResult, site, locale)}
 </td></tr></table>`,
     );
     textLines.push(
@@ -444,7 +426,6 @@ ${resultHtml(draft.yourResult, site, year, locale)}
         draft.yourResult.time,
       ),
       `Profil: ${runnerProfileUrl(site, locale, draft.yourResult.runnerId)}`,
-      `Karta pro Instagram: ${igCardUrl(site, draft.yourResult.runnerId, year)}`,
       "",
     );
   }
@@ -454,14 +435,13 @@ ${resultHtml(draft.yourResult, site, year, locale)}
     htmlBlocks.push(
       `<h2 style="margin:8px 0 8px;font-size:17px;color:#0f2a1c">${escapeHtml(heading)}</h2>`,
     );
-    htmlBlocks.push(othersTable(draft.others, site, year, locale));
+    htmlBlocks.push(othersTable(draft.others, site, locale));
     textLines.push(heading, "");
     for (const runner of draft.others) {
       textLines.push(
         runner.name,
         ...resultFacts(runner),
         `Profil: ${runnerProfileUrl(site, locale, runner.runnerId)}`,
-        `Karta pro Instagram: ${igCardUrl(site, runner.runnerId, year)}`,
         "",
       );
     }

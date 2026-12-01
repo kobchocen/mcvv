@@ -25,7 +25,6 @@ import { currentRaceYear } from "@/lib/entries/year";
 import { getRunnerPeerIndex, runnerProfileDb } from "@/lib/runner/cached";
 import { courseRecordOf, podiumPlacesOf } from "@/lib/runner/peers";
 import { isRunnerProfileMissing, summarizeRunnerResults } from "@/lib/runner/profile";
-import { igCardPath } from "@/lib/runner/ig-card-core";
 import { runnerSex } from "@/lib/stats/queries";
 import { formatRaceTime } from "@/lib/utils";
 import type { McvvHomepageContent } from "@/components/templates";
@@ -277,17 +276,6 @@ export default async function RunnerPage({ params }: PageProps) {
 
           {results.length > 0 ? (
             <div className="mt-10 overflow-x-auto">
-              {last ? (
-                <p className="mb-4">
-                  <a
-                    href={igCardPath(id, last.year)}
-                    className="inline-flex h-10 items-center border border-race-line px-4 font-display text-sm font-semibold text-foreground hover:border-race-accent hover:text-race-accent"
-                    data-testid="runner-ig-card"
-                  >
-                    {copy("igCard")}
-                  </a>
-                </p>
-              ) : null}
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
@@ -339,14 +327,6 @@ export default async function RunnerPage({ params }: PageProps) {
                             absoluteLabel={copy("medalAbs", { rank: absRank ?? 0 })}
                             categoryLabel={copy("medalAge", { rank: ageRank ?? 0 })}
                           />
-                          <div className="mt-1">
-                            <a
-                              href={igCardPath(id, row.year)}
-                              className="text-xs font-semibold text-race-accent hover:underline"
-                            >
-                              {copy("igCard")}
-                            </a>
-                          </div>
                         </td>
                         <td className="py-2.5 pr-4 font-display font-semibold text-race-accent">
                           {formatRaceTime(row.time)}

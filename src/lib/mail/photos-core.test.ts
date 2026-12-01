@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ORGANIZER_STRAVA_CLUB_NAME, ORGANIZER_STRAVA_URL } from "@/lib/mail/layout";
-import { accountSettingsUrl, igCardUrl } from "@/lib/mail/results-core";
+import { accountSettingsUrl } from "@/lib/mail/results-core";
 import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 
 import {
@@ -54,7 +54,7 @@ test("linked runners who raced get a photo-gallery mail; unlinked accounts do no
   assert.equal(drafted.totals.toSend, 2);
 });
 
-test("tagged photos include a count and a direct runner link; zero photos still get the year gallery and IG card", () => {
+test("tagged photos include a count and a direct runner link; zero photos still get the year gallery", () => {
   const drafted = plan();
   const jana = drafted.toSend.find((row) => row.runner.runnerId === JANA.runnerId)!;
   const petr = drafted.toSend.find((row) => row.runner.runnerId === PETR.runnerId)!;
@@ -79,8 +79,9 @@ test("tagged photos include a count and a direct runner link; zero photos still 
   assert.equal(petrMail.subject, "Fotogalerie MCVV 2026 je hotová");
   assert.doesNotMatch(petrMail.html, /Otevřít moje fotky/);
   assert.ok(petrMail.html.includes("/cs/fotogalerie?year=2026"));
-  assert.match(petrMail.html, /Stáhnout kartu pro Instagram/);
-  assert.ok(petrMail.html.includes(igCardUrl("https://mcvv.org", PETR.runnerId, 2026)));
+  assert.doesNotMatch(petrMail.html, /Stáhnout kartu pro Instagram/);
+  assert.doesNotMatch(petrMail.html, /kartu s tvým výsledkem pro Instagram/);
+  assert.match(petrMail.html, /Prohlédni si snímky ze závodu\./);
 });
 
 test("opt-out, already-queued runner ids and the 9026 test year block the mailing", () => {

@@ -3022,7 +3022,13 @@
     "linkYearClub": "{year}{club}",
     "linkRequested": "request",
     "linkManualClearIntro": "Remove the link from accounts that already have a runner assigned.",
-    "linkManualUserEmpty": "No account to choose from."
+    "linkManualUserEmpty": "No account to choose from.",
+    "deleteUnverified": "Delete",
+    "deleteUnverifiedTitle": "Delete unverified account?",
+    "deleteUnverifiedConfirm": "Account {email} has no verified e-mail, is not linked to a runner and has no entries or messages. Deletion cannot be undone.",
+    "deleteUnverifiedConfirmButton": "Delete account",
+    "deletedUnverified": "The empty unverified account was deleted.",
+    "error_not_deletable": "This account cannot be deleted – it is verified, has a staff role, is linked to a runner, or already has entries or messages."
   },
   "RoleChangeMail": {
     "subject": "MCVV: your role on the website is now “{role}”",

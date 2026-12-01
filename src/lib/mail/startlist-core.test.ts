@@ -186,7 +186,7 @@ test("every e-mail includes the unsubscribe link, account settings and the Strav
     assert.match(mail.html, /newsletter\/odhlasit\?token=abc/);
     assert.match(mail.text, /newsletter\/odhlasit\?token=abc/);
     assert.match(blob, /https:\/\/www\.mcvv\.org\/cs\/prihlasky/);
-    assert.match(blob, new RegExp(STRAVA_CLUB_URL.replaceAll("/", "\\/")));
+    assert.ok(blob.includes(STRAVA_CLUB_URL));
     assert.match(blob, /Malá cena Velké Verandy \(MCVV\)/);
     assert.equal(STRAVA_CLUB_NAME, "Malá cena Velké Verandy (MCVV)");
   }

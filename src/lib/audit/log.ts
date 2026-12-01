@@ -164,6 +164,11 @@ export type AuditAction =
   // E-maily ze startovní listiny: ostrá fronta a testovací náhled adminovi.
   | "startlist.emails_queued"
   | "startlist.email_previewed"
+  // Oficiální výsledkové e-maily a e-maily fotogalerie: ostrá fronta a náhled adminovi.
+  | "results.emails_queued"
+  | "results.email_previewed"
+  | "photos.emails_queued"
+  | "photos.email_previewed"
   // Partneři (#107), cíl `partner:<id>`. Smazání = deaktivace (řádek zůstává).
   | "partner.created"
   | "partner.updated"

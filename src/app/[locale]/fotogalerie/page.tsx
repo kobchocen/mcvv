@@ -7,7 +7,7 @@ import { PhotoGalleryView } from "./_components/photo-gallery-view";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ year?: string }>;
+  searchParams: Promise<{ year?: string; bezec?: string }>;
 }>;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -21,10 +21,16 @@ export default async function PhotoGalleryPage({ params, searchParams }: PagePro
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
 
-  const { year: yearParam } = await searchParams;
+  const { year: yearParam, bezec } = await searchParams;
   const year = yearParam ? Number(yearParam) : null;
 
-  return <PhotoGalleryView locale={locale} year={Number.isInteger(year) ? year : null} />;
+  return (
+    <PhotoGalleryView
+      locale={locale}
+      year={Number.isInteger(year) ? year : null}
+      runnerId={bezec?.trim() || undefined}
+    />
+  );
 }
 
 export const dynamic = "force-dynamic";

@@ -136,7 +136,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
             />
           </div>
           {account.runner.currentYearStart ? (
-            <p className="mt-2.5 rounded-[8px] bg-race-accent/12 px-2 py-1.5 text-center text-xs font-semibold text-race-accent-solid">
+            <p className="mt-2.5 rounded-[8px] border border-transparent bg-race-accent/12 px-2 py-1.5 text-center text-xs font-semibold text-race-accent-solid dark:border-race-accent-solid/40 dark:bg-race-accent-solid/25 dark:text-orange-100">
               {fill(copy.thisYearStart, {
                 bib: account.runner.currentYearStart.bib,
                 time: account.runner.currentYearStart.startTime || "—",

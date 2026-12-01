@@ -78,10 +78,10 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
         className,
       )}
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4">
         <Link
           href={getLocalizedHref(content.nav.home.href, locale)}
-          className="min-w-0 shrink-0"
+          className="min-w-0"
           aria-label={content.nav.home.label}
         >
           <RaceBrand {...content.brand} alt="" />
@@ -121,9 +121,9 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
           <LanguageSwitcher compact />
-          <ThemeToggle />
+          <ThemeToggle className="hidden sm:inline-flex" />
           {account ? (
             <MobileAccountMenu account={account} copy={accountCopy} locale={locale} />
           ) : null}

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, ClipboardList, Inbox, Settings, Timer } from "lucide-react";
+import { ChevronDown, ClipboardList, Inbox, Settings, Timer, UserRound } from "lucide-react";
 
 import type { McvvHomepageContent } from "@/components/templates";
 import { McvvAccountAvatar, AccountUnreadDot } from "@/components/organisms/mcvv-account-avatar";
@@ -17,12 +17,14 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ACCOUNT_MENU_HREFS, claimRunnerHref } from "@/lib/account/menu-links";
 import type { McvvNavbarAccount } from "@/lib/account/navbar-types";
 import { formatRaceTime } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
 export type AccountMenuCopy = Pick<
   McvvHomepageContent["nav"],
+  | "myAccount"
   | "myEntry"
   | "admin"
   | "logout"
@@ -93,7 +95,7 @@ function AccountMenuPanel({
   const runnerHref = account.runner
     ? getLocalizedHref(`/bezec/${account.runner.runnerId}`, locale)
     : null;
-  const claimHref = getLocalizedHref("/prihlasky", locale);
+  const claimHref = getLocalizedHref(claimRunnerHref(), locale);
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -157,7 +159,15 @@ ${formatRaceTime(account.runner.lastStart.time)}`
       <div className="grid gap-0.5">
         <CloseLink
           close={close}
-          href={getLocalizedHref("/prihlasky", locale)}
+          href={getLocalizedHref(ACCOUNT_MENU_HREFS.account, locale)}
+          className={menuItemClass}
+        >
+          <UserRound className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1 truncate">{copy.myAccount}</span>
+        </CloseLink>
+        <CloseLink
+          close={close}
+          href={getLocalizedHref(ACCOUNT_MENU_HREFS.entries, locale)}
           className={menuItemClass}
         >
           <ClipboardList className="size-4 shrink-0" aria-hidden="true" />

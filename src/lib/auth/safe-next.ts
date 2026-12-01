@@ -18,6 +18,7 @@ export const RESULTBOARD_TV_PATH = /^\/resultboard\/([1-4])$/;
 export const USER_NEXT_PATHS = [
   "/",
   "/prihlasky",
+  "/ucet",
   "/navod",
   "/program",
   "/pokyny",

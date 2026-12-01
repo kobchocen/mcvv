@@ -35,6 +35,7 @@ async function finish(
   revalidatePath("/[locale]/admin/uzivatele", "layout");
   revalidatePath("/[locale]/admin/prihlasky", "page");
   revalidatePath("/[locale]/prihlasky", "page");
+  revalidatePath("/[locale]/ucet", "page");
   const locale = await getLocale();
   redirect({ href: { pathname, query }, locale });
 }

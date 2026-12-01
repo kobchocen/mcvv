@@ -295,7 +295,7 @@ export function pickResultsPreviewDraft(
 }
 
 export function accountSettingsUrl(site: string, locale = "cs"): string {
-  return `${site.replace(/\/$/, "")}/${locale}/prihlasky`;
+  return `${site.replace(/\/$/, "")}/${locale}/ucet`;
 }
 
 export function officialResultsUrl(site: string, year: number, locale = "cs"): string {
@@ -450,7 +450,7 @@ ${resultHtml(draft.yourResult, site, locale)}
   if (draft.showPairingCta) {
     const title = "Propoj účet s kartou běžce";
     const body =
-      "Pokud ještě nemáš účet propojený s kartou běžce, udělej to v nastavení přihlášek. Pak ti budeme posílat osobní výsledek, čas po doběhu a odkaz na fotky.";
+      "Pokud ještě nemáš účet propojený s kartou běžce, udělej to ve svém účtu na mcvv.org. Pak ti budeme posílat osobní výsledek, čas po doběhu a odkaz na fotky.";
     htmlBlocks.push(
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;background:#f7f9f6"><tr><td style="padding:16px 18px">
 <h2 style="margin:0 0 8px;font-size:17px;color:#0f2a1c">${escapeHtml(title)}</h2>
@@ -481,7 +481,7 @@ ${p(escapeHtml(body))}
   htmlBlocks.push(`<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e9e2;font-size:13px;line-height:1.55;color:#5d6d63">
 Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
 Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Moje přihlášky</a>.
+Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.
 </p>`);
   textLines.push(
     "--",

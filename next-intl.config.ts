@@ -79,6 +79,8 @@ export default defineRouting({
     "/admin/kancelar": "/admin/kancelar",
     // po závodě: tombola (#128)
     "/admin/po-zavode": "/admin/po-zavode",
+    // e-maily po dokončení fotogalerie (pod Po závodě)
+    "/admin/po-zavode/emaily": "/admin/po-zavode/emaily",
     // závodní kancelář: pokladna a prodejky (#207)
     "/kancelar": "/kancelar",
     "/kancelar/prodejky": "/kancelar/prodejky",
@@ -95,6 +97,7 @@ export default defineRouting({
     "/admin/den-zavodu/zive/cil": "/admin/den-zavodu/zive/cil",
     // oficiální výsledky: kontrola rozhodčím a zveřejnění (#337)
     "/admin/den-zavodu/vysledky": "/admin/den-zavodu/vysledky",
+    "/admin/den-zavodu/vysledky/emaily": "/admin/den-zavodu/vysledky/emaily",
     // přehled trati pro šéfa trati (#316)
     "/admin/den-zavodu/trat": "/admin/den-zavodu/trat",
     // evidence startu (#203)

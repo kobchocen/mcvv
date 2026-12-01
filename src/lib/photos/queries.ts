@@ -52,13 +52,13 @@ export const getGalleryPhotos = unstable_cache(
         debugText: true,
         location: { select: { desc: true } },
         runners: {
-          select: { runner: { select: { name: true } } },
+          select: { runnerId: true, runner: { select: { name: true } } },
           orderBy: { orderFromLeft: "asc" },
         },
       },
       orderBy: { id: "asc" },
     }),
-  ["gallery-photos"],
+  ["gallery-photos-v2"],
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
 );
 

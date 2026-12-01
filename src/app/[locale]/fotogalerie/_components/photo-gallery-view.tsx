@@ -15,10 +15,17 @@ type PhotoGalleryViewProps = Readonly<{
   year: number | null;
   /** Photo permalink: open this photo in the lightbox. */
   initialPhotoId?: number;
+  /** Optional runner filter (?bezec=) — photos tagged to this runner. */
+  runnerId?: string;
 }>;
 
 /** Public photo gallery (/fotogalerie and the photo permalink /fotogalerie/foto/[id]). */
-export async function PhotoGalleryView({ locale, year, initialPhotoId }: PhotoGalleryViewProps) {
+export async function PhotoGalleryView({
+  locale,
+  year,
+  initialPhotoId,
+  runnerId,
+}: PhotoGalleryViewProps) {
   const home = await getTranslations({ locale, namespace: "Home" });
   const copy = await getTranslations({ locale, namespace: "PhotoGallery" });
 
@@ -27,7 +34,10 @@ export async function PhotoGalleryView({ locale, year, initialPhotoId }: PhotoGa
   const selectedYear = year && years.includes(year) ? year : (years[0] ?? null);
 
   const photos = selectedYear === null ? [] : await getGalleryPhotos(selectedYear);
-  const gallery = photos.map((photo) => {
+  const visible = runnerId
+    ? photos.filter((photo) => photo.runners.some((row) => row.runnerId === runnerId))
+    : photos;
+  const gallery = visible.map((photo) => {
     const caption = photoCaption({
       year: photo.year,
       description: photo.debugText,
@@ -71,7 +81,11 @@ export async function PhotoGalleryView({ locale, year, initialPhotoId }: PhotoGa
                 {years.map((y) => (
                   <Link
                     key={y}
-                    href={`/fotogalerie?year=${y}` as never}
+                    href={
+                      (runnerId
+                        ? `/fotogalerie?year=${y}&bezec=${encodeURIComponent(runnerId)}`
+                        : `/fotogalerie?year=${y}`) as never
+                    }
                     className={cn(
                       "border px-3 py-1.5 text-sm font-semibold",
                       y === selectedYear
@@ -84,9 +98,16 @@ export async function PhotoGalleryView({ locale, year, initialPhotoId }: PhotoGa
                 ))}
               </div>
 
-              <p className="mt-6 text-sm text-race-dim">
-                {copy("count", { count: photos.length, year: selectedYear ?? "" })}
+              {runnerId ? (
+                <p className="mt-6 text-sm font-semibold text-foreground">{copy("filterRunner")}</p>
+              ) : null}
+              <p className="mt-2 text-sm text-race-dim">
+                {copy("count", { count: visible.length, year: selectedYear ?? "" })}
               </p>
+
+              {runnerId && visible.length === 0 ? (
+                <p className="mt-6 text-sm text-race-muted">{copy("emptyRunner")}</p>
+              ) : null}
 
               <PhotoGalleryGrid
                 photos={gallery}

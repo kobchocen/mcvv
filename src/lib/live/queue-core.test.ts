@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { WebEntry } from "./ingest-core";
+import { webEntrySchema, type WebEntry } from "./ingest-core";
+import { recordSplitWarning, type SplitWarningField } from "./splits-warning-core";
 import {
   addPunch,
   applyAck,
@@ -15,8 +16,10 @@ import {
   nextBatch,
   pickOffset,
   resolveDuplicateRecord,
+  restoreDeleted,
   reviveQueue,
   scheduleRetry,
+  toStamp,
   type QueueState,
   type ServerResult,
 } from "./queue-core";
@@ -317,4 +320,223 @@ test("resolveDuplicateRecord ignores non-duplicate rows", () => {
   state = applyAck(state, [{ id: state.records[0].id, outcome: "applied", time: 100 }]);
   const next = resolveDuplicateRecord(state, state.records[0].id, "drop", newId);
   assert.equal(next, state);
+});
+
+/** Pošle celý outbox na fake server a výsledek promítne do fronty (jedno kolo synchronizace). */
+function sync(state: QueueState, server: ReturnType<typeof fakeServer>, newId: () => string) {
+  const batch = nextBatch(state);
+  for (const entry of batch) assert.equal(webEntrySchema.safeParse(entry).success, true);
+  return applyAck(state, server.handle(batch), newId);
+}
+
+test("duplicate is queued straight away (no dialog) and stays a duplicate after the ack", () => {
+  const newId = ids();
+  const server = fakeServer();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 84, punchedAt: 1000 }, newId);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "applied");
+  // totéž číslo znovu: findActiveBib ví o duplicitě, ale zápis jde hned do fronty
+  assert.ok(findActiveBib(state, "1", 84));
+  state = addPunch(state, { split: "1", bib: 84, punchedAt: 2000, expectDuplicate: true }, newId);
+  assert.equal(state.outbox.length, 1);
+  assert.equal(state.outbox[0].action, "create");
+  assert.equal(state.records[0].state, "pending");
+  assert.equal(state.records[0].dupHint, true);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "duplicate");
+  assert.equal(state.records[0].dupHint, undefined);
+  assert.equal(state.records[1].state, "applied");
+});
+
+test("regression: duplicate of a bib that is not on the start list stays 'duplicate', not 'unknown'", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 84, punchedAt: 2000 }, newId);
+  const empty: SplitWarningField = {
+    roster: new Set([83]),
+    started: new Set(),
+    finished: new Set(),
+  };
+  // čekající zápis: lokální startovka by řekla „neznámé číslo“, ale z fronty už víme, že je to duplicita
+  const pendingDup = addPunch(
+    EMPTY_QUEUE,
+    { split: "1", bib: 84, punchedAt: 2000, expectDuplicate: true },
+    newId,
+  ).records[0];
+  assert.equal(recordSplitWarning(pendingDup, empty), null);
+  // server vrátil duplicitu s poznámkou deníku `unknown-bib;existing=…`
+  state = applyAck(state, [
+    {
+      id: state.records[0].id,
+      outcome: "duplicate",
+      time: 4327,
+      existingTime: 3267,
+      note: "unknown-bib;existing=3267",
+    },
+  ]);
+  const record = state.records[0];
+  assert.equal(record.state, "duplicate");
+  assert.equal(recordSplitWarning(record, empty), null, "štítek je „duplicita“");
+});
+
+test("unknown bib is queued as a stamp that remembers the entered number (survives reload)", () => {
+  const newId = ids();
+  const server = fakeServer();
+  let state = addPunch(
+    EMPTY_QUEUE,
+    { split: "1", bib: null, punchedAt: 5000, enteredBib: 88, enteredUnknown: true },
+    newId,
+  );
+  const stamp = state.outbox[0] as Extract<WebEntry, { action: "stamp" }>;
+  assert.equal(stamp.action, "stamp");
+  assert.equal(stamp.entered, 88);
+  // IndexedDB: serializace a načtení zpět
+  state = reviveQueue(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.records[0].state, "draft");
+  assert.equal(state.records[0].bib, null);
+  assert.equal(state.records[0].enteredBib, 88);
+  assert.equal(state.records[0].enteredUnknown, true);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "draft");
+  assert.equal(state.records[0].enteredBib, 88);
+  // doplnění správného čísla informaci o zadaném čísle zahodí
+  state = correctBib(state, state.records[0].id, 38, newId);
+  assert.equal(state.records[0].state, "pending");
+  assert.equal(state.records[0].enteredBib, undefined);
+  assert.equal(state.records[0].enteredUnknown, undefined);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "applied");
+  assert.equal(state.records[0].bib, 38);
+});
+
+test("toStamp: an applied entry becomes a stamp ? with the same time and can be filled again", () => {
+  const newId = ids();
+  const server = fakeServer();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 91, punchedAt: 7000 }, newId);
+  state = sync(state, server, newId);
+  const id = state.records[0].id;
+  const before = state.records[0].currentKey;
+  state = toStamp(state, id, newId);
+  const record = state.records[0];
+  assert.equal(record.state, "draft");
+  assert.equal(record.bib, null);
+  assert.equal(record.punchedAt, 7000);
+  assert.equal(record.enteredBib, 91);
+  assert.notEqual(record.currentKey, before);
+  assert.deepEqual(
+    state.outbox.map((op) => op.action),
+    ["delete", "stamp"],
+  );
+  assert.equal((state.outbox[1] as { entered?: number }).entered, 91);
+  assert.equal((state.outbox[1] as { punchedAt: number }).punchedAt, 7000);
+  state = sync(state, server, newId);
+  assert.equal(state.outbox.length, 0);
+  assert.equal(state.records[0].state, "draft");
+  assert.equal(server.splits.has("91:1"), false, "číslo i oficiální čas jsou uvolněné");
+  // doplnění čísla znovu funguje (nový klíč, díra se uzavře)
+  state = correctBib(state, id, 92, newId);
+  const create = state.outbox[0] as Extract<WebEntry, { action: "create" }>;
+  assert.equal(create.action, "create");
+  assert.equal(create.stamp, record.stampKey);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "applied");
+  assert.equal(state.records[0].bib, 92);
+});
+
+test("toStamp: an unsent entry just turns into a stamp (create leaves the outbox)", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 91, punchedAt: 7000 }, newId);
+  state = toStamp(state, state.records[0].id, newId);
+  assert.deepEqual(
+    state.outbox.map((op) => op.action),
+    ["stamp"],
+  );
+  assert.equal(state.records[0].state, "draft");
+  assert.equal(state.records[0].enteredBib, 91);
+});
+
+test("toStamp: a duplicate becomes a stamp, the original entry stays official", () => {
+  const newId = ids();
+  const server = fakeServer();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 84, punchedAt: 1000 }, newId);
+  state = sync(state, server, newId);
+  state = addPunch(state, { split: "1", bib: 84, punchedAt: 2000, expectDuplicate: true }, newId);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "duplicate");
+  const official = state.records[1].time;
+  state = toStamp(state, state.records[0].id, newId);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "draft");
+  assert.equal(state.records[0].enteredBib, 84);
+  assert.equal(state.records[0].punchedAt, 2000);
+  assert.equal(state.records[1].state, "applied");
+  assert.equal(state.records[1].time, official);
+  assert.equal(server.splits.get("84:1")?.time, official);
+});
+
+test("toStamp ignores stamps, deleted rows and unknown ids", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: null, punchedAt: 1 }, newId);
+  assert.equal(toStamp(state, state.records[0].id, newId), state);
+  assert.equal(toStamp(state, "nope", newId), state);
+  state = addPunch(state, { split: "1", bib: 5, punchedAt: 2 }, newId);
+  state = deleteRecord(state, state.records[0].id, newId);
+  assert.equal(toStamp(state, state.records[0].id, newId), state);
+});
+
+test("restoreDeleted: a deleted entry comes back as a stamp ? with its original time", () => {
+  const newId = ids();
+  const server = fakeServer();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 91, punchedAt: 7000 }, newId);
+  state = sync(state, server, newId);
+  state = deleteRecord(state, state.records[0].id, newId);
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "deleted");
+  state = restoreDeleted(state, state.records[0].id, newId);
+  const record = state.records[0];
+  assert.equal(record.state, "draft");
+  assert.equal(record.bib, null);
+  assert.equal(record.punchedAt, 7000);
+  assert.equal(record.enteredBib, 91);
+  assert.deepEqual(
+    state.outbox.map((op) => op.action),
+    ["stamp"],
+  );
+  state = sync(state, server, newId);
+  assert.equal(state.records[0].state, "draft");
+  // jen smazané řádky se dají vrátit
+  assert.equal(restoreDeleted(state, state.records[0].id, newId), state);
+});
+
+test("restoreDeleted works for an entry deleted before it was ever sent", () => {
+  const newId = ids();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 91, punchedAt: 7000 }, newId);
+  state = deleteRecord(state, state.records[0].id, newId);
+  assert.equal(state.outbox.length, 0);
+  state = restoreDeleted(state, state.records[0].id, newId);
+  assert.deepEqual(
+    state.outbox.map((op) => op.action),
+    ["stamp"],
+  );
+  assert.equal(state.records[0].enteredBib, 91);
+});
+
+test("a hole made by a duplicate decision can be filled with a fresh key (regression)", () => {
+  const newId = ids();
+  const server = fakeServer();
+  let state = addPunch(EMPTY_QUEUE, { split: "1", bib: 41, punchedAt: 1000 }, newId);
+  state = sync(state, server, newId);
+  state = addPunch(state, { split: "1", bib: 41, punchedAt: 2000, expectDuplicate: true }, newId);
+  state = sync(state, server, newId);
+  const dupId = state.records[0].id;
+  state = resolveDuplicateRecord(state, dupId, "drop", newId);
+  const decisionKey = state.records[0].currentKey;
+  state = applyAck(state, [
+    { id: decisionKey, outcome: "hole", stampKey: "hole-from-dup", releasedKey: dupId },
+  ]);
+  assert.equal(state.records[0].state, "draft");
+  assert.notEqual(state.records[0].currentKey, decisionKey);
+  state = correctBib(state, dupId, 42, newId);
+  const create = state.outbox[0] as Extract<WebEntry, { action: "create" }>;
+  assert.notEqual(create.id, decisionKey, "server by pod starým klíčem vrátil jen uloženou díru");
+  assert.equal(create.stamp, "hole-from-dup");
 });

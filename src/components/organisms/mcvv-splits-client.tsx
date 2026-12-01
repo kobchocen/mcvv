@@ -19,7 +19,9 @@ import {
   nextBatch,
   pickOffset,
   resolveDuplicateRecord,
+  restoreDeleted,
   scheduleRetry,
+  toStamp,
   type QueueState,
   type SplitRecord,
 } from "@/lib/live/queue-core";
@@ -54,6 +56,7 @@ import {
 import type { FieldCounts } from "@/lib/live/splits-field-core";
 import {
   classifySplitWarning,
+  isUnknownBib,
   recordSplitWarning,
   splitWarningStateKey,
   warningFieldFromBibs,
@@ -162,9 +165,6 @@ export function McvvSplitsClient({
   const [online, setOnline] = useState(true);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [problem, setProblem] = useState<Problem>(null);
-  const [warning, setWarning] = useState<{ bib: number; at: number; existing: SplitRecord } | null>(
-    null,
-  );
   const [flash, setFlash] = useState<{ message: string; warning?: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [editBib, setEditBib] = useState("");
@@ -443,19 +443,36 @@ export function McvvSplitsClient({
     window.setTimeout(() => setFlash((current) => (current === next ? null : current)), 2500);
   };
 
-  const record = (bib: number, at: number, force = false) => {
-    const existing = findActiveBib(queueRef.current, station, bib);
-    if (existing && !force) {
-      setWarning({ bib, at, existing });
+  /**
+   * Zápis jde vždy rovnou do fronty, bez dotazů (obsluha na stanovišti nemá čas). Duplicity,
+   * neznámá čísla a opravy se řeší až ve frontě, kliknutím na záznam.
+   */
+  const record = (bib: number, at: number) => {
+    navigator.vibrate?.(30);
+    if (isUnknownBib(bib, warningField)) {
+      // číslo není ve startovce → razítko `?` s informací, co obsluha zadala
+      setQueue((s) =>
+        addPunch(
+          s,
+          { split: station, bib: null, punchedAt: at, enteredBib: bib, enteredUnknown: true },
+          uuid,
+        ),
+      );
+      show(t("savedUnknown", { bib, time: clock(at) }), t("savedUnknownHint"));
       return;
     }
-    setWarning(null);
-    setQueue((s) => addPunch(s, { split: station, bib, punchedAt: at }, uuid));
-    navigator.vibrate?.(30);
-    const punchWarning = classifySplitWarning(bib, station, warningField);
+    const duplicate = findActiveBib(queueRef.current, station, bib) !== null;
+    setQueue((s) =>
+      addPunch(s, { split: station, bib, punchedAt: at, expectDuplicate: duplicate }, uuid),
+    );
+    const punchWarning = duplicate ? null : classifySplitWarning(bib, station, warningField);
     show(
       t("saved", { bib, time: clock(at) }),
-      punchWarning ? t(`state.${splitWarningStateKey(punchWarning)}`) : undefined,
+      duplicate
+        ? t("state.duplicate")
+        : punchWarning
+          ? t(`state.${splitWarningStateKey(punchWarning)}`)
+          : undefined,
     );
   };
 
@@ -492,12 +509,29 @@ export function McvvSplitsClient({
     setEditing(null);
   };
 
-  const resolveDup = (target: SplitRecord, decision: "drop" | "take") => {
+  /** Duplicita: potvrdí tohle číslo a původní zápis stejného čísla uvolní na razítko `?`. */
+  const confirmDuplicate = (target: SplitRecord) => {
     if (target.state !== "duplicate" || target.bib === null) return;
     const bib = target.bib;
-    setQueue((s) => resolveDuplicateRecord(s, target.id, decision, uuid));
+    setQueue((s) => resolveDuplicateRecord(s, target.id, "take", uuid));
     setEditing(null);
-    show(decision === "drop" ? t("dupDropped", { bib }) : t("dupTaken", { bib }));
+    show(t("dupTaken", { bib }));
+  };
+
+  /** Průběh nechá, číslo uvolní: záznam se změní na razítko `?`. */
+  const makeStamp = (target: SplitRecord) => {
+    if (target.bib === null) return;
+    const bib = target.bib;
+    setQueue((s) => toStamp(s, target.id, uuid, inFlight.current));
+    setEditing(null);
+    show(t("toStampDone", { bib, time: clock(target.punchedAt) }));
+  };
+
+  /** Vrátí smazaný záznam (omyl) jako razítko `?` se stejným časem průběhu. */
+  const restore = (target: SplitRecord) => {
+    setQueue((s) => restoreDeleted(s, target.id, uuid));
+    setEditing(null);
+    show(t("restored", { time: clock(target.punchedAt) }));
   };
 
   const recentLimit = desktop
@@ -531,6 +565,7 @@ export function McvvSplitsClient({
 
   const warningOf = (r: SplitRecord): SplitWarning | null => recordSplitWarning(r, warningField);
   const stateLabel = (r: SplitRecord) => {
+    if (r.state === "pending" && r.dupHint) return t("state.duplicate");
     const punchWarning = warningOf(r);
     if (punchWarning) return t(`state.${splitWarningStateKey(punchWarning)}`);
     if (r.state === "rejected" && r.note)
@@ -538,7 +573,7 @@ export function McvvSplitsClient({
     return t(`state.${r.state}` as never);
   };
   const stateClass = (r: SplitRecord) =>
-    warningOf(r)
+    warningOf(r) || (r.state === "pending" && r.dupHint) || r.state === "duplicate"
       ? "border-amber-500/60 text-amber-700 dark:text-amber-300"
       : r.state === "applied"
         ? "border-race-accent/60 text-race-accent"
@@ -858,37 +893,6 @@ export function McvvSplitsClient({
           ) : (
             <p aria-live="polite" className="sr-only" />
           )}
-
-          {warning ? (
-            <div
-              role="alert"
-              className="grid gap-2 border border-amber-500/70 bg-amber-500/10 p-3 text-sm"
-            >
-              <p>
-                {t("duplicateWarning", {
-                  bib: warning.bib,
-                  time: clock(warning.existing.punchedAt),
-                  station: stationLabel,
-                })}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="h-10 flex-1 border border-race-line bg-race-surface font-semibold"
-                  onClick={() => record(warning.bib, warning.at, true)}
-                >
-                  {t("recordAnyway")}
-                </button>
-                <button
-                  type="button"
-                  className="h-10 flex-1 bg-race-accent-solid font-semibold text-white"
-                  onClick={() => setWarning(null)}
-                >
-                  {t("cancel")}
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
 
         <section
@@ -923,10 +927,9 @@ export function McvvSplitsClient({
                 <li key={r.id} className="border border-race-line/50 bg-race-surface">
                   <button
                     type="button"
-                    disabled={r.state === "deleted"}
                     onClick={() => {
                       setEditing(editing === r.id ? null : r.id);
-                      setEditBib(r.bib ? String(r.bib) : "");
+                      setEditBib(r.bib ? String(r.bib) : r.enteredBib ? String(r.enteredBib) : "");
                     }}
                     className={
                       desktop
@@ -953,6 +956,16 @@ export function McvvSplitsClient({
                       {r.state === "duplicate" && typeof r.existingTime === "number"
                         ? ` · ${t("existing", { time: showTime(r.existingTime) })}`
                         : ""}
+                      {r.state === "draft" && r.enteredBib !== undefined ? (
+                        <span
+                          data-testid="entered-bib"
+                          className="ml-2 font-semibold text-amber-700 dark:text-amber-300"
+                        >
+                          {r.enteredUnknown
+                            ? t("enteredUnknown", { bib: r.enteredBib })
+                            : t("entered", { bib: r.enteredBib })}
+                        </span>
+                      ) : null}
                     </span>
                     <span
                       data-testid="record-state"
@@ -962,59 +975,70 @@ export function McvvSplitsClient({
                       {stateLabel(r)}
                     </span>
                   </button>
-                  {r.state === "duplicate" ? (
-                    <div
-                      data-testid="dup-actions"
-                      className="flex flex-wrap items-center gap-2 border-t border-amber-500/40 bg-amber-500/10 p-2"
-                    >
-                      <p className="w-full text-xs text-amber-800 dark:text-amber-200">
-                        {t("dupHint")}
-                      </p>
+                  {editing === r.id && r.state === "deleted" ? (
+                    <div className="grid border-t border-race-line/50 p-2">
                       <button
                         type="button"
-                        data-testid="dup-drop"
-                        aria-label={t("dupDropAria")}
-                        onClick={() => resolveDup(r, "drop")}
-                        className="h-11 min-w-11 border border-red-500/60 px-3 text-lg font-semibold text-red-600 dark:text-red-400"
+                        data-testid="restore"
+                        onClick={() => restore(r)}
+                        className="h-11 bg-race-accent-solid px-3 text-sm font-semibold text-white"
                       >
-                        {t("dupDrop")}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="dup-take"
-                        aria-label={t("dupTakeAria")}
-                        onClick={() => resolveDup(r, "take")}
-                        className="h-11 min-w-11 bg-race-accent-solid px-3 text-lg font-semibold text-white"
-                      >
-                        {t("dupTake")}
+                        {t("restore")}
                       </button>
                     </div>
                   ) : null}
-                  {editing === r.id ? (
-                    <div className="grid grid-cols-[1fr_auto_auto] gap-2 border-t border-race-line/50 p-2">
-                      <input
-                        inputMode="numeric"
-                        aria-label={t("newBib")}
-                        value={editBib}
-                        onChange={(event) =>
-                          setEditBib(event.target.value.replace(/\D/g, "").slice(0, 3))
-                        }
-                        className="h-11 min-w-0 border border-race-line/60 bg-race-surface px-2 text-center text-xl font-semibold tabular-nums"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => saveEdit(r)}
-                        className="h-11 bg-race-accent-solid px-3 text-sm font-semibold text-white"
-                      >
-                        {r.state === "draft" ? t("assign") : t("correct")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => remove(r)}
-                        className="h-11 border border-red-500/60 px-3 text-sm font-semibold text-red-600 dark:text-red-400"
-                      >
-                        {t("delete")}
-                      </button>
+                  {editing === r.id && r.state !== "deleted" ? (
+                    <div className="grid gap-2 border-t border-race-line/50 p-2">
+                      <div className="grid grid-cols-[1fr_auto] gap-2">
+                        <input
+                          inputMode="numeric"
+                          aria-label={t("newBib")}
+                          value={editBib}
+                          onChange={(event) =>
+                            setEditBib(event.target.value.replace(/\D/g, "").slice(0, 3))
+                          }
+                          className="h-11 min-w-0 border border-race-line/60 bg-race-surface px-2 text-center text-xl font-semibold tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          data-testid="edit-save"
+                          onClick={() => saveEdit(r)}
+                          className="h-11 bg-race-accent-solid px-3 text-sm font-semibold text-white"
+                        >
+                          {r.state === "draft" ? t("assign") : t("correct")}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {r.state !== "draft" && r.bib !== null ? (
+                          <button
+                            type="button"
+                            data-testid="to-stamp"
+                            onClick={() => makeStamp(r)}
+                            className="h-11 flex-1 border border-dashed border-race-line px-3 text-sm font-semibold"
+                          >
+                            {t("toStamp")}
+                          </button>
+                        ) : null}
+                        {r.state === "duplicate" && r.bib !== null ? (
+                          <button
+                            type="button"
+                            data-testid="dup-take"
+                            aria-label={t("dupTakeAria")}
+                            onClick={() => confirmDuplicate(r)}
+                            className="h-11 flex-1 border border-amber-500/70 px-3 text-sm font-semibold text-amber-800 dark:text-amber-200"
+                          >
+                            {t("dupTake")}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          data-testid="delete"
+                          onClick={() => remove(r)}
+                          className="h-11 flex-1 border border-red-500/60 px-3 text-sm font-semibold text-red-600 dark:text-red-400"
+                        >
+                          {t("delete")}
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </li>

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   classifySplitWarning,
+  isUnknownBib,
   primarySplitWarning,
   recordSplitWarning,
   splitWarningStateKey,
@@ -134,4 +135,36 @@ test("recordSplitWarning: pending uses the field, applied only the journal note"
   );
   assert.equal(recordSplitWarning({ bib: 104, split: "2", state: "applied" }, field), null);
   assert.equal(recordSplitWarning({ bib: null, split: "2", state: "draft" }, field), null);
+});
+
+test("recordSplitWarning: a duplicate keeps the 'duplicate' label even for an unknown bib", () => {
+  for (const note of ["unknown-bib;existing=3267", "not-started;existing=40", "existing=7"]) {
+    assert.equal(
+      recordSplitWarning({ bib: 84, split: "preFin", state: "duplicate", note }, field),
+      null,
+      note,
+    );
+  }
+  assert.equal(
+    recordSplitWarning(
+      { bib: 999, split: "preFin", state: "pending", note: undefined, dupHint: true },
+      field,
+    ),
+    null,
+    "čekající duplicita nemá být „neznámé číslo“",
+  );
+  assert.equal(
+    recordSplitWarning({ bib: 999, split: "preFin", state: "pending" }, field),
+    "unknown-bib",
+  );
+});
+
+test("isUnknownBib needs a loaded start list", () => {
+  assert.equal(isUnknownBib(999, field), true);
+  assert.equal(isUnknownBib(101, field), false);
+  assert.equal(
+    isUnknownBib(101, { roster: new Set(), started: new Set(), finished: new Set() }),
+    false,
+    "prázdná (nenačtená) startovka nic „neznámým“ neoznačí",
+  );
 });

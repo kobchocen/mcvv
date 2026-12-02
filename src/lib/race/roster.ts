@@ -18,6 +18,25 @@ export type Db = Prisma.TransactionClient | typeof prisma;
 /** Od tohoto ročníku je startovka z přihlášek; starší ročníky mají archiv v `mcvv_start`. */
 export const ROSTER_SINCE = 2026;
 
+/**
+ * Jména z řádku startovky. V archivu `mcvv_start` může být `klub_id` bez
+ * odpovídajícího řádku v `cis_klub` pro daný rok (a prázdné denormalizované
+ * jméno), takže relace z Prismy je `null`, i když schéma vztah označuje jako
+ * povinný. Bez fallbacku padne celé `/results?year=` s
+ * `Cannot read properties of null (reading 'name')`.
+ */
+export function startListNames(row: {
+  runnerName?: string | null;
+  clubName?: string | null;
+  runner: { name: string } | null;
+  club: { name: string } | null;
+}): { runnerName: string; clubName: string } {
+  return {
+    runnerName: row.runnerName || row.runner?.name || "",
+    clubName: row.clubName || row.club?.name || "",
+  };
+}
+
 export type RosterEntry = {
   bib: number;
   runnerId: string;
@@ -56,15 +75,18 @@ export async function loadRoster(
   ]);
   return lines
     .filter((line) => paid.has(line.runnerId))
-    .map((line) => ({
-      bib: line.bib!,
-      runnerId: line.runnerId,
-      runnerName: line.runner.name,
-      clubId: line.clubId,
-      clubName: line.club.name,
-      categoryId: line.categoryId,
-      registrationId: line.registrationId,
-    }));
+    .map((line) => {
+      const names = startListNames(line);
+      return {
+        bib: line.bib!,
+        runnerId: line.runnerId,
+        runnerName: names.runnerName,
+        clubId: line.clubId,
+        clubName: names.clubName,
+        categoryId: line.categoryId,
+        registrationId: line.registrationId,
+      };
+    });
 }
 
 /** Počet běžců ve startovce ročníku. */
@@ -114,9 +136,8 @@ export async function yearStartEntries(
   return rows.map((row) => ({
     bib: row.bib,
     runnerId: row.runnerId,
-    runnerName: row.runnerName || row.runner.name,
+    ...startListNames(row),
     clubId: row.clubId,
-    clubName: row.clubName || row.club.name,
     categoryId: row.categoryId,
   }));
 }

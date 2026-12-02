@@ -55,6 +55,7 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
   const locale = useLocale();
   const pathname = usePathname();
   const accountCopy = {
+    myAccount: content.nav.myAccount,
     myEntry: content.nav.myEntry,
     admin: content.nav.admin,
     logout: content.nav.logout,

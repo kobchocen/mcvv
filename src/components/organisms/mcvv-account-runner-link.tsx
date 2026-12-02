@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 
 import {
   cancelRunnerLinkRequest,
@@ -9,13 +9,8 @@ import {
 } from "@/lib/account/runner-link-actions";
 import { ConfirmDialog } from "@/components/molecules/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/routing";
 
 export type AccountRunnerLinkCopy = {
-  title: string;
-  intro: string;
-  linkedAs: string;
-  openProfile: string;
   mailNote: string;
   unlink: string;
   unlinkConfirm: string;
@@ -24,8 +19,6 @@ export type AccountRunnerLinkCopy = {
   cancelRequest: string;
   searchPlaceholder: string;
   searchEmpty: string;
-  noteLabel: string;
-  notePlaceholder: string;
   request: string;
   born: string;
   club: string;
@@ -44,10 +37,13 @@ export function McvvAccountRunnerLink({
   runner,
   requested,
   copy,
+  children,
 }: {
   runner: Linked;
   requested: Linked;
   copy: AccountRunnerLinkCopy;
+  /** Karta spárovaného běžce (vykreslí ji stránka), zobrazí se jen u spárovaného účtu. */
+  children?: ReactNode;
 }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -60,20 +56,10 @@ export function McvvAccountRunnerLink({
   }
 
   return (
-    <div className="mt-8">
-      <h3 className="font-display text-lg font-semibold">{copy.title}</h3>
-      <p className="mt-2 max-w-2xl text-sm text-race-muted">{copy.intro}</p>
+    <div>
       {runner ? (
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-foreground">{copy.linkedAs}</p>
-          <p className="text-sm">
-            <Link
-              href={{ pathname: "/bezec/[id]", params: { id: runner.id } }}
-              className="font-medium text-race-accent hover:underline"
-            >
-              {copy.openProfile}
-            </Link>
-          </p>
+          {children}
           <p className="max-w-2xl text-sm text-race-muted">{copy.mailNote}</p>
           <Button
             type="button"
@@ -168,7 +154,6 @@ function ClaimForm({
   const [active, setActive] = useState(0);
   const [searched, setSearched] = useState(false);
   const [picked, setPicked] = useState<Hit | null>(null);
-  const [note, setNote] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const trimmed = query.trim();
   const canSearch = trimmed.length >= 2;
@@ -214,7 +199,6 @@ function ClaimForm({
         if (!picked) return;
         const formData = new FormData();
         formData.set("runnerId", picked.id);
-        formData.set("note", note);
         onSubmit(formData);
       }}
     >
@@ -301,18 +285,6 @@ function ClaimForm({
         {trimmed.length > 0 && trimmed.length < 2 ? (
           <span className="text-xs text-race-muted">{copy.needQuery}</span>
         ) : null}
-      </label>
-      <label className="grid gap-1 text-sm">
-        <span className="text-race-muted">{copy.noteLabel}</span>
-        <input
-          type="text"
-          name="note"
-          maxLength={255}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          placeholder={copy.notePlaceholder}
-          className="h-12 w-full border border-race-line/55 bg-race-surface px-4 text-sm text-foreground outline-none placeholder:text-race-dim focus:border-race-accent"
-        />
       </label>
       <Button
         type="submit"

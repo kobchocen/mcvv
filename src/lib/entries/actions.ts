@@ -160,6 +160,7 @@ export async function saveAccountPromotion(formData: FormData): Promise<void> {
     data: { promotion: promotionValue(noMail) },
   });
   revalidatePath("/[locale]/prihlasky", "page");
+  revalidatePath("/[locale]/ucet", "page");
 }
 
 export async function addExistingRunner(formData: FormData): Promise<void> {

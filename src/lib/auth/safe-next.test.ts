@@ -11,6 +11,8 @@ describe("safeNext", () => {
     assert.equal(safeNext("%2Fcs%2Fprihlasky"), "/prihlasky");
     assert.equal(safeNext("/prihlasky/"), "/prihlasky");
     assert.equal(safeNext("/cs/vysledky"), "/vysledky");
+    assert.equal(safeNext("/ucet"), "/ucet");
+    assert.equal(safeNext("/en/ucet"), "/ucet");
   });
   it("accepts admin paths with simple query", () => {
     assert.equal(safeNext("/admin/prihlasky?rok=2026"), "/admin/prihlasky?rok=2026");

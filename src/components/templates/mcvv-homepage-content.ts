@@ -92,6 +92,7 @@ export type McvvHomepageContent = {
     links: NavLink[];
     register: string;
     myEntry: string;
+    myAccount: string;
     admin: string;
     logout: string;
     loggingOut: string;

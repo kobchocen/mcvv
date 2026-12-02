@@ -22,6 +22,7 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 /** Namespaces of the public web that de/pl/uk translate. */
 export const PUBLIC_NAMESPACES = [
   "Home",
+  "Account",
   "Program",
   "Contact",
   "Instructions",

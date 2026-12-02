@@ -112,7 +112,7 @@ export function decideFinishMail(input: {
 }
 
 export function accountSettingsUrl(site: string, locale = "cs"): string {
-  return `${site.replace(/\/$/, "")}/${locale}/prihlasky`;
+  return `${site.replace(/\/$/, "")}/${locale}/ucet`;
 }
 
 export function onlineResultsUrl(site: string, locale = "cs"): string {
@@ -217,7 +217,7 @@ export function renderFinishMail(input: FinishMailRenderInput): {
   htmlBlocks.push(`<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e9e2;font-size:13px;line-height:1.55;color:#5d6d63">
 Tento e-mail jste dostali, protože máte na mcvv.org účet propojený s kartou běžce a v cíli MCVV byl zapsán váš předběžný čas.<br>
 Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Moje přihlášky</a>.
+Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.
 </p>`);
   textLines.push(
     "--",

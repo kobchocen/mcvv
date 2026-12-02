@@ -14,6 +14,7 @@ export type RunnerLinkActionResult =
 
 async function revalidateAccountPages() {
   revalidatePath("/[locale]/prihlasky", "page");
+  revalidatePath("/[locale]/ucet", "page");
   revalidatePath("/[locale]/admin/uzivatele", "layout");
 }
 

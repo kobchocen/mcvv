@@ -8,6 +8,8 @@ export default defineRouting({
     "/": "/",
     "/program": "/program",
     "/prihlasky": "/prihlasky",
+    // osobní stránka přihlášeného uživatele: profil běžce, účet a e-maily
+    "/ucet": "/ucet",
     "/navod": "/navod",
     "/pokyny": "/pokyny",
     "/startovka": "/startovka",

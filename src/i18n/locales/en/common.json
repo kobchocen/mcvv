@@ -4278,7 +4278,7 @@
     "punch": "FINISH",
     "watchHint": "Tap the moment a runner crosses the finish line (Space or Enter work too). Two runners = two taps. Delete an extra tap in the list.",
     "bibOk": "Record bib",
-    "bibsHint": "Enter bibs exactly in finishing order. Click a bib in the queue to correct it (other times stay in place). Use – for an unreadable bib.",
+    "bibsHint": "Enter bibs exactly in finishing order. Click a bib in the queue or use the ✎ button to correct it (other times stay in place). Use – for an unreadable bib.",
     "bibSaved": "Bib {bib} recorded",
     "recent": "Latest entries",
     "delete": "Delete",
@@ -4325,6 +4325,7 @@
       "duplicate-bib": "bib twice",
       "unknown-bib": "not in start list",
       "too-fast": "too fast",
+      "before-start": "still at the start",
       "too-long": "too long",
       "manual-kept": "manual time"
     },
@@ -4402,7 +4403,17 @@
       "timeout": "The printer does not answer within 5 s – is it on, with paper and in range?",
       "write": "Writing to the printer failed.",
       "lost": "The printer disconnected (off or out of range)."
-    }
+    },
+    "editBibButtonHint": "Edit bib",
+    "moveBibLater": "Move bib up (to a later time, times stay in place)",
+    "moveBibEarlier": "Move bib down (to an earlier time, times stay in place)",
+    "duplicatePunchShort": "+ time",
+    "duplicatePunchHint": "Duplicate time: adds another time with the same value (the stopwatch missed a finisher). Bibs from the next one on move to later times.",
+    "punchDuplicated": "Time duplicated",
+    "punchDeleted": "Time deleted, bibs moved to later times",
+    "bibMoved": "Bib moved",
+    "deletePunchHint": "Deletes this stopwatch time. This bib and all later bibs move to later times.",
+    "deleteBibHint": "Deletes the bib entered without a stopwatch time."
   },
   "FinishAdmin": {
     "title": "Finish – pairing",
@@ -4436,6 +4447,7 @@
       "unknown-bib": "not in start list",
       "duplicate-bib": "bib twice",
       "too-fast": "suspiciously fast",
+      "before-start": "still at the start",
       "too-long": "outside race",
       "manual-kept": "manual time wins"
     },

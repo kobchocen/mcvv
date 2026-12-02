@@ -4278,7 +4278,7 @@
     "punch": "CÍL",
     "watchHint": "Klikněte v okamžiku, kdy běžec protne cílovou čáru (i mezerník nebo Enter). Dva běžci = dva kliky. Přebytečný klik smažte v seznamu.",
     "bibOk": "Zapsat číslo",
-    "bibsHint": "Opisujte čísla přesně v pořadí doběhu. Číslo ve frontě opravíte kliknutím (časy ostatních se neposunou). Nečitelné číslo zapište klávesou –.",
+    "bibsHint": "Opisujte čísla přesně v pořadí doběhu. Číslo ve frontě opravíte kliknutím nebo tlačítkem ✎ (časy ostatních se neposunou). Nečitelné číslo zapište klávesou –.",
     "bibSaved": "Číslo {bib} zapsáno",
     "recent": "Poslední zápisy",
     "delete": "Smazat",
@@ -4325,6 +4325,7 @@
       "duplicate-bib": "2× číslo",
       "unknown-bib": "není ve startovce",
       "too-fast": "moc rychlý",
+      "before-start": "ještě na startu",
       "too-long": "moc dlouhý",
       "manual-kept": "ruční čas"
     },
@@ -4402,7 +4403,17 @@
       "timeout": "Tiskárna neodpovídá do 5 s – je zapnutá, má papír a je v dosahu?",
       "write": "Zápis do tiskárny selhal.",
       "lost": "Tiskárna se odpojila (vypnutá nebo mimo dosah)."
-    }
+    },
+    "editBibButtonHint": "Upravit číslo",
+    "moveBibLater": "Posunout číslo nahoru (na pozdější čas, časy zůstanou)",
+    "moveBibEarlier": "Posunout číslo dolů (na dřívější čas, časy zůstanou)",
+    "duplicatePunchShort": "+ čas",
+    "duplicatePunchHint": "Duplikovat čas: přidá další čas stejné hodnoty (stopky zapsaly o průběh méně). Čísla od dalšího dál se posunou na pozdější časy.",
+    "punchDuplicated": "Čas zduplikován",
+    "punchDeleted": "Čas smazán, čísla se posunula na pozdější časy",
+    "bibMoved": "Číslo posunuto",
+    "deletePunchHint": "Smaže tento čas ze stopek. Číslo i všechna pozdější čísla se posunou na pozdější časy.",
+    "deleteBibHint": "Smaže opsané číslo bez času ze stopek."
   },
   "FinishAdmin": {
     "title": "Cíl – párování",
@@ -4436,6 +4447,7 @@
       "unknown-bib": "není ve startovce",
       "duplicate-bib": "číslo podruhé",
       "too-fast": "podezřele rychlý",
+      "before-start": "ještě na startu",
       "too-long": "mimo závod",
       "manual-kept": "ruční čas má přednost"
     },

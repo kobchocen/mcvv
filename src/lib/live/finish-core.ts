@@ -49,7 +49,8 @@ export type FinishIssue =
   | "unknown-bib" // číslo není ve startovce
   | "duplicate-bib" // číslo je ve frontě víckrát (platí první výskyt)
   | "too-fast" // čas kratší než rozumné minimum → nejspíš posun párování
-  | "too-long" // čas delší než maximum / před startem
+  | "before-start" // cíl dřív než plánovaný start běžce („ještě na startu“)
+  | "too-long" // čas delší než maximum (4 h)
   | "manual-kept"; // ručně zapsaný čas admina má přednost, párování ho nepřepíše
 
 export type FinishPair = {
@@ -103,7 +104,8 @@ export function pairFinish(
         if (start === null) issues.push("unknown-bib");
         else if (punch) {
           const value = netTime(punch.punchedAt, start);
-          if (value < 0 || value > FINISH_MAX_SECONDS) issues.push("too-long");
+          if (value < 0) issues.push("before-start");
+          else if (value > FINISH_MAX_SECONDS) issues.push("too-long");
           else {
             if (value < FINISH_MIN_SECONDS) issues.push("too-fast");
             time = value;
@@ -187,6 +189,49 @@ export function sortKeyBetween(before: number | null, after: number | null): num
   return (before + after) / 2;
 }
 
+export type ShiftBibRow = { id: number; sortKey: number };
+
+/** Výsledek plánu posunu čísla v pořadí (čistá logika, DB zápis dělá `finish.ts`). */
+export type ShiftBibPlan =
+  | { kind: "swap"; a: ShiftBibRow; b: ShiftBibRow }
+  /** Poslední číslo se posune na čas bez čísla: před něj se vloží prázdné číslo. */
+  | { kind: "insert-blank"; sortKey: number }
+  | { kind: "missing" }
+  | { kind: "edge" };
+
+/**
+ * Posun čísla `targetId` v pořadí platných čísel (`bibs` seřazená jako v `pairFinish`).
+ * `later` prohodí číslo s následujícím (pozdější čas); je-li poslední a existuje čas bez
+ * čísla (`punchCount` > počet čísel), vloží se před něj prázdné číslo, takže se posune na
+ * ten čas. `earlier` prohodí s předchozím; na začátku fronty není kam (`edge`).
+ */
+export function planShiftBib(
+  bibs: readonly (ShiftBibRow & { deleted?: boolean })[],
+  punchCount: number,
+  targetId: number,
+  direction: "later" | "earlier",
+): ShiftBibPlan {
+  const active = bibs
+    .filter((row) => !row.deleted)
+    .sort((a, b) => a.sortKey - b.sortKey || a.id - b.id);
+  const index = active.findIndex((row) => row.id === targetId);
+  if (index < 0) return { kind: "missing" };
+  const here = active[index];
+  if (direction === "earlier") {
+    const before = active[index - 1];
+    return before ? { kind: "swap", a: here, b: before } : { kind: "edge" };
+  }
+  const after = active[index + 1];
+  if (after) return { kind: "swap", a: here, b: after };
+  if (punchCount > active.length) {
+    return {
+      kind: "insert-blank",
+      sortKey: sortKeyBetween(active[index - 1]?.sortKey ?? null, here.sortKey),
+    };
+  }
+  return { kind: "edge" };
+}
+
 /** Souhrn pro přehled: počty a problémy. */
 export function summarizePairs(pairs: readonly FinishPair[]) {
   let complete = 0;
@@ -230,6 +275,26 @@ export const finishOpSchema = z.discriminatedUnion("kind", [
   }),
   /** Smazání vlastního zápisu stanice (přebytečný klik / omylem opsané číslo). */
   z.object({ kind: z.literal("delete"), id: uuid, target: uuid }),
+  /**
+   * Smazání času (kliku stopek) z fronty stanice Čísla: čísla od něj dál se napárují na
+   * pozdější časy. Soft-delete, jen klik (ne číslo).
+   */
+  z.object({ kind: z.literal("delete-punch"), id: uuid, target: uuid }),
+  /**
+   * Duplikace existujícího času: nový klik se stejným okamžikem hned za původním (stopky
+   * zapsaly o průběh méně). Čísla od dalšího dál se posunou na pozdější časy.
+   */
+  z.object({ kind: z.literal("duplicate-punch"), id: uuid, target: uuid }),
+  /**
+   * Posun čísla v pořadí o jedno místo: `later` = na pozdější čas (na obrazovce nahoru),
+   * `earlier` = na dřívější (dolů). Časy zůstávají na místě.
+   */
+  z.object({
+    kind: z.literal("shift-bib"),
+    id: uuid,
+    target: uuid,
+    direction: z.enum(["later", "earlier"]),
+  }),
 ]);
 export type FinishOp = z.infer<typeof finishOpSchema>;
 

@@ -172,6 +172,46 @@ export function deleteFinishRecord(
   };
 }
 
+/** Operace nad serverovým zápisem bez místního záznamu (fronta Čísel, MD-100). */
+function queueRemoteOp(state: FinishQueue, op: FinishOp, now: number): FinishQueue {
+  return { ...state, outbox: [...state.outbox, withQueuedAt(op, now)], nextAttemptAt: 0 };
+}
+
+/**
+ * Smazání serverového zápisu, který není v místní frontě: `delete` = číslo (bez kliku),
+ * `delete-punch` = čas z fronty (čísla od něj dál se posunou na pozdější časy).
+ */
+export function deleteRemoteFinish(
+  state: FinishQueue,
+  kind: "delete" | "delete-punch",
+  target: string,
+  newId: IdFactory,
+  now = Date.now(),
+): FinishQueue {
+  return queueRemoteOp(state, { kind, id: newId(), target }, now);
+}
+
+/** Duplikace existujícího času (nový klik se stejným okamžikem hned za původním). */
+export function duplicateFinishPunch(
+  state: FinishQueue,
+  target: string,
+  newId: IdFactory,
+  now = Date.now(),
+): FinishQueue {
+  return queueRemoteOp(state, { kind: "duplicate-punch", id: newId(), target }, now);
+}
+
+/** Posun čísla v pořadí o jedno místo (`later` = na pozdější čas), časy zůstávají. */
+export function shiftFinishBib(
+  state: FinishQueue,
+  target: string,
+  direction: "later" | "earlier",
+  newId: IdFactory,
+  now = Date.now(),
+): FinishQueue {
+  return queueRemoteOp(state, { kind: "shift-bib", id: newId(), target, direction }, now);
+}
+
 /** Odpověď serveru: odeslané operace z fronty ven, stav záznamů podle výsledku. */
 export function applyFinishAck(
   state: FinishQueue,

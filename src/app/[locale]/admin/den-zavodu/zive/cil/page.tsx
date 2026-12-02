@@ -40,6 +40,7 @@ const SERIOUS: FinishIssue[] = [
   "missing-punch",
   "unknown-bib",
   "duplicate-bib",
+  "before-start",
   "too-long",
   "too-fast",
 ];

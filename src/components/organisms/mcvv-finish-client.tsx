@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
 import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
@@ -16,7 +16,9 @@ import {
   applyFinishAck,
   countFinish,
   deleteFinishRecord,
+  deleteRemoteFinish,
   dueFinishStations,
+  duplicateFinishPunch,
   EMPTY_FINISH_QUEUE,
   FINISH_STATIONS,
   finishQueueKey,
@@ -26,15 +28,19 @@ import {
   rejectFinishBatch,
   reviveFinishQueue,
   scheduleFinishRetry,
+  shiftFinishBib,
   type FinishQueue,
   type StationKind,
   type StationRecord,
 } from "@/lib/live/finish-queue-core";
 import {
-  compactPairing,
+  bibMoves,
+  newestFirst,
   overlayBibEdits,
   pendingBibsOf,
   projectPairing,
+  rowDeleteAction,
+  type BibMoves,
   type PairingRow,
   type PairingView,
   type PairingViewRow,
@@ -81,8 +87,6 @@ type Props = {
   /** Měření a admin smí přepínat Stopky / Čísla. */
   canSwitch: boolean;
 };
-
-const RECENT = 40;
 
 const EMPTY_QUEUES: Record<StationKind, FinishQueue> = {
   watch: EMPTY_FINISH_QUEUE,
@@ -479,6 +483,56 @@ export function McvvFinishClient({
   };
 
   /**
+   * `Smazat` ve frontě Čísel (MD-100): řádek s časem smaže ten čas (čísla od něj dál se posunou
+   * na pozdější časy), řádek „bez kliku“ smaže samotné číslo. Dvoukrokové jako jinde v cíli.
+   */
+  const deletePairingRow = (row: PairingViewRow) => {
+    const action = rowDeleteAction(row);
+    if (!action) return;
+    const key = action.kind === "pending-bib" ? action.id : action.key;
+    const token = `${action.kind}:${key}`;
+    if (confirmDelete !== token) {
+      setConfirmDelete(token);
+      window.setTimeout(
+        () => setConfirmDelete((current) => (current === token ? null : current)),
+        DELETE_LAST_ARM_MS,
+      );
+      return;
+    }
+    setConfirmDelete(null);
+    const localBib = queuesRef.current.bibs.records.find(
+      (r) => r.kind === "bib" && r.id === key && r.state !== "deleted",
+    );
+    if (action.kind === "punch") {
+      setQueue("bibs", (s) => deleteRemoteFinish(s, "delete-punch", action.key, newRecordId));
+      show(t("punchDeleted"), 2500);
+    } else if (localBib) {
+      setQueue("bibs", (s) => deleteFinishRecord(s, localBib.id, newRecordId, inFlight.current));
+    } else if (action.kind === "bib") {
+      setQueue("bibs", (s) => deleteRemoteFinish(s, "delete", action.key, newRecordId));
+    }
+    inputRef.current?.focus();
+  };
+  /** Duplikace času: nový čas se stejnou hodnotou (stopky zapsaly o průběh méně). */
+  const duplicatePairingRow = (row: PairingViewRow) => {
+    if (row.punchedAt === null || !row.punchKey) return;
+    const target = row.punchKey;
+    setQueue("bibs", (s) => duplicateFinishPunch(s, target, newRecordId));
+    navigator.vibrate?.(25);
+    show(t("punchDuplicated"), 2500);
+    inputRef.current?.focus();
+  };
+  /** Šipky: prohodí číslo se sousedem, časy zůstanou. */
+  const shiftPairingRow = (row: PairingViewRow, direction: "later" | "earlier") => {
+    const target = row.bibKey;
+    if (!target) return;
+    setQueue("bibs", (s) => shiftFinishBib(s, target, direction, newRecordId));
+    navigator.vibrate?.(25);
+    show(t("bibMoved"), 2000);
+    inputRef.current?.focus();
+  };
+
+  /**
    * Oprava překlepu z klávesnice: Delete v prázdném poli označí poslední zapsané číslo,
    * druhý Delete (do 4 s) ho smaže – stejné dvoukrokové mazání jako tlačítkem.
    */
@@ -623,11 +677,6 @@ export function McvvFinishClient({
 
   const recordKind = kind === "watch" ? "punch" : "bib";
   const counts = countFinish(queue, recordKind);
-  const rows = queue.records.filter((r) => r.kind === recordKind);
-  const active = rows.filter((r) => r.state !== "deleted" && r.state !== "rejected");
-  const order = new Map(
-    [...active].sort((a, b) => a.at - b.at).map((r, index) => [r.id, index + 1]),
-  );
   const pending = queue.outbox.length;
   const other = otherStationPending(queues, kind);
   const pendingAll = pending + (canSwitch ? (other?.count ?? 0) : 0);
@@ -637,21 +686,11 @@ export function McvvFinishClient({
     problem !== "test_ended" && kind === "bibs" && queue.outbox.length > 0 && now !== null
       ? evaluateStaleFinishOutbox(queue.outbox, now)
       : null;
-  const stateClass = (r: StationRecord) =>
-    r.state === "applied" || r.state === "duplicate"
-      ? "border-race-accent/60 text-race-accent"
-      : r.state === "pending"
-        ? "border-sky-500/60 text-sky-600 dark:text-sky-300"
-        : r.state === "deleted"
-          ? "border-race-line text-race-muted line-through"
-          : "border-red-500/60 text-red-600 dark:text-red-400";
-
   const pairingView = projectPairing(
     overlayBibEdits(pairing ?? [], bibOverrides),
     pendingBibsOf(queues.bibs.records),
   );
   const sharedWatch = watchQueue(pairing ?? [], queues.watch.records, station);
-  const recentRows = rows.slice(0, RECENT);
   const syncBadge = (
     <span
       data-testid="sync-status"
@@ -714,68 +753,6 @@ export function McvvFinishClient({
       {flash}
     </p>
   ) : null;
-  const recentList = (
-    <section
-      aria-label={t("recent")}
-      data-testid="finish-recent"
-      className={desktop ? "flex min-h-0 min-w-0 flex-col" : undefined}
-    >
-      <h2 className={`mb-2 font-display font-semibold ${desktop ? "text-2xl" : "text-lg"}`}>
-        {t("recent")}
-      </h2>
-      <ul
-        className={
-          desktop ? "flex max-h-[68vh] flex-col gap-1 overflow-y-auto pr-1" : "flex flex-col gap-1"
-        }
-      >
-        {recentRows.map((record) => (
-          <li
-            key={record.id}
-            className={`flex items-center gap-2 border border-race-line/50 bg-race-surface px-3 ${
-              desktop ? "py-2.5 text-base" : "py-2 text-sm"
-            }`}
-          >
-            <span className={`tabular-nums text-race-muted ${desktop ? "w-14" : "w-10"}`}>
-              {order.has(record.id) ? `${order.get(record.id)}.` : ""}
-            </span>
-            {record.kind === "bib" ? (
-              record.state === "deleted" || record.state === "rejected" ? (
-                <strong
-                  className={`font-display tabular-nums ${desktop ? "w-20 text-3xl" : "w-14 text-xl"}`}
-                >
-                  {record.bib ?? "–"}
-                </strong>
-              ) : (
-                <EditableFinishBib
-                  bib={record.bib ?? null}
-                  desktop={desktop}
-                  onSave={(bib) => editBib(record.id, bib)}
-                />
-              )
-            ) : null}
-            <span className="flex-1 tabular-nums">{clockTenths(record.at)}</span>
-            <span
-              className={`rounded-full border px-2 py-0.5 font-semibold ${
-                desktop ? "text-xs" : "text-[11px]"
-              } ${stateClass(record)}`}
-            >
-              {t(`state.${record.state}`)}
-            </span>
-            {record.state !== "deleted" && record.state !== "rejected" ? (
-              <button
-                type="button"
-                onClick={() => remove(record)}
-                className="h-9 rounded-md border border-red-500/60 px-2 text-xs font-semibold text-red-600 dark:text-red-400"
-              >
-                {confirmDelete === record.id ? t("deleteConfirm") : t("delete")}
-              </button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-
   return (
     <div
       data-testid="finish-layout"
@@ -783,8 +760,8 @@ export function McvvFinishClient({
       data-kind={kind}
       className={
         desktop
-          ? "mx-auto flex min-h-[100dvh] w-full max-w-[1800px] flex-col gap-3 px-6 pb-4 pt-3"
-          : "mx-auto flex w-full max-w-md flex-col gap-4 px-3 pb-10 pt-4"
+          ? "mx-auto flex min-h-0 w-full max-w-[1800px] flex-1 flex-col gap-3 overflow-hidden px-6 pb-4 pt-3"
+          : "mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 pt-4"
       }
     >
       <McvvLiveVersionWatcher hasPendingQueue={pendingAll > 0} />
@@ -892,7 +869,7 @@ export function McvvFinishClient({
           className={
             desktop
               ? "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-4"
-              : "flex flex-col gap-4"
+              : "flex flex-1 flex-col gap-4"
           }
         >
           <section className="flex shrink-0 flex-col gap-2">
@@ -922,7 +899,7 @@ export function McvvFinishClient({
           </section>
           <div
             className={
-              desktop ? "flex min-h-0 min-w-0 flex-1 flex-col gap-2" : "flex flex-col gap-3"
+              desktop ? "flex min-h-0 min-w-0 flex-1 flex-col gap-2" : "flex flex-1 flex-col gap-3"
             }
           >
             {flashLine}
@@ -939,8 +916,11 @@ export function McvvFinishClient({
           </div>
         </div>
       ) : desktop ? (
-        <div className="grid grid-cols-[minmax(20rem,28rem)_minmax(0,1fr)_minmax(0,1fr)] gap-6">
-          <section className="flex flex-col gap-3" data-testid="finish-bib-entry">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(20rem,28rem)_minmax(0,1fr)] gap-6">
+          <section
+            className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1"
+            data-testid="finish-bib-entry"
+          >
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1020,12 +1000,20 @@ export function McvvFinishClient({
             </p>
             <p className="text-sm text-race-muted">{t("bibsHint")}</p>
           </section>
-          <PairingQueue view={pairingView} loaded={pairing !== null} desktop onEdit={editBib} />
-          {recentList}
+          <PairingQueue
+            view={pairingView}
+            loaded={pairing !== null}
+            desktop
+            confirmDelete={confirmDelete}
+            onEdit={editBib}
+            onDelete={deletePairingRow}
+            onDuplicate={duplicatePairingRow}
+            onShift={shiftPairingRow}
+          />
         </div>
       ) : (
         <>
-          <section className="flex flex-col gap-3">
+          <section className="flex shrink-0 flex-col gap-3">
             <output
               aria-live="polite"
               data-testid="finish-bib-display"
@@ -1069,9 +1057,12 @@ export function McvvFinishClient({
             view={pairingView}
             loaded={pairing !== null}
             desktop={false}
+            confirmDelete={confirmDelete}
             onEdit={editBib}
+            onDelete={deletePairingRow}
+            onDuplicate={duplicatePairingRow}
+            onShift={shiftPairingRow}
           />
-          {recentList}
         </>
       )}
     </div>
@@ -1086,43 +1077,33 @@ function Kbd({ children }: { children: ReactNode }) {
   );
 }
 
+const rowButton =
+  "h-9 min-w-9 rounded-md border border-race-line/60 px-2 text-sm font-semibold text-foreground hover:bg-race-accent/15 focus:outline-none focus:ring-2 focus:ring-race-accent disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent dark:text-white";
+const rowDangerButton =
+  "h-9 rounded-md border border-red-500/60 px-2 text-xs font-semibold text-red-600 dark:text-red-400";
+
 /** In-line oprava čísla ve frontě: Enter / Uložit zapíše, Esc zruší, časy ostatních se nemění. */
 function EditableFinishBib({
   bib,
   desktop,
+  editing,
+  onEditingChange,
   onSave,
 }: {
   bib: number | null;
   desktop: boolean;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
   onSave: (bib: number | null) => void;
 }) {
   const t = useTranslations("Finish");
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("");
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (editing) {
-      ref.current?.focus();
-      ref.current?.select();
-    }
-  }, [editing]);
-  const commit = () => {
-    const next = value === "" ? null : Number(value);
-    if (next !== null && (!Number.isInteger(next) || next < 1 || next > 999)) return;
-    setEditing(false);
-    if (next === bib) return;
-    onSave(next);
-  };
   if (!editing) {
     return (
       <button
         type="button"
         data-testid="pairing-bib-edit"
         title={t("editBibHint")}
-        onClick={() => {
-          setValue(bib === null ? "" : String(bib));
-          setEditing(true);
-        }}
+        onClick={() => onEditingChange(true)}
         className={`rounded px-1 text-left font-display font-bold tabular-nums hover:bg-race-accent/15 focus:outline-none focus:ring-2 focus:ring-race-accent ${
           desktop ? "min-w-14 text-2xl" : "min-w-10 text-lg"
         }`}
@@ -1131,6 +1112,47 @@ function EditableFinishBib({
       </button>
     );
   }
+  return (
+    <BibEditInput
+      bib={bib}
+      desktop={desktop}
+      onCancel={() => onEditingChange(false)}
+      onSave={(next) => {
+        onEditingChange(false);
+        onSave(next);
+      }}
+    />
+  );
+}
+
+/** Pole opravy čísla (vzniká až při úpravě, výchozí hodnota = současné číslo). */
+function BibEditInput({
+  bib,
+  desktop,
+  onCancel,
+  onSave,
+}: {
+  bib: number | null;
+  desktop: boolean;
+  onCancel: () => void;
+  onSave: (bib: number | null) => void;
+}) {
+  const t = useTranslations("Finish");
+  const [value, setValue] = useState(bib === null ? "" : String(bib));
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const commit = () => {
+    const next = value === "" ? null : Number(value);
+    if (next !== null && (!Number.isInteger(next) || next < 1 || next > 999)) return;
+    if (next === bib) {
+      onCancel();
+      return;
+    }
+    onSave(next);
+  };
   return (
     <span className="flex items-center gap-1">
       <input
@@ -1150,15 +1172,15 @@ function EditableFinishBib({
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            setEditing(false);
+            onCancel();
           } else if (isFinishBlankBibKey(event)) {
             event.preventDefault();
             event.stopPropagation();
-            setEditing(false);
             if (bib !== null) onSave(null);
+            else onCancel();
           }
         }}
-        onBlur={() => setEditing(false)}
+        onBlur={onCancel}
         className={`h-10 w-20 rounded border-2 border-race-accent bg-race-surface px-1 text-center font-display font-bold tabular-nums focus:outline-none ${
           desktop ? "text-2xl" : "text-lg"
         }`}
@@ -1177,27 +1199,241 @@ function EditableFinishBib({
 }
 
 /**
- * Fronta časů ze Stopek na stanici Čísla: pořadí doběhu, čas kliku a napárované číslo.
- * Zvýrazněný řádek = klik, na který se napáruje příští zapsané číslo.
+ * Jediná fronta stanice Čísla (MD-100): řádek = pořadí, čas ze stopek (nebo „bez kliku“),
+ * číslo, jméno a výsledný čas; k tomu úprava čísla, šipky, duplikace času a smazání.
+ * Nejnovější nahoře, stejně jako ve frontě Stopek.
+ */
+function PairingQueueRow({
+  item,
+  moves,
+  desktop,
+  confirmDelete,
+  nextRef,
+  onEdit,
+  onDelete,
+  onDuplicate,
+  onShift,
+}: {
+  item: PairingViewRow;
+  moves: BibMoves;
+  desktop: boolean;
+  confirmDelete: string | null;
+  nextRef: RefObject<HTMLLIElement | null>;
+  onEdit: (recordId: string, bib: number | null) => void;
+  onDelete: (row: PairingViewRow) => void;
+  onDuplicate: (row: PairingViewRow) => void;
+  onShift: (row: PairingViewRow, direction: "later" | "earlier") => void;
+}) {
+  const t = useTranslations("Finish");
+  const [editing, setEditing] = useState(false);
+  const bib = item.bib ?? item.pendingBib;
+  const issue = item.issues[0];
+  const editId = item.pendingRecordId ?? item.bibKey ?? null;
+  const del = rowDeleteAction(item);
+  const delToken = del ? `${del.kind}:${del.kind === "pending-bib" ? del.id : del.key}` : null;
+  const confirming = delToken !== null && confirmDelete === delToken;
+  const hasPunch = item.punchedAt !== null;
+  const named = bib !== null && item.runnerName;
+
+  const timeCell = (
+    <span className="tabular-nums" data-testid="pairing-time">
+      {hasPunch ? clockTenths(item.punchedAt!) : t("pairingNoPunch")}
+    </span>
+  );
+  const badges = (
+    <>
+      {issue ? (
+        <span
+          data-testid="pairing-issue"
+          className="rounded-full border border-red-500/60 px-2 py-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400"
+        >
+          {t(`issue.${issue}`)}
+        </span>
+      ) : null}
+      {item.maybeDouble ? (
+        <span className="rounded-full border border-amber-500/70 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+          {t("maybeDouble")}
+        </span>
+      ) : null}
+      {item.next ? (
+        <span className="rounded-full bg-race-accent-solid px-2 py-0.5 text-xs font-bold text-white">
+          {t("pairingNextBadge")}
+        </span>
+      ) : null}
+    </>
+  );
+  const bibCell = editId ? (
+    <span
+      className={`flex min-w-0 items-center gap-2 ${
+        item.bib === null && item.pendingRecordId ? "text-sky-600 dark:text-sky-300" : ""
+      }`}
+      title={item.pendingRecordId ? t("pairingPendingBib") : undefined}
+    >
+      <EditableFinishBib
+        bib={bib}
+        desktop={desktop}
+        editing={editing}
+        onEditingChange={setEditing}
+        onSave={(value) => onEdit(editId, value)}
+      />
+      {!editing ? (
+        <button
+          type="button"
+          data-testid="pairing-edit"
+          title={t("editBibButtonHint")}
+          aria-label={t("editBibButtonHint")}
+          onClick={() => setEditing(true)}
+          className={rowButton}
+        >
+          ✎
+        </button>
+      ) : null}
+      {!editing && named ? (
+        <span className="min-w-0 truncate" data-testid="pairing-name">
+          {item.runnerName}
+        </span>
+      ) : null}
+      {!editing && item.time !== null && item.time !== undefined ? (
+        <span
+          data-testid="pairing-result"
+          className="shrink-0 font-semibold tabular-nums text-foreground dark:text-white"
+        >
+          {formatRaceTime(item.time)}
+        </span>
+      ) : null}
+    </span>
+  ) : (
+    <span className="text-race-muted">–</span>
+  );
+  const buttons = (
+    <span className="flex flex-wrap items-center justify-end gap-1">
+      {item.bibKey ? (
+        <>
+          <button
+            type="button"
+            data-testid="pairing-up"
+            title={t("moveBibLater")}
+            aria-label={t("moveBibLater")}
+            disabled={!moves.later}
+            onClick={() => onShift(item, "later")}
+            className={rowButton}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            data-testid="pairing-down"
+            title={t("moveBibEarlier")}
+            aria-label={t("moveBibEarlier")}
+            disabled={!moves.earlier}
+            onClick={() => onShift(item, "earlier")}
+            className={rowButton}
+          >
+            ↓
+          </button>
+        </>
+      ) : null}
+      {hasPunch && item.punchKey ? (
+        <button
+          type="button"
+          data-testid="pairing-duplicate"
+          title={t("duplicatePunchHint")}
+          aria-label={t("duplicatePunchHint")}
+          onClick={() => onDuplicate(item)}
+          className={rowButton}
+        >
+          {t("duplicatePunchShort")}
+        </button>
+      ) : null}
+      {del ? (
+        <button
+          type="button"
+          data-testid="pairing-delete"
+          title={hasPunch ? t("deletePunchHint") : t("deleteBibHint")}
+          onClick={() => onDelete(item)}
+          className={rowDangerButton}
+        >
+          {confirming ? t("deleteConfirm") : t("delete")}
+        </button>
+      ) : null}
+    </span>
+  );
+
+  return (
+    <li
+      ref={item.next ? nextRef : undefined}
+      data-testid={item.next ? "pairing-next" : "pairing-row"}
+      aria-current={item.next ? "step" : undefined}
+      className={`grid items-center gap-x-2 gap-y-1 border px-3 ${
+        desktop
+          ? "grid-cols-[3rem_8rem_minmax(0,1fr)_auto] py-2 text-base"
+          : "grid-cols-[2.2rem_minmax(0,1fr)_auto] py-1.5 text-sm"
+      } ${
+        item.next
+          ? "border-race-accent bg-race-accent/15 font-semibold"
+          : bib !== null
+            ? "border-race-line/40 bg-race-surface"
+            : "border-race-line/60 bg-race-surface"
+      }`}
+    >
+      <span className="tabular-nums text-race-muted">{item.position}.</span>
+      {timeCell}
+      {desktop ? (
+        <>
+          {bibCell}
+          <span className="flex items-center justify-end gap-2">
+            {badges}
+            {buttons}
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="flex items-center justify-end gap-1">{badges}</span>
+          <span className="col-span-3">{bibCell}</span>
+          <span className="col-span-3">{buttons}</span>
+        </>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Fronta stanice Čísla: kliky ze Stopek v pořadí doběhu s napárovaným číslem. Zvýrazněný
+ * řádek = čas, na který se napáruje příští zapsané číslo. Jediný posuvník je na samotné frontě.
  */
 function PairingQueue({
   view,
   loaded,
   desktop,
+  confirmDelete,
   onEdit,
+  onDelete,
+  onDuplicate,
+  onShift,
 }: {
   view: PairingView;
   loaded: boolean;
   desktop: boolean;
+  confirmDelete: string | null;
   onEdit: (recordId: string, bib: number | null) => void;
+  onDelete: (row: PairingViewRow) => void;
+  onDuplicate: (row: PairingViewRow) => void;
+  onShift: (row: PairingViewRow, direction: "later" | "earlier") => void;
 }) {
   const t = useTranslations("Finish");
-  const nextRef = useRef<HTMLLIElement>(null);
+  const nextRef = useRef<HTMLLIElement | null>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const next = view.rows.find((row) => row.next) ?? null;
+  // „příští“ řádek doprostřed fronty (jen uvnitř posuvníku fronty, stránka se nehýbe)
   useEffect(() => {
-    if (desktop) nextRef.current?.scrollIntoView({ block: "center" });
-  }, [desktop, view.nextPosition]);
-  const rows = desktop ? view.rows : compactPairing(view);
+    const list = listRef.current;
+    if (!list) return;
+    const target = nextRef.current;
+    list.scrollTop = target
+      ? Math.max(0, target.offsetTop - list.clientHeight / 2 + target.offsetHeight / 2)
+      : 0;
+  }, [view.nextPosition, loaded]);
+  const rows = newestFirst(view.rows);
   const summary = !loaded
     ? t("pairingLoading")
     : next
@@ -1206,72 +1442,21 @@ function PairingQueue({
           time: next.punchedAt === null ? "" : clockTenths(next.punchedAt),
         })
       : t("pairingWaiting", { position: view.nextPosition });
-  const row = (item: PairingViewRow) => {
-    const bib = item.bib ?? item.pendingBib;
-    const issue = item.issues[0];
-    return (
-      <li
-        key={item.position}
-        ref={item.next ? nextRef : undefined}
-        data-testid={item.next ? "pairing-next" : "pairing-row"}
-        aria-current={item.next ? "step" : undefined}
-        className={`grid grid-cols-[3.5rem_1fr_auto] items-center gap-2 border px-3 ${
-          desktop ? "py-2 text-base" : "py-1.5 text-sm"
-        } ${
-          item.next
-            ? "border-race-accent bg-race-accent/15 font-semibold"
-            : bib !== null
-              ? "border-race-line/40 bg-race-surface text-race-muted"
-              : "border-race-line/60 bg-race-surface"
-        }`}
-      >
-        <span className="tabular-nums">{item.position}.</span>
-        <span className="tabular-nums">
-          {item.punchedAt === null ? t("pairingNoPunch") : clockTenths(item.punchedAt)}
-        </span>
-        <span className="flex items-center gap-2">
-          {issue ? (
-            <span className="rounded-full border border-red-500/60 px-2 py-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
-              {t(`issue.${issue}`)}
-            </span>
-          ) : null}
-          {item.next ? (
-            <span className="rounded-full bg-race-accent-solid px-2 py-0.5 text-xs font-bold text-white">
-              {t("pairingNextBadge")}
-            </span>
-          ) : item.bibKey || item.pendingRecordId ? (
-            <span
-              className={
-                item.bib === null && item.pendingRecordId
-                  ? "text-sky-600 dark:text-sky-300"
-                  : undefined
-              }
-              title={item.pendingRecordId ? t("pairingPendingBib") : t("editBibHint")}
-            >
-              <EditableFinishBib
-                bib={bib}
-                desktop={desktop}
-                onSave={(value) => onEdit((item.pendingRecordId ?? item.bibKey)!, value)}
-              />
-            </span>
-          ) : (
-            <span className="text-race-muted">–</span>
-          )}
-        </span>
-      </li>
-    );
-  };
   return (
     <section
       aria-label={t("pairingTitle")}
       data-testid="finish-pairing"
-      className={desktop ? "flex min-h-0 min-w-0 flex-col" : "flex flex-col gap-2"}
+      className={
+        desktop ? "flex min-h-0 min-w-0 flex-col" : "flex min-h-[14rem] flex-1 flex-col gap-2"
+      }
     >
-      <h2 className={`font-display font-semibold ${desktop ? "mb-1 text-2xl" : "text-lg"}`}>
+      <h2
+        className={`shrink-0 font-display font-semibold ${desktop ? "mb-1 text-2xl" : "text-lg"}`}
+      >
         {t("pairingTitle")}
       </h2>
       <p
-        className={`${desktop ? "mb-2 text-base" : "text-sm"} ${next ? "text-race-accent" : "text-race-muted"}`}
+        className={`shrink-0 ${desktop ? "mb-2 text-base" : "text-sm"} ${next ? "text-race-accent" : "text-race-muted"}`}
         data-testid="pairing-summary"
       >
         {summary}
@@ -1281,13 +1466,24 @@ function PairingQueue({
       </p>
       {rows.length ? (
         <ol
-          className={
-            desktop
-              ? "flex max-h-[68vh] flex-col gap-1 overflow-y-auto pr-1"
-              : "flex flex-col gap-1"
-          }
+          ref={listRef}
+          data-testid="pairing-list"
+          className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1"
         >
-          {rows.map(row)}
+          {rows.map((item) => (
+            <PairingQueueRow
+              key={item.position}
+              item={item}
+              moves={bibMoves(view.rows, item.position)}
+              desktop={desktop}
+              confirmDelete={confirmDelete}
+              nextRef={nextRef}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onDuplicate={onDuplicate}
+              onShift={onShift}
+            />
+          ))}
         </ol>
       ) : loaded ? (
         <p className="text-sm text-race-muted">{t("pairingEmpty")}</p>
@@ -1423,26 +1619,22 @@ function WatchQueueList({
   onDelete: (recordId: string) => void;
 }) {
   const t = useTranslations("Finish");
-  const shown = [...rows].reverse().slice(0, desktop ? 200 : RECENT);
+  const shown = [...rows].reverse().slice(0, 200);
   return (
     <section
       aria-label={t("watchQueueTitle")}
       data-testid="watch-queue"
-      className={desktop ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}
+      className={
+        desktop ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex min-h-[14rem] flex-1 flex-col"
+      }
     >
-      <h2 className={`mb-2 font-display font-semibold ${desktop ? "text-xl" : "text-lg"}`}>
+      <h2 className={`mb-2 shrink-0 font-display font-semibold ${desktop ? "text-xl" : "text-lg"}`}>
         {t("watchQueueTitle")}
       </h2>
       {!loaded && rows.length === 0 ? (
         <p className="text-sm text-race-muted">{t("pairingLoading")}</p>
       ) : null}
-      <ol
-        className={
-          desktop
-            ? "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1"
-            : "flex flex-col gap-1"
-        }
-      >
+      <ol className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
         {shown.map((row) => (
           <li
             key={row.recordId ?? `${row.position}-${row.at}`}

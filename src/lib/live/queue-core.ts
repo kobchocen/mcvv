@@ -573,6 +573,13 @@ export function scheduleRetry(state: QueueState, now: number, random?: number): 
   };
 }
 
+/** Další pokus až po ručním odeslání (test skončil – neopakovat automaticky). */
+export const QUEUE_RETRY_PAUSED_AT = Number.MAX_SAFE_INTEGER;
+
+export function pauseRetry(state: QueueState): QueueState {
+  return { ...state, nextAttemptAt: QUEUE_RETRY_PAUSED_AT };
+}
+
 /** Dávka k odeslání (bez interního počítadla pokusů). */
 export function nextBatch(state: QueueState, max = 50): WebEntry[] {
   return state.outbox.slice(0, max).map((op) => {

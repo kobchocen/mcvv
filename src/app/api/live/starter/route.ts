@@ -7,6 +7,7 @@ import { starterScope } from "@/lib/admin/permissions";
 import { getSession } from "@/lib/auth/session";
 import { sameOrigin } from "@/lib/live/ingest-core";
 import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
+import { testWriteBlockedPayload } from "@/lib/testmode/write-blocked";
 import { RateLimiter } from "@/lib/live/rate-limit";
 import { applyStarterEntries, getStartCorridor, loadStarterSnapshot } from "@/lib/live/starter";
 import { starterAccessFor, starterBatchSchema } from "@/lib/live/starter-api-core";
@@ -119,6 +120,10 @@ export async function POST(request: NextRequest) {
       { headers: noStore },
     );
   } catch (error) {
+    const blocked = testWriteBlockedPayload(error);
+    if (blocked) {
+      return NextResponse.json(blocked, { status: 422, headers: noStore });
+    }
     console.error("[live/starter] failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "server" }, { status: 500, headers: noStore });
   }

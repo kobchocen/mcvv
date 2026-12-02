@@ -223,6 +223,29 @@
   font-size: 15px;
   font-weight: 800;
 }
+.testEnded {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 12px;
+  background: #8a5a00;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.testEndedSend {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  background: #fff;
+  color: #8a5a00;
+  font-size: 15px;
+  font-weight: 800;
+}
 
 /* fronta: posuvné dlaždice (MD-49 bod 9), výška jako dřív asi 6 na displej */
 .view {

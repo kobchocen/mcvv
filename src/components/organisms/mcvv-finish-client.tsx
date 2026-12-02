@@ -22,6 +22,7 @@ import {
   finishQueueKey,
   nextFinishBatch,
   otherStationPending,
+  pauseFinishRetry,
   rejectFinishBatch,
   reviveFinishQueue,
   scheduleFinishRetry,
@@ -61,6 +62,7 @@ import {
   saveValue,
   testRunSessionTag,
 } from "@/lib/live/queue-store";
+import { decideFinishFlushFailure } from "@/lib/live/finish-flush-core";
 import {
   evaluateStaleFinishOutbox,
   finishQueueAgeParts,
@@ -140,7 +142,7 @@ export function McvvFinishClient({
   const [offset, setOffset] = useState<number | null>(null);
   const offsetRef = useRef(0);
   const [online, setOnline] = useState(true);
-  const [problem, setProblem] = useState<"login" | "forbidden" | null>(null);
+  const [problem, setProblem] = useState<"login" | "forbidden" | "test_ended" | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -342,17 +344,25 @@ export function McvvFinishClient({
           setOnline(true);
           setProblem(null);
           setLastSyncAt(Date.now());
-        } else if (response.status === 422) {
-          // A2: mimo den závodu a mimo test se zápisy neukládají – neopakovat, ať se
-          // neodešlou až v den závodu do ostrých dat.
-          const ids = batch.map((op) => op.id);
-          setQueue(station, (s) => rejectFinishBatch(s, ids, "race_day_only"));
-          setOnline(true);
         } else {
-          if (response.status === 401) setProblem("login");
-          if (response.status === 403) setProblem("forbidden");
-          setOnline(response.status < 500 && response.status !== 429);
-          setQueue(station, (s) => scheduleFinishRetry(s, Date.now()));
+          const body = await response.json().catch(() => null);
+          const decision = decideFinishFlushFailure(response.status, body);
+          if (decision.action === "reject") {
+            // A2: mimo den závodu a mimo test se zápisy neukládají – neopakovat, ať se
+            // neodešlou až v den závodu do ostrých dat.
+            const ids = batch.map((op) => op.id);
+            setQueue(station, (s) => rejectFinishBatch(s, ids, decision.note));
+            setOnline(true);
+          } else if (decision.action === "pause") {
+            // Test skončil: frontu nechat na ruční odeslání po prodloužení, nehlasit Offline.
+            setQueue(station, (s) => pauseFinishRetry(s));
+            setOnline(true);
+            setProblem(decision.problem);
+          } else {
+            if (decision.problem) setProblem(decision.problem);
+            setOnline(decision.online);
+            setQueue(station, (s) => scheduleFinishRetry(s, Date.now()));
+          }
         }
       } catch {
         setOnline(false);
@@ -400,6 +410,11 @@ export function McvvFinishClient({
 
   const sendBibsNow = useCallback(() => {
     setQueue("bibs", (s) => ({ ...s, nextAttemptAt: 0 }));
+    void flush();
+  }, [flush, setQueue]);
+
+  const retryFlushNow = useCallback(() => {
+    for (const station of FINISH_STATIONS) setQueue(station, (s) => ({ ...s, nextAttemptAt: 0 }));
     void flush();
   }, [flush, setQueue]);
 
@@ -619,7 +634,7 @@ export function McvvFinishClient({
   const visibleOther = canSwitch ? other : null;
   // stáří fronty bere existující tik hodin (`now`); prázdná fronta žádný interval nepřidává
   const staleQueue =
-    kind === "bibs" && queue.outbox.length > 0 && now !== null
+    problem !== "test_ended" && kind === "bibs" && queue.outbox.length > 0 && now !== null
       ? evaluateStaleFinishOutbox(queue.outbox, now)
       : null;
   const stateClass = (r: StationRecord) =>
@@ -812,9 +827,35 @@ export function McvvFinishClient({
           ) : null}
         </div>
         {problem ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            {t(problem === "login" ? "problemLogin" : "problemForbidden")}
-          </p>
+          <div
+            role="alert"
+            data-testid="finish-problem"
+            className={
+              problem === "test_ended"
+                ? "grid gap-2 border border-amber-500/70 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200"
+                : "text-sm text-red-600 dark:text-red-400"
+            }
+          >
+            <p>
+              {t(
+                problem === "login"
+                  ? "problemLogin"
+                  : problem === "forbidden"
+                    ? "problemForbidden"
+                    : "problemTestEnded",
+              )}
+            </p>
+            {problem === "test_ended" ? (
+              <button
+                type="button"
+                data-testid="finish-test-ended-send"
+                onClick={retryFlushNow}
+                className="h-11 w-full bg-race-accent-solid font-semibold text-white hover:bg-race-accent-solid-hover"
+              >
+                {t("staleQueueSendNow")}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </header>
 

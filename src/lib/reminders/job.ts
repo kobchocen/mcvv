@@ -1,5 +1,6 @@
 import { paymentRegistrationId } from "@/lib/admin/parse";
 import { prisma } from "@/lib/db/client";
+import { healUnderpaidStatuses } from "@/lib/entries/status";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 import { currentRaceYear } from "@/lib/entries/year";
 import { env } from "@/lib/env";
@@ -21,6 +22,8 @@ export function remindersDryRun(): boolean {
 export type RemindersResult = {
   dryRun: boolean;
   reminder1: number;
+  /** Přihlášky, kterým se opravil uložený stav (chybí peníze za dohlášené běžce). */
+  healed: number;
   /** Doplatek standardu (e-mail v den lhůty, automatické zrušení po lhůtě). */
   standardPay: StandardPayResult;
   /** Pozdní přihlášky: auto-storno po lhůtě na zaplacení, košíky po konci termínu. */
@@ -39,6 +42,10 @@ export async function runReminders(
   const dryRun = options.dryRun ?? remindersDryRun();
   const { year, startModel, standardEnd } = await currentRaceYear();
   const site = (env.AUTH_ORIGIN ?? "https://www.mcvv.org").replace(/\/$/, "");
+  // Dřív potvrzené / zaplacené přihlášky s dohlášeným nezaplaceným běžcem přepne na
+  // Částečně zaplacenou / Nezaplacenou, aby je viděla připomínka i doplatek standardu.
+  // Opravuje jen uložený stav (žádný e-mail), proto běží i v dryRun.
+  const healed = await healUnderpaidStatuses(year);
   const [regs, payments, metas] = await Promise.all([
     prisma.registration.findMany({
       where: { year, status: ENTRY_STATUS.unpaid },
@@ -125,5 +132,5 @@ export async function runReminders(
   }
   const standardPay = await runStandardPayment({ now, dryRun });
   const latePay = await runLatePayment({ now, dryRun });
-  return { dryRun, reminder1, standardPay, latePay };
+  return { dryRun, reminder1, healed, standardPay, latePay };
 }

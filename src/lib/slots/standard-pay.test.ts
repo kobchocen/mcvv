@@ -118,6 +118,32 @@ test("pay-today mail (state h): subject, deadline, VS, no internal wording", () 
   }
 });
 
+test("pay-today mail for a partly paid entry names only unpaid runners and keeps the rest", () => {
+  const mail = renderStandardPayMail({
+    ...input(false),
+    lines: [
+      { runner: "Jiří Doucha", fee: 0 },
+      { runner: "Martin Doucha", fee: 100 },
+    ],
+    fee: 100,
+    paid: 0,
+    partial: {
+      unpaid: [{ runner: "Martin Doucha", fee: 100 }],
+      kept: [{ runner: "Jiří Doucha" }],
+    },
+  });
+  assert.equal(
+    mail.subject,
+    "MCVV 2026 – přihláška č. 42 není celá zaplacená: zaplaťte dnes do 12:00",
+  );
+  assert.match(mail.text, /chybí platba za tyto běžce: Martin Doucha \(100 Kč\)/);
+  assert.match(mail.text, /K úhradě: 100 Kč/);
+  assert.match(mail.text, /nezaplacené běžce z přihlášky automaticky odhlásíme/);
+  assert.match(mail.text, /zůstávají \(Jiří Doucha\)/);
+  assert.doesNotMatch(mail.text, /přihláška automaticky zruší/);
+  assert.ok(!forbidden.test(mail.text), mail.text);
+});
+
 test("auto-cancel mail offers on-site entry and late entry only when active", () => {
   for (const late of [false, true]) {
     const mail = renderAutoCancelMail(input(late));

@@ -4,6 +4,8 @@ import { paymentRegistrationId } from "@/lib/admin/parse";
 import { systemAuditMeta } from "@/lib/audit/log";
 import { prisma } from "@/lib/db/client";
 import { freeConfirmRedirected } from "@/lib/entries/auto-confirm";
+import { allocatePayments, unpaidRunnerIdSet } from "@/lib/entries/line-payment";
+import { confirmCoverage } from "@/lib/entries/status";
 import { applyAutoCancel } from "@/lib/slots/auto-cancel-apply";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 import { currentRaceYear } from "@/lib/entries/year";
@@ -156,6 +158,28 @@ export async function runStandardPayment(options: {
       })
     )
       continue;
+    // Částečně zaplacená (zaplacení / potvrzení běžci + dohlášení nezaplacení): e-mail
+    // jmenuje jen nezaplacené a upozorní, že se odhlásí jen oni, ne celá přihláška.
+    const allocation = allocatePayments(
+      reg.lines.map((line) => ({
+        runnerId: line.runnerId,
+        fee: line.entryFee ?? 0,
+        created: line.created,
+      })),
+      paid,
+      confirmCoverage(reg.status, meta?.confirmedAt ?? null),
+    );
+    const unpaidIds = unpaidRunnerIdSet(allocation);
+    const partial = allocation.partial
+      ? {
+          unpaid: reg.lines
+            .filter((line) => unpaidIds.has(line.runnerId))
+            .map((line) => ({ runner: line.runner?.name ?? "", fee: line.entryFee ?? 0 })),
+          kept: reg.lines
+            .filter((line) => !unpaidIds.has(line.runnerId))
+            .map((line) => ({ runner: line.runner?.name ?? "" })),
+        }
+      : null;
     const mailInput: StandardPayMailInput = {
       year,
       id: reg.id,
@@ -163,6 +187,7 @@ export async function runStandardPayment(options: {
         runner: line.runner?.name ?? "",
         fee: line.entryFee ?? 0,
       })),
+      partial,
       fee,
       paid,
       site,

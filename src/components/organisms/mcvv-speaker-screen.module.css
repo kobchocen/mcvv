@@ -248,9 +248,13 @@
   line-height: calc(1.55 * var(--u));
   padding: 0 calc(0.1 * var(--u));
   white-space: nowrap;
+  text-align: right;
+}
+/* Ořezávat se smí jen jméno; časy M1–M3 a cíl musí zůstat celé. */
+.root td.nm,
+.root td.lt {
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: right;
 }
 .root td.rk,
 .root td.bib,
@@ -262,10 +266,21 @@
   font-size: calc(1.12 * var(--u));
   letter-spacing: 0.01em;
 }
+/* V kartách kategorií menší písmo, aby se vešly až 3 mezičasy + cíl. */
+.grid th {
+  font-size: calc(0.68 * var(--u));
+}
+.grid td {
+  font-size: calc(0.96 * var(--u));
+  line-height: calc(1.42 * var(--u));
+}
+.grid td.rk,
+.grid td.bib,
 .grid td.t,
+.grid td.fin,
 .grid td.na,
 .grid td.run {
-  font-size: calc(1.02 * var(--u));
+  font-size: calc(0.9 * var(--u));
 }
 .root tbody tr.r:nth-child(even) td {
   background: color-mix(in oklch, var(--forest2) 55%, transparent);
@@ -307,10 +322,14 @@
   color: var(--run);
   border: calc(0.07 * var(--u)) dashed color-mix(in oklch, var(--run) 70%, transparent);
   border-radius: calc(0.25 * var(--u));
-  padding: 0 calc(0.1 * var(--u));
+  padding: 0 calc(0.16 * var(--u));
   line-height: calc(1.2 * var(--u));
   font-size: calc(0.97 * var(--u));
   font-family: var(--fo);
+}
+.grid .runv {
+  font-size: calc(0.86 * var(--u));
+  line-height: calc(1.12 * var(--u));
 }
 .okc {
   color: var(--ok);
@@ -340,11 +359,10 @@
 .cBib {
   width: calc(1.95 * var(--u));
 }
-.cT {
-  width: calc(2.62 * var(--u));
-}
+/* 3.15u stačí na 59:59 / 99:59 v tučném Oswaldu i na predikci s rámečkem. */
+.cT,
 .cF {
-  width: calc(3.05 * var(--u));
+  width: calc(3.15 * var(--u));
 }
 .empty {
   flex: 1;

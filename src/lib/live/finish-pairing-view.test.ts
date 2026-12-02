@@ -7,6 +7,8 @@ import {
   compactPairing,
   newestFirst,
   overlayBibEdits,
+  pairingAlert,
+  PAIRING_ALERT_CLASSES,
   pairingRows,
   pairingSlotFilled,
   pendingBibsOf,
@@ -321,5 +323,65 @@ describe("single reversed queue on the Čísla station (MD-100)", () => {
         [2, 103],
       ],
     );
+  });
+});
+
+describe("highlight of non-standard rows on the Čísla station", () => {
+  const base = {
+    issues: [] as PairingRow["issues"],
+    maybeDouble: false,
+    punchedAt: T0,
+    bib: 12 as number | null,
+    bibKey: "b1" as string | null,
+    pendingBib: null as number | null,
+    pendingRecordId: null as string | null,
+  };
+
+  it("a normal row, the next time without a bib and an unsent bib are not highlighted", () => {
+    assert.equal(pairingAlert(base), null);
+    assert.equal(pairingAlert({ ...base, bib: null, bibKey: null }), null);
+    assert.equal(
+      pairingAlert({ ...base, bib: null, bibKey: null, pendingBib: 14, pendingRecordId: "p1" }),
+      null,
+    );
+  });
+
+  it("errors are red: unknown bib, duplicate, before start, over 4 h", () => {
+    for (const issue of ["unknown-bib", "duplicate-bib", "before-start", "too-long"] as const) {
+      assert.equal(pairingAlert({ ...base, issues: [issue] })?.level, "error", issue);
+    }
+  });
+
+  it("warnings are amber: too fast, possible double click, bib without a time, blank bib", () => {
+    assert.equal(pairingAlert({ ...base, issues: ["too-fast"] })?.level, "warning");
+    assert.deepEqual(pairingAlert({ ...base, maybeDouble: true }), {
+      level: "warning",
+      reasons: ["maybe-double"],
+    });
+    assert.deepEqual(pairingAlert({ ...base, punchedAt: null }), {
+      level: "warning",
+      reasons: ["no-punch"],
+    });
+    assert.deepEqual(pairingAlert({ ...base, bib: null }), {
+      level: "warning",
+      reasons: ["blank-bib"],
+    });
+  });
+
+  it("a manual admin time is informational, the worst reason decides the level", () => {
+    assert.equal(pairingAlert({ ...base, issues: ["manual-kept"] })?.level, "info");
+    assert.equal(
+      pairingAlert({ ...base, issues: ["manual-kept", "unknown-bib"], maybeDouble: true })?.level,
+      "error",
+    );
+  });
+
+  it("every level has a full-row background, a thick left bar and a dark-mode variant", () => {
+    for (const level of ["error", "warning", "info"] as const) {
+      const classes = PAIRING_ALERT_CLASSES[level];
+      assert.match(classes, /border-l-8/);
+      assert.match(classes, /\bbg-/);
+      assert.match(classes, /dark:bg-/);
+    }
   });
 });

@@ -239,7 +239,8 @@
 .root th.l {
   text-align: left;
 }
-.root th.nmh {
+.root th.nmh,
+.root th.clubh {
   text-align: left;
   padding-left: calc(0.3 * var(--u));
 }
@@ -295,6 +296,12 @@
 .root td.nm {
   text-align: left;
   font-weight: 600;
+  padding-left: calc(0.3 * var(--u));
+}
+.root td.club {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
   padding-left: calc(0.3 * var(--u));
 }
 .root td.t {
@@ -866,10 +873,29 @@
   padding: calc(0.35 * var(--u)) calc(0.7 * var(--u));
   cursor: pointer;
 }
+.modalHint {
+  flex: none;
+  font: 500 calc(0.85 * var(--u))/1.2 var(--frc);
+  color: var(--dim);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.catOverlay,
+.catOverlay .catModal {
+  cursor: pointer;
+}
 .modalTable {
   overflow: auto;
   max-height: min(78vh, calc(54 * var(--u)));
 }
 .modalTable table {
   width: 100%;
+  /* Auto layout: nový sloupec KLUB nesmí ořezat časy ani mezičasy. */
+  table-layout: auto;
+}
+/* V modalu kategorie se jméno ani klub neořezávají; při nedostatku místa se tabulka posouvá. */
+.modalTable td.nm,
+.modalTable td.club {
+  overflow: visible;
+  text-overflow: unset;
 }

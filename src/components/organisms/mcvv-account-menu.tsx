@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, ClipboardList, Inbox, Settings, Timer, UserRound } from "lucide-react";
 
@@ -8,14 +8,6 @@ import type { McvvHomepageContent } from "@/components/templates";
 import { McvvAccountAvatar, AccountUnreadDot } from "@/components/organisms/mcvv-account-avatar";
 import { McvvLogoutButton } from "@/components/organisms/mcvv-logout-button";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ACCOUNT_MENU_HREFS, claimRunnerHref } from "@/lib/account/menu-links";
 import type { McvvNavbarAccount } from "@/lib/account/navbar-types";
@@ -58,13 +50,18 @@ function fill(template: string, values: Record<string, string | number>) {
   );
 }
 
+export type AccountMenuCloser = ComponentType<{
+  asChild?: boolean;
+  children?: ReactNode;
+}>;
+
 function CloseLink({
-  close,
+  Closer,
   href,
   className,
   children,
 }: {
-  close?: boolean;
+  Closer?: AccountMenuCloser;
   href: string;
   className?: string;
   children: ReactNode;
@@ -74,22 +71,24 @@ function CloseLink({
       {children}
     </Link>
   );
-  if (!close) {
+  if (!Closer) {
     return link;
   }
-  return <DrawerClose asChild>{link}</DrawerClose>;
+  return <Closer asChild>{link}</Closer>;
 }
 
-function AccountMenuPanel({
+export function AccountMenuPanel({
   account,
   copy,
   locale,
-  close,
+  Closer,
+  className,
 }: {
   account: McvvNavbarAccount;
   copy: AccountMenuCopy;
   locale: string;
-  close?: boolean;
+  Closer?: AccountMenuCloser;
+  className?: string;
 }) {
   const unread = account.messages?.count ?? 0;
   const runnerHref = account.runner
@@ -98,7 +97,7 @@ function AccountMenuPanel({
   const claimHref = getLocalizedHref(claimRunnerHref(), locale);
 
   return (
-    <div className="flex flex-col gap-3 p-3">
+    <div className={cn("flex flex-col gap-3 p-3", className)}>
       <div className="flex items-center gap-3 px-0.5">
         <McvvAccountAvatar
           name={account.name}
@@ -116,7 +115,7 @@ function AccountMenuPanel({
 
       {account.runner && runnerHref ? (
         <CloseLink
-          close={close}
+          Closer={Closer}
           href={runnerHref}
           className="block rounded-[12px] border border-race-line/70 bg-race-deep/40 p-3 transition-colors hover:bg-race-forest-2 dark:hover:bg-white/8"
         >
@@ -148,7 +147,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
         </CloseLink>
       ) : (
         <CloseLink
-          close={close}
+          Closer={Closer}
           href={claimHref}
           className="rounded-[12px] border border-dashed border-race-line/80 px-3 py-2 text-sm font-medium text-foreground/80 transition-colors hover:bg-race-forest-2 hover:text-foreground dark:text-white/75 dark:hover:bg-white/8 dark:hover:text-white"
         >
@@ -158,7 +157,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
 
       <div className="grid gap-0.5">
         <CloseLink
-          close={close}
+          Closer={Closer}
           href={getLocalizedHref(ACCOUNT_MENU_HREFS.account, locale)}
           className={menuItemClass}
         >
@@ -166,7 +165,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
           <span className="flex-1 truncate">{copy.myAccount}</span>
         </CloseLink>
         <CloseLink
-          close={close}
+          Closer={Closer}
           href={getLocalizedHref(ACCOUNT_MENU_HREFS.entries, locale)}
           className={menuItemClass}
         >
@@ -175,7 +174,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
         </CloseLink>
         {account.messages ? (
           <CloseLink
-            close={close}
+            Closer={Closer}
             href={getLocalizedHref(account.messages.href, locale)}
             className={menuItemClass}
           >
@@ -190,7 +189,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
         ) : null}
         {account.starter ? (
           <CloseLink
-            close={close}
+            Closer={Closer}
             href={getLocalizedHref(account.starter.href, locale)}
             className={menuItemClass}
           >
@@ -200,7 +199,7 @@ ${formatRaceTime(account.runner.lastStart.time)}`
         ) : null}
         {account.staff ? (
           <CloseLink
-            close={close}
+            Closer={Closer}
             href={getLocalizedHref(account.adminHref ?? "/admin", locale)}
             className={menuItemClass}
           >
@@ -281,54 +280,6 @@ export function DesktopAccountMenu({
         <AccountMenuPanel account={account} copy={copy} locale={locale} />
       </PopoverContent>
     </Popover>
-  );
-}
-
-export function MobileAccountMenu({
-  account,
-  copy,
-  locale,
-}: {
-  account: McvvNavbarAccount;
-  copy: AccountMenuCopy;
-  locale: string;
-}) {
-  const unread = account.messages?.count ?? 0;
-  const unreadLabel = fill(copy.unreadMessages, { count: unread });
-  return (
-    <Drawer>
-      <DrawerTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          data-testid="nav-account-avatar"
-          aria-label={
-            unread > 0 ? `${copy.accountMenuLabel} – ${unreadLabel}` : copy.accountMenuLabel
-          }
-          className="relative size-[38px] rounded-full border border-race-line/70 bg-transparent p-0 text-foreground shadow-none hover:bg-race-forest-2 hover:text-foreground dark:border-white/15 dark:bg-white/8 dark:text-white dark:hover:bg-white/14 dark:hover:text-white"
-        >
-          <McvvAccountAvatar
-            name={account.name}
-            src={account.avatarUrl}
-            className="size-[38px]"
-            initialsClassName="text-[13px]"
-          />
-          <AccountUnreadDot show={unread > 0} />
-        </Button>
-      </DrawerTrigger>
-      <DrawerContent
-        className={cn(
-          panelClass,
-          "mt-0 border-race-line pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-        )}
-      >
-        <DrawerHeader className="sr-only">
-          <DrawerTitle>{copy.accountMenuLabel}</DrawerTitle>
-        </DrawerHeader>
-        <AccountMenuPanel account={account} copy={copy} locale={locale} close />
-      </DrawerContent>
-    </Drawer>
   );
 }
 

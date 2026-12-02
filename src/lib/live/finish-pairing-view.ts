@@ -313,3 +313,63 @@ export function rowDeleteAction(
 export function newestFirst(rows: readonly PairingViewRow[]): PairingViewRow[] {
   return [...rows].sort((a, b) => b.position - a.position);
 }
+
+/** Závažnost nestandardního řádku fronty Čísel (podbarvení celého řádku). */
+export type PairingAlertLevel = "error" | "warning" | "info";
+
+export type PairingAlert = {
+  level: PairingAlertLevel;
+  /** Co je na řádku nestandardní (pro testy a čtečky; text má obrazovka u štítků). */
+  reasons: string[];
+};
+
+const ALERT_RANK: Record<PairingAlertLevel, number> = { error: 3, warning: 2, info: 1 };
+
+const ISSUE_LEVEL: Record<FinishIssue, PairingAlertLevel> = {
+  "missing-bib": "warning",
+  "missing-punch": "warning",
+  "unknown-bib": "error", // číslo není ve startovce
+  "duplicate-bib": "error", // číslo už ve frontě je
+  "before-start": "error", // cíl dřív než start („ještě na startu“)
+  "too-long": "error", // přes 4 h
+  "too-fast": "warning", // nejspíš posun párování
+  "manual-kept": "info", // ruční čas admina má přednost
+};
+
+/**
+ * Nestandardní stav řádku fronty Čísel, který se má na obrazovce podbarvit celý (ne jen
+ * štítkem): chyby (červená) = číslo mimo startovku, duplicita, cíl před startem, přes 4 h;
+ * upozornění (jantarová) = podezřele rychlý čas, možný dvojí klik, číslo bez času ze stopek,
+ * prázdné / nečitelné číslo; info (modrá) = ručně zapsaný čas. Běžný řádek (i „příští“ čas
+ * bez čísla a neodeslané číslo) nic nehlásí → null.
+ */
+export function pairingAlert(
+  row: Pick<
+    PairingViewRow,
+    "issues" | "maybeDouble" | "punchedAt" | "bib" | "bibKey" | "pendingBib" | "pendingRecordId"
+  >,
+): PairingAlert | null {
+  const found: { level: PairingAlertLevel; reason: string }[] = [];
+  for (const issue of row.issues) found.push({ level: ISSUE_LEVEL[issue], reason: issue });
+  if (row.maybeDouble) found.push({ level: "warning", reason: "maybe-double" });
+  const hasBibRecord = Boolean(row.bibKey) || Boolean(row.pendingRecordId);
+  if (row.punchedAt === null && hasBibRecord) found.push({ level: "warning", reason: "no-punch" });
+  if (hasBibRecord && row.bib === null && row.pendingBib === null) {
+    found.push({ level: "warning", reason: "blank-bib" });
+  }
+  if (found.length === 0) return null;
+  const level = found.reduce<PairingAlertLevel>(
+    (top, item) => (ALERT_RANK[item.level] > ALERT_RANK[top] ? item.level : top),
+    "info",
+  );
+  return { level, reasons: found.map((item) => item.reason) };
+}
+
+/** Třídy podbarvení celého řádku (světlý i tmavý režim) a široký levý pruh. */
+export const PAIRING_ALERT_CLASSES: Record<PairingAlertLevel, string> = {
+  error:
+    "border-red-600 border-l-8 bg-red-500/20 text-red-950 dark:border-red-400 dark:bg-red-500/30 dark:text-red-50",
+  warning:
+    "border-amber-500 border-l-8 bg-amber-400/30 text-amber-950 dark:border-amber-400 dark:bg-amber-400/25 dark:text-amber-50",
+  info: "border-sky-500 border-l-8 bg-sky-500/15 text-sky-950 dark:border-sky-400 dark:bg-sky-400/20 dark:text-sky-50",
+};

@@ -7,6 +7,7 @@ import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
 import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
 import { Link } from "@/i18n/routing";
 import { McvvFinishLivePrint } from "@/components/organisms/mcvv-finish-live-print";
+import { livePrintBibRows } from "@/lib/print/live-print-core";
 import type { FinishOpResult } from "@/lib/live/finish-core";
 import { formatRaceTime } from "@/lib/utils";
 import {
@@ -37,6 +38,8 @@ import {
   bibMoves,
   newestFirst,
   overlayBibEdits,
+  PAIRING_ALERT_CLASSES,
+  pairingAlert,
   pendingBibsOf,
   projectPairing,
   rowDeleteAction,
@@ -799,6 +802,7 @@ export function McvvFinishClient({
               userName={userName}
               stationLabel={`${t("title", { year })} · ${t(kind === "watch" ? "kindWatch" : "kindBibs")}`}
               records={queue.records}
+              bibRows={kind === "bibs" ? livePrintBibRows(pairingView.rows) : undefined}
               desktop={desktop}
             />
           ) : null}
@@ -1228,6 +1232,7 @@ function PairingQueueRow({
   const [editing, setEditing] = useState(false);
   const bib = item.bib ?? item.pendingBib;
   const issue = item.issues[0];
+  const alert = pairingAlert(item);
   const editId = item.pendingRecordId ?? item.bibKey ?? null;
   const del = rowDeleteAction(item);
   const delToken = del ? `${del.kind}:${del.kind === "pending-bib" ? del.id : del.key}` : null;
@@ -1364,16 +1369,19 @@ function PairingQueueRow({
       ref={item.next ? nextRef : undefined}
       data-testid={item.next ? "pairing-next" : "pairing-row"}
       aria-current={item.next ? "step" : undefined}
+      data-alert={alert?.level}
       className={`grid items-center gap-x-2 gap-y-1 border px-3 ${
         desktop
           ? "grid-cols-[3rem_8rem_minmax(0,1fr)_auto] py-2 text-base"
           : "grid-cols-[2.2rem_minmax(0,1fr)_auto] py-1.5 text-sm"
       } ${
-        item.next
-          ? "border-race-accent bg-race-accent/15 font-semibold"
-          : bib !== null
-            ? "border-race-line/40 bg-race-surface"
-            : "border-race-line/60 bg-race-surface"
+        alert
+          ? `${PAIRING_ALERT_CLASSES[alert.level]} ${item.next ? "font-semibold ring-2 ring-race-accent" : ""}`
+          : item.next
+            ? "border-race-accent bg-race-accent/15 font-semibold"
+            : bib !== null
+              ? "border-race-line/40 bg-race-surface"
+              : "border-race-line/60 bg-race-surface"
       }`}
     >
       <span className="tabular-nums text-race-muted">{item.position}.</span>

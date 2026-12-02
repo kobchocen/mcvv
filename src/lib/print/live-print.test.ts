@@ -5,9 +5,17 @@ import {
   defaultLivePrintSettings,
   liveEscPos,
   livePrintBaseline,
+  livePrintBibDeleteLine,
+  livePrintBibLine,
+  livePrintBibRows,
+  livePrintBibSignature,
+  livePrintBibsPending,
   livePrintHeaderLines,
   livePrintPending,
   parseLivePrintSettings,
+  LIVE_PRINT_BIB_GRACE_MS,
+  LIVE_PRINT_FIX_LABEL,
+  type LivePrintBibRow,
   type LivePrintJob,
   type LivePrintRecord,
 } from "./live-print-core";
@@ -29,24 +37,15 @@ const punch = (id: string, at: number, state = "applied"): LivePrintRecord => ({
   at,
   state,
 });
-const bib = (id: string, at: number, n: number, state = "applied"): LivePrintRecord => ({
-  id,
-  kind: "bib",
-  at,
-  bib: n,
-  state,
-});
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 describe("live print lines (ESC/POS)", () => {
-  it("Stopky print order and time in tenths, Čísla the bib and time", () => {
+  it("Stopky print order and time in tenths", () => {
     const jobs = livePrintPending([punch("b", 2), punch("a", 1)], new Set(), clock, 58);
     assert.deepEqual(
       jobs.map((j) => j.lines[0]),
       ["#1    09:00:01.0", "#2    09:00:02.0"],
     );
-    const bibs = livePrintPending([bib("x", 3, 123)], new Set(), clock, 58);
-    assert.equal(bibs[0].lines[0], "123  09:00:03.0  (#1)");
   });
 
   it("only what is missing, deletes as a new line, rejected never", () => {
@@ -56,8 +55,6 @@ describe("live print lines (ESC/POS)", () => {
       jobs.map((j) => [j.key, j.lines[0]]),
       [["del:b", "SMAZANO #2 09:00:02.0"]],
     );
-    const del = livePrintPending([bib("x", 1, 7, "deleted")], new Set(["rec:x"]), clock, 58);
-    assert.equal(del[0].lines[0], "SMAZANO c.7 (#1) 09:00:01.0");
   });
 
   it("switching on does not reprint the history", () => {
@@ -158,6 +155,232 @@ function mockConnection(log: string[], opts: { failAt?: number } = {}) {
 }
 
 const job = (key: string): LivePrintJob => ({ key, lines: [key] });
+
+const T0 = Date.UTC(2026, 11, 6, 9, 0, 0);
+/** HH:MM:SS.d z okamžiku (UTC stačí – test nezávisí na pásmu). */
+const tenths = (ms: number) => new Date(ms).toISOString().slice(11, 21);
+const row = (patch: Partial<LivePrintBibRow> & { position: number }): LivePrintBibRow => ({
+  punchedAt: T0 + 300_000 + patch.position * 4_000,
+  bib: 100 + patch.position,
+  name: "Jan Novak",
+  time: 2712,
+  recordId: `r${patch.position}`,
+  confirmed: true,
+  ...patch,
+});
+const recordsOf = (...ids: string[]): LivePrintRecord[] =>
+  ids.map((id, index) => ({ id, kind: "bib", at: T0 + index * 1000, bib: 1, state: "applied" }));
+const NOW = T0 + 3_600_000;
+
+describe("live print lines of the Čísla station", () => {
+  it("one row: finish order, finish time of the stopwatch, bib, name, net time", () => {
+    const r = row({ position: 1, punchedAt: T0 + 5 * 60_000 + 3400, bib: 123, time: 2712 });
+    const line80 = livePrintBibLine(r, tenths, 80);
+    assert.equal(line80, "  1 09:05:03.4 123 Jan Novak               45:12");
+    assert.equal(line80.length, 48);
+    const line58 = livePrintBibLine(r, tenths, 58);
+    assert.equal(line58, "  1 09:05:03.4 123 Jan Nov 45:12");
+    assert.equal(line58.length, 32);
+  });
+
+  it("uses the stopwatch time, never the time the bib was typed", () => {
+    const jobs = livePrintBibsPending(
+      [{ id: "r1", kind: "bib", at: T0 + 99_000, bib: 5, state: "applied" }],
+      [row({ position: 1, punchedAt: T0 + 5000, bib: 5 })],
+      new Set(),
+      tenths,
+      80,
+      NOW,
+    );
+    assert.match(jobs[0]!.lines[0]!, /^ {2}1 09:00:05\.0 {3}5 /);
+    assert.doesNotMatch(jobs[0]!.lines[0]!, /09:01:39/);
+  });
+
+  it("order comes from the queue (stopwatch), not from the order the bibs were typed", () => {
+    // číslo zapsané jako první padlo na 2. klik (přehozené šipkou) → tiskne se podle pořadí ze stopek
+    const records = recordsOf("r1", "r2");
+    const rows = [row({ position: 2, recordId: "r1" }), row({ position: 1, recordId: "r2" })];
+    const jobs = livePrintBibsPending(records, rows, new Set(), tenths, 80, NOW);
+    assert.deepEqual(
+      jobs.map((j) => [j.key, j.lines[0]!.slice(0, 3)]),
+      [
+        ["rec:r2", "  1"],
+        ["rec:r1", "  2"],
+      ],
+    );
+  });
+
+  it("never wider than the paper and truncates a long name without diacritics", () => {
+    const r = row({
+      position: 12,
+      punchedAt: T0 + 3_600_000 + 61_500,
+      bib: 7,
+      name: "Přemysl Šťastný-Čermáková Dvořáčková",
+      time: 7384,
+    });
+    for (const width of [58, 80] as const) {
+      const line = livePrintBibLine(r, tenths, width);
+      assert.equal(line.length, width === 80 ? 48 : 32);
+      assert.match(line, /^[\x20-\x7e]+$/);
+      assert.ok(line.endsWith("123:04"));
+    }
+    assert.match(livePrintBibLine(r, tenths, 80), / 7 Premysl Stastny-Cermak 123:04$/);
+  });
+
+  it("placeholders: unknown bib, blank bib, no net time", () => {
+    const unknown = livePrintBibLine(
+      row({ position: 3, bib: 999, name: null, time: null }),
+      tenths,
+      80,
+    );
+    assert.equal(unknown.length, 48);
+    assert.ok(unknown.endsWith("--:--"));
+    assert.match(unknown, / 999 {2,}--:--$/);
+    const blank = livePrintBibLine(
+      row({ position: 4, bib: null, name: null, time: null }),
+      tenths,
+      58,
+    );
+    assert.match(blank, /^ {2}4 \d\d:\d\d:\d\d\.\d {3}\? {2,}--:--$/);
+    assert.equal(blank.length, 32);
+    const noClock = livePrintBibLine(row({ position: 5, punchedAt: null }), tenths, 80);
+    assert.match(noClock, /^ {2}5 --:--:--\.- /);
+    assert.equal(noClock.length, 48);
+  });
+
+  it("a bib without a stopwatch click waits and does not hold up the others", () => {
+    const records = recordsOf("r1", "r2");
+    const rows = [row({ position: 1, punchedAt: null }), row({ position: 2 })];
+    const jobs = livePrintBibsPending(records, rows, new Set(), tenths, 80, NOW);
+    assert.deepEqual(
+      jobs.map((j) => j.key),
+      ["rec:r2"],
+    );
+    // klik přišel → vytiskne se se správným pořadím
+    const later = [row({ position: 1 }), row({ position: 2 })];
+    const after = livePrintBibsPending(records, later, new Set(["rec:r2"]), tenths, 80, NOW);
+    assert.deepEqual(
+      after.map((j) => j.key),
+      ["rec:r1"],
+    );
+  });
+
+  it("an unconfirmed bib waits for the server, offline it prints after the grace period", () => {
+    const rec: LivePrintRecord[] = [{ id: "r1", kind: "bib", at: NOW, bib: 5, state: "pending" }];
+    const pending = [row({ position: 1, bib: 5, name: null, time: null, confirmed: false })];
+    assert.deepEqual(livePrintBibsPending(rec, pending, new Set(), tenths, 80, NOW + 1000), []);
+    const jobs = livePrintBibsPending(
+      rec,
+      pending,
+      new Set(),
+      tenths,
+      80,
+      NOW + LIVE_PRINT_BIB_GRACE_MS,
+    );
+    assert.equal(jobs.length, 1);
+    assert.ok(jobs[0]!.lines[0]!.endsWith("--:--"));
+  });
+
+  it("other stations' bibs and rejected records are never printed", () => {
+    const records: LivePrintRecord[] = [
+      { id: "r1", kind: "bib", at: T0, bib: 1, state: "rejected" },
+      { id: "p1", kind: "punch", at: T0, state: "applied" },
+    ];
+    const rows = [row({ position: 1, recordId: "r1" }), row({ position: 2, recordId: "cizi" })];
+    assert.deepEqual(livePrintBibsPending(records, rows, new Set(), tenths, 80, NOW), []);
+  });
+
+  it("a changed row (queue shift after a delete) is printed again as OPRAVA, once", () => {
+    const records = recordsOf("r1");
+    const first = row({ position: 3, bib: 31, time: 2000, recordId: "r1" });
+    const j1 = livePrintBibsPending(records, [first], new Set(), tenths, 80, NOW);
+    assert.equal(j1[0]!.key, "rec:r1");
+    const printed = new Set([j1[0]!.key, ...(j1[0]!.also ?? [])]);
+    assert.deepEqual(livePrintBibsPending(records, [first], printed, tenths, 80, NOW), []);
+    const moved = row({ position: 2, bib: 31, time: 1990, recordId: "r1" });
+    const j2 = livePrintBibsPending(records, [moved], printed, tenths, 80, NOW);
+    assert.equal(j2.length, 1);
+    assert.equal(j2[0]!.lines[0], LIVE_PRINT_FIX_LABEL);
+    assert.match(j2[0]!.lines[1]!, /^ {2}2 /);
+    for (const key of [j2[0]!.key, ...(j2[0]!.also ?? [])]) printed.add(key);
+    assert.deepEqual(livePrintBibsPending(records, [moved], printed, tenths, 80, NOW), []);
+    // návrat na původní řádek se vytiskne znovu (klíč je unikátní)
+    const j3 = livePrintBibsPending(records, [first], printed, tenths, 80, NOW);
+    assert.equal(j3.length, 1);
+    assert.notEqual(j3[0]!.key, j2[0]!.key);
+  });
+
+  it("rows printed before this version are not corrected, history is not reprinted", () => {
+    const records = recordsOf("r1");
+    const printed = new Set(livePrintBaseline(records));
+    assert.deepEqual(
+      livePrintBibsPending(
+        records,
+        [row({ position: 1, recordId: "r1" })],
+        printed,
+        tenths,
+        80,
+        NOW,
+      ),
+      [],
+    );
+  });
+
+  it("delete: only a bib that is already on the paper gets SMAZANO", () => {
+    const deleted: LivePrintRecord[] = [
+      { id: "r1", kind: "bib", at: T0, bib: 7, state: "deleted" },
+      { id: "r2", kind: "bib", at: T0 + 1, bib: 8, state: "deleted" },
+    ];
+    const jobs = livePrintBibsPending(deleted, [], new Set(["rec:r1"]), tenths, 80, NOW);
+    assert.deepEqual(
+      jobs.map((j) => [j.key, j.lines[0]]),
+      [["del:r1", "SMAZANO c.7"]],
+    );
+    assert.equal(livePrintBibDeleteLine({ bib: null }, 58), "SMAZANO c.?");
+    assert.deepEqual(
+      livePrintBibsPending(deleted, [], new Set(["rec:r1", "del:r1"]), tenths, 80, NOW),
+      [],
+    );
+  });
+
+  it("view rows map to print rows (pending bib is unconfirmed, server bib confirmed)", () => {
+    const rows = livePrintBibRows([
+      {
+        position: 1,
+        punchedAt: T0,
+        bib: 12,
+        bibKey: "k1",
+        runnerName: "Ada Stara",
+        time: 2500,
+        pendingBib: null,
+      },
+      { position: 2, punchedAt: T0 + 1, bib: null, pendingBib: 13, pendingRecordId: "p2" },
+      { position: 3, punchedAt: T0 + 2, bib: null, pendingBib: null },
+    ]);
+    assert.deepEqual(
+      rows.map((r) => [r.recordId, r.bib, r.name, r.time, r.confirmed]),
+      [
+        ["k1", 12, "Ada Stara", 2500, true],
+        ["p2", 13, null, null, false],
+        [null, null, null, null, false],
+      ],
+    );
+  });
+
+  it("the signature ignores paper width and changes with every printed field", () => {
+    const base = row({ position: 1 });
+    assert.equal(livePrintBibSignature(base), livePrintBibSignature({ ...base }));
+    for (const patch of [
+      { position: 2 },
+      { bib: 5 },
+      { name: "X" },
+      { time: 1 },
+      { punchedAt: 1 },
+    ]) {
+      assert.notEqual(livePrintBibSignature({ ...base, ...patch }), livePrintBibSignature(base));
+    }
+  });
+});
 
 describe("live print queue", () => {
   it("prints in order, one at a time, marks printed and keeps the connection", async () => {

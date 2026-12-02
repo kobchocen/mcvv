@@ -7,11 +7,13 @@ import { THERMAL_WIDTHS, type ThermalWidthMm } from "@/lib/print/escpos-core";
 import {
   LIVE_PRINT_BAUD_RATES,
   livePrintBaseline,
+  livePrintBibsPending,
   livePrintHeaderLines,
   livePrintPending,
   livePrintStorageKey,
   parseLivePrintSettings,
   type LivePrintBaud,
+  type LivePrintBibRow,
   type LivePrintKind,
   type LivePrintRecord,
   type LivePrintSettings,
@@ -40,9 +42,15 @@ type Props = Readonly<{
   stationLabel: string;
   /** Zápisy této stanice z fronty zařízení (tiskne se lokálně, nezávisle na síti). */
   records: readonly LivePrintRecord[];
+  /**
+   * Fronta Čísel z obrazovky (pořadí a čas ze stopek, jméno, výsledný čas) – podle ní se tiskne
+   * stanice Čísla. U Stopek se nepoužívá.
+   */
+  bibRows?: readonly LivePrintBibRow[];
   desktop: boolean;
 }>;
 
+const NO_BIB_ROWS: readonly LivePrintBibRow[] = [];
 const OFF: LivePrintStatus = { state: "off", error: null, queued: 0, label: null };
 const TRANSPORTS: LivePrintTransport[] = ["serial", "bluetooth", "usb"];
 
@@ -70,6 +78,7 @@ export function McvvFinishLivePrint({
   userName,
   stationLabel,
   records,
+  bibRows = NO_BIB_ROWS,
   desktop,
 }: Props) {
   const t = useTranslations("Finish");
@@ -85,11 +94,13 @@ export function McvvFinishLivePrint({
   const runnerRef = useRef<LivePrintRunner | null>(null);
   const sessionRef = useRef<string>("");
   const recordsRef = useRef(records);
+  const bibRowsRef = useRef(bibRows);
   const headerRef = useRef({ stationLabel, userName, year });
   const chosenPortRef = useRef<SerialPort | null>(null);
 
   useEffect(() => {
     recordsRef.current = records;
+    bibRowsRef.current = bibRows;
     headerRef.current = { stationLabel, userName, year };
   });
 
@@ -126,14 +137,19 @@ export function McvvFinishLivePrint({
             ),
           },
         ];
+    const clock = (ms: number) => formatFinishClock(ms, true);
     return [
       ...header,
-      ...livePrintPending(
-        recordsRef.current,
-        printedRef.current,
-        (ms) => formatFinishClock(ms, true),
-        current.width,
-      ),
+      ...(kind === "bibs"
+        ? livePrintBibsPending(
+            recordsRef.current,
+            bibRowsRef.current,
+            printedRef.current,
+            clock,
+            current.width,
+            Date.now(),
+          )
+        : livePrintPending(recordsRef.current, printedRef.current, clock, current.width)),
     ];
   };
 
@@ -185,11 +201,30 @@ export function McvvFinishLivePrint({
     };
   }, [settingsKey, printedKey]);
 
-  // nový zápis / smazání → hned do fronty tisku
+  // Čísla: otisk fronty (pořadí, čas, číslo, jméno, výsledek) – změna řádku znovu spustí tisk
+  const bibSignature = bibRows
+    .map(
+      (row) =>
+        `${row.recordId}|${row.position}|${row.punchedAt}|${row.bib}|${row.name}|${row.time}|${row.confirmed}`,
+    )
+    .join(";");
+
+  // nový zápis / smazání / změna fronty → hned do fronty tisku
   useEffect(() => {
     if (!settingsRef.current?.enabled) return;
     runnerRef.current?.setJobs(jobsNow());
-  }, [records, settings]);
+  }, [records, settings, bibSignature]);
+
+  // Čísla: nepotvrzené číslo se po výpadku sítě vytiskne po lhůtě, i když se fronta nemění
+  useEffect(() => {
+    if (kind !== "bibs") return;
+    const timer = window.setInterval(() => {
+      if (settingsRef.current?.enabled) runnerRef.current?.setJobs(jobsNow());
+    }, 5000);
+    return () => window.clearInterval(timer);
+    // jobsNow čte jen refy, takže stačí vázat časovač na druh stanice
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
 
   const save = (next: LivePrintSettings) => {
     settingsRef.current = next;

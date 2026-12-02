@@ -13,6 +13,7 @@ import { McvvQuickAdd, type QuickAddCopy } from "@/components/organisms/mcvv-qui
 import {
   EntryHeading,
   LateBibCards,
+  McvvLinkedRunnerEntry,
   McvvLockedEntry,
   McvvMyEntriesNav,
   type MyEntryNavItem,
@@ -164,7 +165,7 @@ async function EntryBody({
     quickHidden,
     payments,
   } = entry;
-  const { slot, writable, entries, locked, slots, awaiting } = entry;
+  const { slot, writable, entries, locked, slots, awaiting, linked } = entry;
   // Q346: formuláře jen u přihlášky, kterou lze měnit (běžící termín); jinak jen čtení.
   const editable = open && writable;
   // Pozdní přihlášky: varování, košík s odesláním, platební obrazovka (NAVRH 2.3).
@@ -334,8 +335,16 @@ async function EntryBody({
       editable: false,
       cancelled: true,
     })),
+    ...linked.map((row) => ({
+      id: row.id,
+      slot: row.slot,
+      fee: row.line.fee,
+      paid: row.line.paid ? row.line.fee : 0,
+      editable: false,
+      cancelled: row.cancelled,
+    })),
   ];
-  const multi = entries.length > 1 || (entries.length > 0 && !registration);
+  const multi = entries.length + linked.length > 1 || (entries.length > 0 && !registration);
   const entriesNav = multi ? <McvvMyEntriesNav year={year} items={navItems} copy={copy} /> : null;
   const lockedBibs = await Promise.all(
     locked.map((row) =>
@@ -351,6 +360,9 @@ async function EntryBody({
       copy={copy}
       bibs={lockedBibs[index]}
     />
+  ));
+  const linkedSections = linked.map((row) => (
+    <McvvLinkedRunnerEntry key={`linked-${row.id}`} entry={row} copy={copy} />
   ));
 
   if (!registration) {
@@ -372,7 +384,9 @@ async function EntryBody({
             ) : null}
             {awaiting ? null : (
               <p className="text-base leading-7 text-foreground dark:text-white">
-                {entries.length > 0 ? anotherEntryText : copy("noRegistration", { year })}
+                {entries.length > 0 || linked.length > 0
+                  ? anotherEntryText
+                  : copy("noRegistration", { year })}
               </p>
             )}
             {cancelledNotice}
@@ -388,11 +402,15 @@ async function EntryBody({
           </div>
         )}
 
+        {linkedSections}
+
         {canAdd ? (
           <section>
             <h2 className="font-display text-2xl font-semibold">{copy("runners")}</h2>
             <p className="mt-2 max-w-2xl text-sm text-race-muted">
-              {entries.length > 0 ? copy("addAnotherEntryHint") : copy("noRegistrationHint")}
+              {entries.length > 0 || linked.length > 0
+                ? copy("addAnotherEntryHint")
+                : copy("noRegistrationHint")}
             </p>
             {quick.length > 0 || quickHidden.length > 0 ? (
               <McvvQuickAdd
@@ -439,6 +457,7 @@ async function EntryBody({
       {lateCancelledSections}
       {lateAlert}
       {entriesNav}
+      {linkedSections}
       {multi && primaryItem ? (
         <div id={`p${registration.id}`} className="scroll-mt-28">
           <EntryHeading item={primaryItem} copy={copy} />

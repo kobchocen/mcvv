@@ -28,6 +28,7 @@ import {
   byCategory,
   categoryModalRows,
   categoryState,
+  clubName,
   formatDayTime,
   formatMinutes,
   highlightRanges,
@@ -109,6 +110,8 @@ export function McvvSpeakerScreen({
   const [catOpen, setCatOpen] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  /** Scroll (kolečko, prst, posuvník) nesmí modal zavřít; resetuje se na pointerdown. */
+  const skipCatClose = useRef(false);
 
   const now = Math.floor(nowMs / 1000);
   const grouped = useMemo(() => byCategory(snapshot.runners), [snapshot]);
@@ -798,22 +801,34 @@ export function McvvSpeakerScreen({
       ) : null}
       {openCat ? (
         <div
-          className={s.modal}
+          className={cx(s.modal, s.catOverlay)}
           role="presentation"
           data-testid="speaker-cat-modal"
-          onClick={() => setCatOpen(null)}
+          onPointerDown={() => {
+            skipCatClose.current = false;
+          }}
+          onScrollCapture={() => {
+            skipCatClose.current = true;
+          }}
+          onClick={() => {
+            if (skipCatClose.current) {
+              skipCatClose.current = false;
+              return;
+            }
+            setCatOpen(null);
+          }}
         >
           <div
             className={cx(s.modalBox, s.catModal)}
             role="dialog"
             aria-labelledby="speaker-cat-title"
-            onClick={(e) => e.stopPropagation()}
+            aria-describedby="speaker-cat-close-hint"
           >
             <div className={s.modalTop}>
               <h2 id="speaker-cat-title">{openCat.name}</h2>
-              <button type="button" className={s.modalClose} onClick={() => setCatOpen(null)}>
-                {t("closeModal")}
-              </button>
+              <span id="speaker-cat-close-hint" className={s.modalHint}>
+                {t("closeHint")}
+              </span>
             </div>
             <div className={s.modalTable}>
               <table>
@@ -822,6 +837,7 @@ export function McvvSpeakerScreen({
                     <th>{t("colRank")}</th>
                     <th>{t("colBib")}</th>
                     <th className={s.nmh}>{t("colName")}</th>
+                    <th className={s.clubh}>{t("colClub")}</th>
                     {splitPoints.map((k) => (
                       <th key={k}>{colLabel(k)}</th>
                     ))}
@@ -834,41 +850,47 @@ export function McvvSpeakerScreen({
                   </tr>
                 </thead>
                 <tbody>
-                  {categoryModalRows(grouped.get(openCat.id) ?? [], now).map((row) => (
-                    <tr
-                      key={row.runner.bib}
-                      className={cx(
-                        s.r,
-                        row.recent && s.new,
-                        row.final && s.final,
-                        row.rank === null && s.on,
-                      )}
-                    >
-                      <td className={cx(s.rk, s.num)}>
-                        {row.rank !== null ? (
-                          <>
-                            {row.final ? <span className={s.okc}>✓</span> : null}
-                            {row.rank}.
-                          </>
-                        ) : null}
-                      </td>
-                      <td className={cx(s.bib, s.num)}>{row.runner.bib}</td>
-                      <td className={s.nm} title={row.runner.name}>
-                        <RecordBadge kind={records.badges.get(row.runner.bib)} />
-                        {row.runner.name}
-                      </td>
-                      {timeCells(row.runner, row.recent, splitPoints)}
-                      {internalPts.map((pt) => {
-                        const val = row.runner.ix?.find((item) => item.c === pt.c)?.t;
-                        return (
-                          <td key={pt.c} className={cx(val != null ? s.t : s.na, s.num)}>
-                            {val != null ? formatMinutes(val) : "–"}
-                          </td>
-                        );
-                      })}
-                      {timeCells(row.runner, row.recent, ["fin"])}
-                    </tr>
-                  ))}
+                  {categoryModalRows(grouped.get(openCat.id) ?? [], now).map((row) => {
+                    const club = clubName(row.runner, snapshot.clubs);
+                    return (
+                      <tr
+                        key={row.runner.bib}
+                        className={cx(
+                          s.r,
+                          row.recent && s.new,
+                          row.final && s.final,
+                          row.rank === null && s.on,
+                        )}
+                      >
+                        <td className={cx(s.rk, s.num)}>
+                          {row.rank !== null ? (
+                            <>
+                              {row.final ? <span className={s.okc}>✓</span> : null}
+                              {row.rank}.
+                            </>
+                          ) : null}
+                        </td>
+                        <td className={cx(s.bib, s.num)}>{row.runner.bib}</td>
+                        <td className={s.nm} title={row.runner.name}>
+                          <RecordBadge kind={records.badges.get(row.runner.bib)} />
+                          {row.runner.name}
+                        </td>
+                        <td className={s.club} title={club ?? undefined}>
+                          {club ?? ""}
+                        </td>
+                        {timeCells(row.runner, row.recent, splitPoints)}
+                        {internalPts.map((pt) => {
+                          const val = row.runner.ix?.find((item) => item.c === pt.c)?.t;
+                          return (
+                            <td key={pt.c} className={cx(val != null ? s.t : s.na, s.num)}>
+                              {val != null ? formatMinutes(val) : "–"}
+                            </td>
+                          );
+                        })}
+                        {timeCells(row.runner, row.recent, ["fin"])}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

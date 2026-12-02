@@ -6,6 +6,7 @@ import {
   buildSearchIndex,
   categoryModalRows,
   categoryState,
+  clubName,
   combinedOrder,
   formatMinutes,
   highlightRanges,
@@ -247,4 +248,18 @@ test("categoryModalRows: všichni se záznamem i ti před startem, nejen top 10"
   assert.equal(rows[12]?.runner.bib, 20);
   assert.equal(rows[0]?.rank, 1);
   assert.equal(rows[12]?.rank, null);
+});
+
+test("clubName: název z číselníku, prázdný nebo chybějící klub je null", () => {
+  const clubs = [
+    { id: "chc", name: "K.O.B. Choceň", slug: "kob-chocen" },
+    { id: "sia", name: "  ", slug: "empty" },
+  ];
+  assert.equal(clubName({ club: 0 }, clubs), "K.O.B. Choceň");
+  assert.equal(clubName({ club: 1 }, clubs), null);
+  assert.equal(clubName({ club: 2 }, clubs), null);
+  assert.equal(clubName({ club: null }, clubs), null);
+  assert.equal(clubName({}, clubs), null);
+  assert.equal(clubName({ club: 0 }, undefined), null);
+  assert.equal(clubName({ club: 0 }, []), null);
 });

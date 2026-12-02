@@ -47,6 +47,9 @@ export type SpeakerInternalPoint = { c: string; l: string; p: number | null };
 
 export type SpeakerCategory = { id: string; name: string; sex: string };
 
+/** Klub ze startovky (indexovaný z `SpeakerRunner.club`). */
+export type SpeakerClub = { id: string; name: string; slug: string };
+
 /** Odpověď `/api/live/speaker` (bez „teď“, aby se ETag neměnil zbytečně). */
 export type SpeakerSnapshot = {
   year: number;
@@ -55,7 +58,7 @@ export type SpeakerSnapshot = {
   categories: SpeakerCategory[];
   runners: SpeakerRunner[];
   /** Číselník klubů startovky (stejný význam jako u online výsledků); chybí u starších snímků. */
-  clubs?: { id: string; name: string; slug: string }[];
+  clubs?: SpeakerClub[];
   /** Kdo dnes drží / vyrovnal traťový rekord (viz `records-live-core.ts`). */
   tr: TrMark[];
   /** Popisky veřejných mezičasů v pořadí M1, M2, M3 (#316); chybí = výchozí dva. */
@@ -437,6 +440,16 @@ export function categoryModalRows(runners: readonly SpeakerRunner[], now: number
       recent: recentHit(runner, now),
     })),
   ];
+}
+
+/** Název klubu běžce z číselníku snímků; null, když klub chybí nebo je index mimo rozsah. */
+export function clubName(
+  runner: Pick<SpeakerRunner, "club">,
+  clubs: readonly SpeakerClub[] | undefined,
+): string | null {
+  if (runner.club == null || clubs == null) return null;
+  const name = clubs[runner.club]?.name?.trim();
+  return name ? name : null;
 }
 
 /** Seskupí běžce podle kategorie. */

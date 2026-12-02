@@ -57,7 +57,7 @@ export const DEFAULT_RESULTBOARD_CONFIG: ResultboardConfig = {
   scrollPauseS: 6,
   showRunning: true,
   showWaiting: true,
-  showDns: true,
+  showDns: false,
   leader: { speaker: true, resultboard: true, points: ["m1", "m2", "m3", "fin"] },
   partners: { show: true, rotateS: 8, qr: true },
 };
@@ -262,9 +262,11 @@ export type BoardItem =
   | { kind: "dns"; runner: OnlineRunner };
 
 /**
- * Řádky kategorie na resultboardu (Q155): výsledky přesně v pořadí speakeru
+ * Řádky kategorie na resultboardu (Q155, t534u): výsledky přesně v pořadí speakeru
  * (`onlineCategoryState` → `categoryState` → `combinedOrder`, cíl i jen mezičasy v jednom
- * seznamu), pak volitelně odstartovaní bez mezičasu, čekající na start a DNS.
+ * seznamu), pak volitelně odstartovaní bez mezičasu a čekající na start.
+ * Záznamy DNS (nestartovali) se na výsledkové tabuli nezobrazují. Pole `showDns` se
+ * v nastavení dál načítá kvůli zpětné kompatibilitě uloženého JSON, na výpis ale nemá vliv.
  */
 export function boardItems(
   state: OnlineCategoryState,
@@ -280,10 +282,6 @@ export function boardItems(
   if (config.showWaiting && state.waiting.length) {
     items.push({ kind: "div", variant: "wait", n: state.waiting.length });
     for (const r of state.waiting) items.push({ kind: "wait", runner: r });
-  }
-  if (config.showDns && state.dns.length) {
-    items.push({ kind: "div", variant: "dns", n: state.dns.length });
-    for (const r of state.dns) items.push({ kind: "dns", runner: r });
   }
   return items;
 }

@@ -3,7 +3,8 @@
  * stejně – jedna funkce `combinedOrder` (speaker-core). Kdo má jen M1 a ten je lepší než
  * M1 vedoucího v cíli, je nad ním (dokud ho ještě může porazit). t555u: jakmile živý čas
  * běžce přesáhne skutečný čas soupeře na kterémkoli dalším bodu (M2 i cíl), je pod ním. Pod výsledky zůstávají
- * skupiny odstartovaní bez mezičasu → čekající na start → DNS.
+ * skupiny odstartovaní bez mezičasu → čekající na start. DNS se na resultboardu
+ * nezobrazují (t534u); online výsledky je dál mají ve stavu kategorie.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -141,7 +142,7 @@ test("t555u: vynechaný mezičas soupeře se přeskočí – rozhoduje další j
   assert.deepEqual(orders([noM2, b], NOW).speaker, [1, 9]);
 });
 
-test("Q155: pod výsledky zůstávají skupiny odstartovaní → čekající → DNS (online i resultboard)", () => {
+test("Q155: pod výsledky zůstávají skupiny odstartovaní → čekající; DNS na resultboardu ne (t534u)", () => {
   const now = T0 + 1000;
   const list = [
     leader,
@@ -153,10 +154,20 @@ test("Q155: pod výsledky zůstávají skupiny odstartovaní → čekající →
   const o = orders(list, now);
   assert.deepEqual(o.online, [9, 1]);
   assert.deepEqual(
+    o.state.dns.map((r) => r.bib),
+    [40],
+  );
+  assert.deepEqual(
     boardItems(o.state, DEFAULT_RESULTBOARD_CONFIG).map((it) =>
       it.kind === "div" ? it.variant : it.kind === "res" ? it.row.runner.bib : it.runner.bib,
     ),
-    [9, 1, "run", 20, "wait", 30, "dns", 40],
+    [9, 1, "run", 20, "wait", 30],
+  );
+  // i historické uložené showDns: true už DNS řádky na tabuli nepřidá
+  const withDnsFlag = boardItems(o.state, { showRunning: true, showWaiting: true, showDns: true });
+  assert.equal(
+    withDnsFlag.some((it) => it.kind === "dns" || (it.kind === "div" && it.variant === "dns")),
+    false,
   );
   const hidden = boardItems(o.state, { showRunning: false, showWaiting: false, showDns: false });
   assert.deepEqual(

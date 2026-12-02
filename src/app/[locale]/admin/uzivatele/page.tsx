@@ -2,12 +2,21 @@ import type { Metadata } from "next";
 import type { Prisma } from "@prisma/client";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { ConfirmSubmitButton } from "@/components/molecules/confirm-dialog";
 import { McvvAdminRoleForm } from "@/components/organisms/mcvv-admin-role-form";
 import { Button } from "@/components/ui/button";
 import { can, getAccess, requireSection } from "@/lib/admin/access";
 import { viewAsRolesFor } from "@/lib/admin/view-as-core";
 import { McvvAdminViewAsForm } from "@/components/organisms/mcvv-admin-view-as";
-import { changeStartCorridor, changeUserRoles } from "@/lib/admin/users";
+import {
+  emptyUnverifiedRelationCounts,
+  isDeletableUnverifiedUser,
+} from "@/lib/admin/unverified-cleanup";
+import {
+  changeStartCorridor,
+  changeUserRoles,
+  deleteUnverifiedUserAction,
+} from "@/lib/admin/users";
 import { isRoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { isUserRole, USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import { isStaffRoleCode, STAFF_ROLES, type StaffRole } from "@/lib/auth/staff-roles";
@@ -43,6 +52,8 @@ type SearchParams = {
   corridor?: string;
   /** Náhled role: nevybraná žádná role. */
   nahled?: string;
+  /** Smazaný prázdný neověřený účet. */
+  deleted?: string;
   assigned?: string;
   cleared?: string;
   /** `nesparovano=1` – jen účty bez přiřazeného běžce. */
@@ -158,6 +169,29 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
     const key = (row.email ?? "").toLowerCase();
     countByEmail.set(key, (countByEmail.get(key) ?? 0) + row._count._all);
   }
+  const userIds = users.map((row) => row.id);
+  const [threadRows, messageRows] = userIds.length
+    ? await Promise.all([
+        prisma.messageThread.groupBy({
+          by: ["userId"],
+          where: { userId: { in: userIds } },
+          _count: { _all: true },
+        }),
+        prisma.message.groupBy({
+          by: ["authorUserId"],
+          where: { authorUserId: { in: userIds } },
+          _count: { _all: true },
+        }),
+      ])
+    : [[], []];
+  const threadsByUser = new Map<number, number>();
+  for (const row of threadRows) {
+    if (row.userId != null) threadsByUser.set(row.userId, row._count._all);
+  }
+  const messagesByUser = new Map<number, number>();
+  for (const row of messageRows) {
+    if (row.authorUserId != null) messagesByUser.set(row.authorUserId, row._count._all);
+  }
   const canWriteUsers = can(access, "users", "write");
   const unpairedEmails = users.filter((user) => !user.runnerId).map((user) => user.email);
   const suggestionsByEmail = canWriteUsers
@@ -214,9 +248,15 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
   const clearedId = Number.parseInt(sp.cleared ?? "", 10);
   const errorKey =
     sp.error &&
-    ["invalid_role", "same_role", "self_change", "last_admin", "unverified", "not_found"].includes(
-      sp.error,
-    )
+    [
+      "invalid_role",
+      "same_role",
+      "self_change",
+      "last_admin",
+      "unverified",
+      "not_found",
+      "not_deletable",
+    ].includes(sp.error)
       ? (`error_${sp.error}` as const)
       : null;
   const linkErrorKey =
@@ -276,6 +316,10 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
         ) : linkErrorKey ? (
           <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
             {copy(linkErrorKey)}
+          </p>
+        ) : sp.deleted === "1" ? (
+          <p role="status" className="mt-4 text-sm text-race-accent">
+            {copy("deletedUnverified")}
           </p>
         ) : Number.isFinite(assignedId) ? (
           <p role="status" className="mt-4 text-sm text-race-accent">
@@ -528,6 +572,40 @@ export default async function AdminUsersPage({ params, searchParams }: PageProps
                         >
                           {copy("corridorSave")}
                         </Button>
+                      </form>
+                    ) : null}
+                    {canWriteUsers &&
+                    isDeletableUnverifiedUser(
+                      user,
+                      {
+                        ...emptyUnverifiedRelationCounts(),
+                        roleGrants: grantsByUser.get(user.id)?.length ?? 0,
+                        messageThreads: threadsByUser.get(user.id) ?? 0,
+                        messages: messagesByUser.get(user.id) ?? 0,
+                        registrations: countByEmail.get(user.email.toLowerCase()) ?? 0,
+                      },
+                      { now: new Date(), requireTtl: false },
+                    ) ? (
+                      <form
+                        action={deleteUnverifiedUserAction}
+                        className="mt-2"
+                        data-testid={`unverified-delete-form-${user.id}`}
+                      >
+                        <input type="hidden" name="userId" value={user.id} />
+                        <input type="hidden" name="back" value={back} />
+                        <ConfirmSubmitButton
+                          destructive
+                          variant="outline"
+                          name="potvrzeno"
+                          value="ano"
+                          title={copy("deleteUnverifiedTitle")}
+                          description={copy("deleteUnverifiedConfirm", { email: user.email })}
+                          confirmLabel={copy("deleteUnverifiedConfirmButton")}
+                          className="h-8 border-race-line bg-race-surface px-2 text-xs"
+                          data-testid={`unverified-delete-${user.id}`}
+                        >
+                          {copy("deleteUnverified")}
+                        </ConfirmSubmitButton>
                       </form>
                     ) : null}
                   </td>

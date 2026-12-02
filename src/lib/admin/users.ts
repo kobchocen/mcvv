@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 
 import { getAccess, requireSection } from "@/lib/admin/access";
+import { formString } from "@/lib/admin/parse";
 import { notifyRoleChange } from "@/lib/admin/role-change-notify";
 import type { RoleChange, RoleChangeMailOutcome } from "@/lib/admin/role-change-mail";
 import { setUserGrants, syncLegacyRoleGrants } from "@/lib/admin/role-grants";
+import { deleteEmptyUnverifiedUser } from "@/lib/admin/unverified-cleanup";
 import { writeAudit } from "@/lib/audit/log";
 import {
   isUserRole,
@@ -101,6 +103,7 @@ export async function changeUserRole(formData: FormData): Promise<void> {
   delete query.saved;
   delete query.error;
   delete query.mail;
+  delete query.deleted;
   if (outcome.ok) {
     query.saved = String(userId);
     if (mail) query.mail = mail;
@@ -201,6 +204,7 @@ function backQuery(back: string): Record<string, string> {
   delete query.error;
   delete query.mail;
   delete query.corridor;
+  delete query.deleted;
   return query;
 }
 
@@ -258,5 +262,31 @@ export async function changeStartCorridor(formData: FormData): Promise<void> {
   revalidatePath("/[locale]/admin/uzivatele", "page");
   if (ok) query.corridor = String(userId);
   else query.error = "not_found";
+  redirect({ href: { pathname: "/admin/uzivatele", query }, locale });
+}
+
+/**
+ * Smazání prázdného neověřeného účtu z `/admin/uzivatele` (jen admin). Bez čekání
+ * 48 hodin, ale účet musí být pořád jen `registrar` bez ověřeného e-mailu, bez
+ * běžce a bez přihlášek, zpráv a dalších vazeb. Potvrzení z dialogu je povinné.
+ */
+export async function deleteUnverifiedUserAction(formData: FormData): Promise<void> {
+  const actor = await requireSection("users", "write");
+  const locale = await getLocale();
+  const userId = Number.parseInt(String(formData.get("userId") ?? ""), 10);
+  const confirmed = formString(formData, "potvrzeno") === "ano";
+  const query = backQuery(String(formData.get("back") ?? ""));
+
+  let error: "not_found" | "not_deletable" | null = null;
+  if (!confirmed || !Number.isSafeInteger(userId) || userId <= 0) {
+    error = confirmed ? "not_found" : "not_deletable";
+  } else {
+    const result = await deleteEmptyUnverifiedUser({ userId, actor });
+    if (!result.ok) error = result.error;
+  }
+
+  revalidatePath("/[locale]/admin/uzivatele", "page");
+  if (error) query.error = error;
+  else query.deleted = "1";
   redirect({ href: { pathname: "/admin/uzivatele", query }, locale });
 }

@@ -4,6 +4,10 @@
 a `/api/cron/payments` (každých 15 min). E-maily jdou do fronty jako `reminder` (priorita 1),
 odešle je `/api/cron/mail` v rámci denního limitu.
 
+Ve stejném pomalém běhu (jednou za 15 min) cron také smaže prázdné neověřené účty
+starší než 48 hodin (`cleanupExpiredUnverifiedUsers`, odpověď `cleanedUnverifiedUsers`).
+Maže se jen role `registrar` bez ověřeného e-mailu, bez běžce, bez přihlášek a bez zpráv.
+
 - Jen přihlášky ve stavu 2 (nezaplacená) se zbývající částkou > 0 a e-mailem.
 - **R1**: ≥ 24 h od poslední změny přihlášky (max. z `created`, řádků a `mcvv_prihlaska_meta.updated_at`),
   okno 8–20 h Praha, jen do konce standardních přihlášek. Jednou.

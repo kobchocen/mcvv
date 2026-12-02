@@ -12,6 +12,9 @@ export type AuditAction =
   | "user.split_stations_change"
   // Přiřazení startéra ke startovnímu koridoru (mcvv_user.start_corridor).
   | "user.start_corridor_change"
+  // Úklid prázdných neověřených účtů (cron po 48 h / ruční smazání v administraci).
+  | "user.unverified_cleanup"
+  | "user.unverified_deleted"
   | "raceday.obd_export"
   | "raceday.import_presentation"
   | "raceday.import_results"

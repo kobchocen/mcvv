@@ -3022,7 +3022,13 @@
     "linkYearClub": "{year}{club}",
     "linkRequested": "žádost",
     "linkManualClearIntro": "Odebrat propojení u účtů, které už mají přiřazeného běžce.",
-    "linkManualUserEmpty": "Žádný účet k výběru."
+    "linkManualUserEmpty": "Žádný účet k výběru.",
+    "deleteUnverified": "Smazat",
+    "deleteUnverifiedTitle": "Smazat neověřený účet?",
+    "deleteUnverifiedConfirm": "Účet {email} nemá ověřený e-mail, není spárovaný s běžcem a nemá žádné přihlášky ani zprávy. Smazání je nevratné.",
+    "deleteUnverifiedConfirmButton": "Smazat účet",
+    "deletedUnverified": "Prázdný neověřený účet byl smazán.",
+    "error_not_deletable": "Tento účet nelze smazat – je ověřený, má roli pořadatele, je spárovaný s běžcem, nebo k němu už patří přihlášky či zprávy."
   },
   "RoleChangeMail": {
     "subject": "MCVV: vaše role na webu je nyní „{role}“",

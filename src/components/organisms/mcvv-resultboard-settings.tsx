@@ -327,7 +327,7 @@ export function McvvResultboardSettings({ initial, categories, partners }: Props
           </label>
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
-          {(["showRunning", "showWaiting", "showDns"] as const).map((key) => (
+          {(["showRunning", "showWaiting"] as const).map((key) => (
             <label key={key} className="flex items-center gap-2">
               <input
                 type="checkbox"

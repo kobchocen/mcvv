@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_DNS_GRACE_S, onlineCategoryState, type OnlineRunner } from "./online-results-core";
 import {
   DEFAULT_RESULTBOARD_CONFIG,
   autoAssign,
+  boardItems,
   categoryCost,
   defaultMonitorFor,
   layoutColumns,
@@ -51,6 +53,9 @@ test("parseResultboardConfig: výchozí hodnoty a ořezání", () => {
   assert.equal(c.scrollRowsPerS, 1.5);
   assert.deepEqual(c.leader, { speaker: false, resultboard: true, points: ["fin"] });
   assert.deepEqual(c.partners, { show: true, rotateS: 3, qr: true });
+  assert.equal(DEFAULT_RESULTBOARD_CONFIG.showDns, false);
+  assert.equal(c.showDns, false);
+  assert.equal(parseResultboardConfig({ showDns: true }).showDns, true);
 });
 
 test("výchozí rozdělení: veteráni na TV 2, ostatní TV 1", () => {
@@ -197,4 +202,59 @@ test("shouldReload: nová verze nebo po 6 h, nikdy bez spojení", () => {
   assert.equal(shouldReload({ ...base, serverBuild: "2" }), true);
   assert.equal(shouldReload({ ...base, serverBuild: "2", stale: true }), false);
   assert.equal(shouldReload({ ...base, nowMs: 7 * 3600 * 1000 }), true);
+});
+
+test("boardItems: DNS řádky se na resultboardu nezobrazí ani při showDns: true (t534u)", () => {
+  const t0 = 1_800_000_000;
+  const runner = (
+    bib: number,
+    start: number,
+    times: Partial<Pick<OnlineRunner, "m1" | "m2" | "fin" | "started">> = {},
+  ): OnlineRunner => ({
+    bib,
+    name: `Běžec ${bib}`,
+    cat: "B",
+    start: t0 + start,
+    m1: times.m1 ?? null,
+    m2: times.m2 ?? null,
+    fin: times.fin ?? null,
+    started: times.started ?? false,
+    late: null,
+    club: null,
+  });
+  const now = t0 + 1000;
+  const state = onlineCategoryState(
+    [
+      runner(1, 0, { m1: 320, fin: 900 }),
+      runner(20, 950, { started: true }),
+      runner(30, 1100),
+      runner(12, 300),
+      runner(14, 400),
+    ],
+    now,
+    DEFAULT_DNS_GRACE_S,
+  );
+  assert.deepEqual(
+    state.dns.map((r) => r.bib),
+    [12, 14],
+  );
+  assert.equal(state.finished, 1);
+  assert.equal(state.total, 5); // počítadlo dál zahrnuje i DNS
+  const kinds = (cfg: Parameters<typeof boardItems>[1]) =>
+    boardItems(state, cfg).map((it) =>
+      it.kind === "div" ? it.variant : it.kind === "res" ? it.row.runner.bib : it.runner.bib,
+    );
+  assert.deepEqual(kinds(DEFAULT_RESULTBOARD_CONFIG), [1, "run", 20, "wait", 30]);
+  assert.deepEqual(kinds({ showRunning: true, showWaiting: true, showDns: true }), [
+    1,
+    "run",
+    20,
+    "wait",
+    30,
+  ]);
+  assert.deepEqual(kinds({ showRunning: false, showWaiting: true, showDns: true }), [
+    1,
+    "wait",
+    30,
+  ]);
 });

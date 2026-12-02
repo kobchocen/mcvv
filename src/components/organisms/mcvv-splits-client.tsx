@@ -17,6 +17,7 @@ import {
   findActiveBib,
   markFailed,
   nextBatch,
+  pauseRetry,
   pickOffset,
   resolveDuplicateRecord,
   restoreDeleted,
@@ -35,6 +36,7 @@ import {
   splitsTestStorageFamilies,
   testRunSessionTag,
 } from "@/lib/live/queue-store";
+import { isTestEndedError } from "@/lib/testmode/write-blocked-core";
 import {
   correctedNow,
   countRecords,
@@ -92,7 +94,7 @@ type Props = {
   courseHref?: "/admin/den-zavodu/trat" | null;
 };
 
-type Problem = "login" | "forbidden" | null;
+type Problem = "login" | "forbidden" | "test_ended" | null;
 
 const MAX_BIB = 999;
 
@@ -396,13 +398,20 @@ export function McvvSplitsClient({
         setProblem(null);
         setLastSyncAt(Date.now());
       } else if (response.status === 422) {
-        setQueue((s) =>
-          markFailed(
-            s,
-            batch.map((entry) => entry.id),
-          ),
-        );
-        setOnline(true);
+        const body = await response.json().catch(() => null);
+        if (isTestEndedError(body)) {
+          setQueue((s) => pauseRetry(s));
+          setOnline(true);
+          setProblem("test_ended");
+        } else {
+          setQueue((s) =>
+            markFailed(
+              s,
+              batch.map((entry) => entry.id),
+            ),
+          );
+          setOnline(true);
+        }
       } else {
         if (response.status === 401) setProblem("login");
         if (response.status === 403) setProblem("forbidden");
@@ -417,6 +426,11 @@ export function McvvSplitsClient({
       sending.current = false;
     }
   }, [setQueue]);
+
+  const retryFlushNow = useCallback(() => {
+    setQueue((s) => ({ ...s, nextAttemptAt: 0 }));
+    void flush();
+  }, [flush, setQueue]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -678,22 +692,43 @@ export function McvvSplitsClient({
           </p>
         ) : null}
         {problem ? (
-          <p
+          <div
             role="alert"
-            className="border border-red-500/60 p-2 text-sm text-red-600 dark:text-red-400"
+            data-testid="splits-problem"
+            className={
+              problem === "test_ended"
+                ? "grid gap-2 border border-amber-500/70 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200"
+                : "border border-red-500/60 p-2 text-sm text-red-600 dark:text-red-400"
+            }
           >
-            {problem === "login" ? t("problemLogin") : t("problemForbidden")}{" "}
-            {problem === "login" ? (
-              <a
-                className="underline"
-                href={`/${locale}/prihlaseni?next=/${locale}/mezicasy`}
-                target="_blank"
-                rel="noreferrer"
+            <p>
+              {problem === "login"
+                ? t("problemLogin")
+                : problem === "forbidden"
+                  ? t("problemForbidden")
+                  : t("problemTestEnded")}{" "}
+              {problem === "login" ? (
+                <a
+                  className="underline"
+                  href={`/${locale}/prihlaseni?next=/${locale}/mezicasy`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("loginLink")}
+                </a>
+              ) : null}
+            </p>
+            {problem === "test_ended" ? (
+              <button
+                type="button"
+                data-testid="splits-test-ended-send"
+                onClick={retryFlushNow}
+                className="h-11 w-full bg-race-accent-solid font-semibold text-white hover:bg-race-accent-solid-hover"
               >
-                {t("loginLink")}
-              </a>
+                {t("problemTestEndedRetry")}
+              </button>
             ) : null}
-          </p>
+          </div>
         ) : null}
       </header>
 

@@ -12,9 +12,11 @@ import {
   EMPTY_FINISH_QUEUE,
   nextFinishBatch,
   otherStationPending,
+  pauseFinishRetry,
   rejectFinishBatch,
   reviveFinishQueue,
   finishQueueKey,
+  FINISH_RETRY_PAUSED_AT,
   scheduleFinishRetry,
   toFinishOp,
 } from "./finish-queue-core";
@@ -105,6 +107,23 @@ test("hlavička ukazuje čekající zápisy druhé stanice (#366)", () => {
   assert.equal(
     otherStationPending({ watch: EMPTY_FINISH_QUEUE, bibs: EMPTY_FINISH_QUEUE }, "bibs"),
     null,
+  );
+});
+
+test("skončený test: fronta zůstane a automatický retry se zastaví", () => {
+  let q = addFinishPunch(EMPTY_FINISH_QUEUE, T, id);
+  q = addFinishBib(q, 7, T + 10, id);
+  const paused = pauseFinishRetry(q);
+  assert.equal(paused.outbox.length, 2);
+  assert.equal(paused.nextAttemptAt, FINISH_RETRY_PAUSED_AT);
+  assert.deepEqual(
+    dueFinishStations({ watch: paused, bibs: EMPTY_FINISH_QUEUE }, T + 60_000, "watch"),
+    [],
+  );
+  const resumed = { ...paused, nextAttemptAt: 0 };
+  assert.deepEqual(
+    dueFinishStations({ watch: resumed, bibs: EMPTY_FINISH_QUEUE }, T + 60_000, "watch"),
+    ["watch"],
   );
 });
 

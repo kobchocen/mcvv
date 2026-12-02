@@ -42,6 +42,7 @@ import {
   startScreenTestStorageFamilies,
   testRunSessionTag,
 } from "@/lib/live/queue-store";
+import { isTestEndedError } from "@/lib/testmode/write-blocked-core";
 
 import styles from "./mcvv-prestarter-client.module.css";
 
@@ -117,6 +118,7 @@ export function McvvPrestarterClient({
   const [pending, setPending] = useState<PendingAction[]>([]);
   const [acked, setAcked] = useState<(PendingAction & { ackAt: number })[]>([]);
   const [online, setOnline] = useState(true);
+  const [testEnded, setTestEnded] = useState(false);
   const [clock, setClock] = useState<ClockState | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useState<View>("queue");
@@ -132,6 +134,7 @@ export function McvvPrestarterClient({
   const etagRef = useRef<string | null>(null);
   const pendingRef = useRef<PendingAction[]>([]);
   const flushing = useRef(false);
+  const testEndedHold = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const scrolledRef = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -351,7 +354,7 @@ export function McvvPrestarterClient({
 
   // --- odesílání fronty zápisů (idempotentně podle id) ---
   const flush = useCallback(async () => {
-    if (flushing.current || pendingRef.current.length === 0) return;
+    if (flushing.current || testEndedHold.current || pendingRef.current.length === 0) return;
     flushing.current = true;
     const batch = pendingRef.current.slice(0, 50);
     try {
@@ -365,6 +368,13 @@ export function McvvPrestarterClient({
         return;
       }
       if (response.status === 422) {
+        const body = await response.json().catch(() => null);
+        if (isTestEndedError(body)) {
+          testEndedHold.current = true;
+          setTestEnded(true);
+          setOnline(true);
+          return;
+        }
         // poškozená položka: zahodit, ať neblokuje frontu
         persistPending(pendingRef.current.filter((entry) => !batch.includes(entry)));
         return;
@@ -374,6 +384,8 @@ export function McvvPrestarterClient({
         results: { id: string; outcome: string }[];
       };
       setOnline(true);
+      testEndedHold.current = false;
+      setTestEnded(false);
       const done = new Set(body.results.map((result) => result.id));
       const ackAt = Date.now();
       setAcked((list) => [
@@ -390,6 +402,12 @@ export function McvvPrestarterClient({
       flushing.current = false;
     }
   }, [corridor, fetchSnapshot, persistPending, show, t]);
+
+  const retryFlushNow = useCallback(() => {
+    testEndedHold.current = false;
+    setTestEnded(false);
+    void flush();
+  }, [flush]);
 
   useEffect(() => {
     const timer = setInterval(() => void flush(), FLUSH_MS);
@@ -597,6 +615,20 @@ export function McvvPrestarterClient({
         ⚠ {t("offbar", { count: pendingCount })}
       </div>
     ) : null;
+
+  const testEndedBar = testEnded ? (
+    <div className={styles.testEnded} role="alert" data-testid="prestarter-test-ended">
+      <p>{t("problemTestEnded")}</p>
+      <button
+        type="button"
+        className={styles.testEndedSend}
+        data-testid="prestarter-test-ended-send"
+        onClick={retryFlushNow}
+      >
+        {t("problemTestEndedRetry")}
+      </button>
+    </div>
+  ) : null;
 
   const queueView = (
     <div className={styles.view}>
@@ -898,6 +930,7 @@ export function McvvPrestarterClient({
       <McvvLiveVersionWatcher hasPendingQueue={pendingCount > 0} />
       {header}
       {offbar}
+      {testEndedBar}
       {!snapshot ? (
         <div className={styles.loading}>{online ? t("loading") : t("noCache")}</div>
       ) : view === "queue" ? (

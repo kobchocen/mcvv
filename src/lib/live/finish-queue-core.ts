@@ -215,6 +215,13 @@ export function scheduleFinishRetry(state: FinishQueue, now: number): FinishQueu
   return { ...state, failures, nextAttemptAt: now + Math.min(30_000, 1000 * 2 ** (failures - 1)) };
 }
 
+/** Další pokus až po ručním odeslání (test skončil – neopakovat automaticky). */
+export const FINISH_RETRY_PAUSED_AT = Number.MAX_SAFE_INTEGER;
+
+export function pauseFinishRetry(state: FinishQueue): FinishQueue {
+  return { ...state, nextAttemptAt: FINISH_RETRY_PAUSED_AT };
+}
+
 /** Odřízne místní `queuedAt` – na API jde jen `FinishOp`. */
 export function toFinishOp(op: QueuedFinishOp): FinishOp {
   const rest = { ...op };

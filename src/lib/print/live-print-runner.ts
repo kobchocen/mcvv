@@ -195,6 +195,7 @@ export class LivePrintRunner {
         }
         // úloha mohla mezitím ze seznamu zmizet (setJobs) – mazat jen tu vytištěnou
         this.opts.markPrinted(job.key);
+        for (const key of job.also ?? []) this.opts.markPrinted(key);
         this.jobs = this.jobs.filter((item) => item.key !== job.key);
       }
       if (this.connection) this.emit({ state: "ready", error: null });

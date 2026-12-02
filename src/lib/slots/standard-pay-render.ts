@@ -29,6 +29,11 @@ export type StandardPayMailInput = {
   /** Pozdní přihlášky (jen když jsou zapnuté). */
   late: { to: Date; feeAdult: number; feeYouth: number } | null;
   onsite: { raceDate: Date; from: Date; to: Date; feeAdult: number; feeYouth: number };
+  /**
+   * Částečně zaplacená přihláška: nezaplacení (dohlášení) běžci a ti, kteří zůstávají
+   * (zaplacení nebo pokrytí potvrzením). Po lhůtě se odhlásí jen nezaplacení.
+   */
+  partial?: { unpaid: { runner: string; fee: number }[]; kept: { runner: string }[] } | null;
 };
 
 const kc = (value: number) => `${value.toLocaleString("cs-CZ").replace(/\u00a0/g, " ")} Kč`;
@@ -56,28 +61,49 @@ function runnersText(lines: StandardPayMailInput["lines"]): string {
 
 /** E-mail v den lhůty ráno: přihláška není zaplacená, zaplaťte dnes do 12:00. */
 export function renderStandardPayMail(input: StandardPayMailInput) {
-  const remaining = Math.max(0, input.fee - input.paid);
+  const partial = input.partial && input.partial.unpaid.length > 0 ? input.partial : null;
+  // U částečně zaplacené nejvýš startovné nezaplacených (běžci pokrytí potvrzením se nedoplácí).
+  const remaining = Math.max(
+    0,
+    partial
+      ? Math.min(
+          input.fee - input.paid,
+          partial.unpaid.reduce((sum, row) => sum + row.fee, 0),
+        )
+      : input.fee - input.paid,
+  );
   const vs = variableSymbol(input.year, input.id);
   const until = pragueClock(input.payUntil);
   const ended = lastMinuteOf(input.standardEnd);
-  const subject = `MCVV ${input.year} – přihláška č. ${input.id} není zaplacená: zaplaťte dnes do ${until}`;
-  const intro = `Dobrý den, standardní přihlášky skončily ${pragueDayLabel(ended)} ${pragueAtClock(ended)} a k přihlášce č. ${input.id} jsme zatím nenašli platbu.`;
-  const warn = `Zaplaťte nejpozději dnes, ${pragueDayLabel(input.payUntil, true)}, do ${until}. Potom se přihláška automaticky zruší a běžce bude možné přihlásit už jen ${lateOffer(input)}.`;
+  const subject = partial
+    ? `MCVV ${input.year} – přihláška č. ${input.id} není celá zaplacená: zaplaťte dnes do ${until}`
+    : `MCVV ${input.year} – přihláška č. ${input.id} není zaplacená: zaplaťte dnes do ${until}`;
+  const endedText = `standardní přihlášky skončily ${pragueDayLabel(ended)} ${pragueAtClock(ended)}`;
+  const intro = partial
+    ? `Dobrý den, ${endedText} a u přihlášky č. ${input.id} zatím chybí platba za tyto běžce: ${runnersText(partial.unpaid)}.`
+    : `Dobrý den, ${endedText} a k přihlášce č. ${input.id} jsme zatím nenašli platbu.`;
+  const deadline = `Zaplaťte nejpozději dnes, ${pragueDayLabel(input.payUntil, true)}, do ${until}.`;
+  const warn = partial
+    ? `${deadline} Potom nezaplacené běžce z přihlášky automaticky odhlásíme a přihlásit je bude možné už jen ${lateOffer(input)}. Ostatní běžci na přihlášce zůstávají (${partial.kept.map((row) => row.runner).join(", ")}).`
+    : `${deadline} Potom se přihláška automaticky zruší a běžce bude možné přihlásit už jen ${lateOffer(input)}.`;
+  const runnersLabel = partial ? "Nezaplacení běžci" : "Běžci";
+  const runnersValue = runnersText(partial ? partial.unpaid : input.lines);
+  const heading = partial ? "Přihláška není celá zaplacená" : "Přihláška není zaplacená";
   const qrNote = `QR platba – použijte prosím okamžitou platbu. Přihláška je už uzavřená, nelze ji měnit. Platba, která dorazí po ${until}, se vrací.`;
   const qr = qrImageUrl(input.site, input.year, input.id, remaining);
   const myEntry = `${input.site}/prihlasky`;
   const htmlBlocks = [
-    h2("Přihláška není zaplacená"),
+    h2(heading),
     p(escapeHtml(intro)),
     warning(`<strong>${escapeHtml(warn)}</strong>`),
-    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr><td valign="top" style="padding-right:20px"><table role="presentation" cellpadding="0" cellspacing="0">${payRow("K úhradě", escapeHtml(kc(remaining)))}${payRow("Variabilní symbol", escapeHtml(vs))}${payRow("Účet", `${escapeHtml(BANK_ACCOUNT.replace("/", " / "))} (Fio)`)}${payRow("Zpráva pro příjemce", escapeHtml(paymentMessage(input.id)))}${payRow("Běžci", escapeHtml(runnersText(input.lines)))}</table></td><td valign="top"><img src="${escapeHtml(qr)}" width="150" height="150" alt="QR platba" style="display:block;border:1px solid #e3e9e2"></td></tr></table>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr><td valign="top" style="padding-right:20px"><table role="presentation" cellpadding="0" cellspacing="0">${payRow("K úhradě", escapeHtml(kc(remaining)))}${payRow("Variabilní symbol", escapeHtml(vs))}${payRow("Účet", `${escapeHtml(BANK_ACCOUNT.replace("/", " / "))} (Fio)`)}${payRow("Zpráva pro příjemce", escapeHtml(paymentMessage(input.id)))}${payRow(runnersLabel, escapeHtml(runnersValue))}</table></td><td valign="top"><img src="${escapeHtml(qr)}" width="150" height="150" alt="QR platba" style="display:block;border:1px solid #e3e9e2"></td></tr></table>`,
     p(`<span style="font-size:13px;color:#5d6d63">${escapeHtml(qrNote)}</span>`),
     button("Zaplatit – Moje přihláška", myEntry),
     p(`Pokud jste už zaplatili, považujte prosím tento e-mail za bezpředmětný.`),
     p(escapeHtml(STANDARD_PAY_SIGNATURE)),
   ];
   const text = [
-    "Přihláška není zaplacená",
+    heading,
     "",
     intro,
     "",
@@ -87,7 +113,7 @@ export function renderStandardPayMail(input: StandardPayMailInput) {
     `Variabilní symbol: ${vs}`,
     `Účet: ${BANK_ACCOUNT.replace("/", " / ")} (Fio), IBAN ${BANK_IBAN}`,
     `Zpráva pro příjemce: ${paymentMessage(input.id)}`,
-    `Běžci: ${runnersText(input.lines)}`,
+    `${runnersLabel}: ${runnersValue}`,
     `QR platba: ${qr}`,
     qrNote,
     "",

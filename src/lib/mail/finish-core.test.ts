@@ -136,7 +136,7 @@ test("rendered e-mail includes the preliminary time, splits, PB, unsubscribe and
   assert.match(blob, /\/cs\/bezec\/19800001/);
   assert.match(blob, /newsletter\/odhlasit\?token=abc/);
   assert.match(blob, /\/cs\/ucet/);
-  assert.match(blob, new RegExp(ORGANIZER_STRAVA_URL.replaceAll("/", "\\/")));
+  assert.ok(blob.includes(ORGANIZER_STRAVA_URL));
   assert.match(
     blob,
     new RegExp(ORGANIZER_STRAVA_CLUB_NAME.replaceAll("(", "\\(").replaceAll(")", "\\)")),

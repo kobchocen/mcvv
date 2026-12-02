@@ -5,6 +5,7 @@ import {
   finishDeletesForbidden,
   finishEditsForbidden,
   finishOpAllowed,
+  finishQueueOpsForbidden,
   finishStationAccess,
   resolveFinishKind,
 } from "./finish-access";
@@ -122,5 +123,67 @@ describe("finishOpAllowed edit-bib", () => {
     assert.equal(finishEditsForbidden("bibs", [punch], targets), true);
     assert.equal(finishEditsForbidden("watch", [bib], targets), true);
     assert.equal(finishEditsForbidden("both", [bib], targets), false);
+  });
+});
+
+describe("finishOpAllowed Čísla queue operations (MD-100)", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const delPunch = (target = "p-1") => ({ kind: "delete-punch", id, target }) as const;
+  const dup = (target = "p-1") => ({ kind: "duplicate-punch", id, target }) as const;
+  const shift = (target = "b-1") =>
+    ({ kind: "shift-bib", id, target, direction: "later" }) as const;
+
+  it("lets Čísla and Měření delete a time, but not Cíl – stopky (they delete their own taps)", () => {
+    assert.equal(finishOpAllowed("bibs", delPunch(), "punch"), true);
+    assert.equal(finishOpAllowed("both", delPunch(), "punch"), true);
+    assert.equal(finishOpAllowed("watch", delPunch(), "punch"), false);
+    assert.equal(finishOpAllowed("none", delPunch(), "punch"), false);
+    // cílem smí být jen čas, ne číslo ani nejednoznačný klíč
+    assert.equal(finishOpAllowed("bibs", delPunch("b-1"), "bib"), false);
+    assert.equal(finishOpAllowed("both", delPunch("x"), "ambiguous"), false);
+    assert.equal(finishOpAllowed("bibs", delPunch("gone"), "missing"), true);
+  });
+
+  it("lets every finish role duplicate an existing time, never a free punch", () => {
+    assert.equal(finishOpAllowed("bibs", dup(), "punch"), true);
+    assert.equal(finishOpAllowed("watch", dup(), "punch"), true);
+    assert.equal(finishOpAllowed("both", dup(), "punch"), true);
+    assert.equal(finishOpAllowed("none", dup(), "punch"), false);
+    assert.equal(finishOpAllowed("bibs", dup("b-1"), "bib"), false);
+    assert.equal(finishOpAllowed("bibs", dup("gone"), "missing"), true);
+    // volný nový klik zůstává jen pro Stopky
+    assert.equal(
+      finishOpAllowed("bibs", { kind: "punch", id: "aaaaaaaa", at: 1_700_000_000_000 }),
+      false,
+    );
+  });
+
+  it("lets Čísla and Měření shift a bib, only on a bib target", () => {
+    assert.equal(finishOpAllowed("bibs", shift(), "bib"), true);
+    assert.equal(finishOpAllowed("both", shift(), "bib"), true);
+    assert.equal(finishOpAllowed("watch", shift(), "bib"), false);
+    assert.equal(finishOpAllowed("none", shift(), "bib"), false);
+    assert.equal(finishOpAllowed("bibs", shift("p-1"), "punch"), false);
+    assert.equal(finishOpAllowed("bibs", shift("gone"), "missing"), true);
+  });
+
+  it("flags batches with a queue op on the wrong target or from the wrong role", () => {
+    const targets = new Map<"p-1" | "b-1", "punch" | "bib">([
+      ["p-1", "punch"],
+      ["b-1", "bib"],
+    ]);
+    assert.equal(finishQueueOpsForbidden("bibs", [delPunch(), dup(), shift()], targets), false);
+    assert.equal(finishQueueOpsForbidden("both", [delPunch(), dup(), shift()], targets), false);
+    assert.equal(finishQueueOpsForbidden("bibs", [delPunch("b-1")], targets), true);
+    assert.equal(finishQueueOpsForbidden("bibs", [shift("p-1")], targets), true);
+    assert.equal(finishQueueOpsForbidden("bibs", [dup("b-1")], targets), true);
+    assert.equal(finishQueueOpsForbidden("watch", [delPunch()], targets), true);
+    assert.equal(finishQueueOpsForbidden("watch", [shift()], targets), true);
+    assert.equal(finishQueueOpsForbidden("watch", [dup()], targets), false);
+    // běžné zápisy se tu neposuzují
+    assert.equal(
+      finishQueueOpsForbidden("bibs", [{ kind: "delete", id, target: "p-1" }], targets),
+      false,
+    );
   });
 });

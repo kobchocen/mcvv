@@ -3,13 +3,17 @@ import { describe, it } from "node:test";
 
 import { pairFinish, type FinishBibRow, type FinishPunchRow } from "./finish-core";
 import {
+  bibMoves,
   compactPairing,
+  newestFirst,
   overlayBibEdits,
   pairingRows,
   pairingSlotFilled,
   pendingBibsOf,
   projectPairing,
+  rowDeleteAction,
   type PairingRow,
+  type PendingBibEntry,
 } from "./finish-pairing-view";
 
 const T0 = Date.UTC(2026, 11, 6, 9, 0, 0);
@@ -183,5 +187,139 @@ describe("finish pairing queue on the Čísla station", () => {
     assert.equal(cleared[1]!.bibKey, "b2");
     assert.equal(cleared[0]!.bib, 101);
     assert.equal(cleared[2]!.bib, 103);
+  });
+});
+
+describe("single reversed queue on the Čísla station (MD-100)", () => {
+  const view = (punches: FinishPunchRow[], bibs: FinishBibRow[], pending: PendingBibEntry[] = []) =>
+    projectPairing(pairingRows(pairFinish(punches, bibs, startOf)), pending);
+
+  it("lists the newest row first and keeps a bib without a punch on top", () => {
+    const v = view([punch(1, 10), punch(2, 20)], [bib(1, 101, 1), bib(2, 102, 2), bib(3, 103, 3)]);
+    assert.deepEqual(
+      newestFirst(v.rows).map((r) => [
+        r.position,
+        r.punchedAt === null ? "no punch" : "punch",
+        r.bib,
+      ]),
+      [
+        [3, "no punch", 103],
+        [2, "punch", 102],
+        [1, "punch", 101],
+      ],
+    );
+    // původní pořadí se nemění (jen pohled)
+    assert.deepEqual(
+      v.rows.map((r) => r.position),
+      [1, 2, 3],
+    );
+  });
+
+  it("puts the unpaired punches above the paired ones, next is the lowest of them", () => {
+    const v = view([punch(1, 10), punch(2, 20), punch(3, 30)], [bib(1, 101, 1)]);
+    const rows = newestFirst(v.rows);
+    assert.deepEqual(
+      rows.map((r) => [r.position, r.next]),
+      [
+        [3, false],
+        [2, true],
+        [1, false],
+      ],
+    );
+  });
+
+  it("carries the runner name and the result time of every paired row", () => {
+    const pairs = pairFinish([punch(1, 1200)], [bib(1, 7, 1)], () => T0);
+    const rows = pairingRows(pairs, new Map(), new Map([[7, "Jana Nováková"]]));
+    assert.equal(rows[0].runnerName, "Jana Nováková");
+    assert.equal(rows[0].time, 1200);
+  });
+
+  it("before-start shows as an issue and drops the result time", () => {
+    const rows = pairingRows(
+      pairFinish([punch(1, -5)], [bib(1, 7, 1)], () => T0),
+      new Map(),
+    );
+    assert.deepEqual(rows[0].issues, ["before-start"]);
+    assert.equal(rows[0].time, null);
+  });
+
+  it("arrows: later swaps with the newer row, earlier with the older one, disabled on the edges", () => {
+    const v = view(
+      [punch(1, 10), punch(2, 20), punch(3, 30)],
+      [bib(1, 101, 1), bib(2, 102, 2), bib(3, 103, 3)],
+    );
+    assert.deepEqual(bibMoves(v.rows, 1), { later: true, earlier: false });
+    assert.deepEqual(bibMoves(v.rows, 2), { later: true, earlier: true });
+    assert.deepEqual(bibMoves(v.rows, 3), { later: false, earlier: true });
+    assert.deepEqual(bibMoves(v.rows, 99), { later: false, earlier: false });
+  });
+
+  it("arrows: the last bib can move up onto a time without a bib, a blank bib can move too", () => {
+    const v = view([punch(1, 10), punch(2, 20)], [bib(1, 101, 1)]);
+    assert.deepEqual(bibMoves(v.rows, 1), { later: true, earlier: false });
+    const blank = view([punch(1, 10), punch(2, 20)], [bib(1, null, 1), bib(2, 102, 2)]);
+    assert.deepEqual(bibMoves(blank.rows, 1), { later: true, earlier: false });
+    assert.deepEqual(bibMoves(blank.rows, 2), { later: false, earlier: true });
+  });
+
+  it("arrows are off for rows whose bib is still unsent on this device", () => {
+    const v = view(
+      [punch(1, 10), punch(2, 20), punch(3, 30)],
+      [bib(1, 101, 1)],
+      [{ id: "local-1", bib: 102 }],
+    );
+    // řádek 2 vyplňuje neodeslané číslo: nemá šipky a řádek 1 s ním neprohazuje
+    assert.deepEqual(bibMoves(v.rows, 2), { later: false, earlier: false });
+    assert.deepEqual(bibMoves(v.rows, 1), { later: false, earlier: false });
+  });
+
+  it("arrows ignore rows without a punch and without a bib slot", () => {
+    const v = view([punch(1, 10)], [bib(1, 101, 1), bib(2, 102, 2)]);
+    // řádek 2 je číslo bez kliku: smí se posunout dolů a řádek 1 nahoru
+    assert.deepEqual(bibMoves(v.rows, 1), { later: true, earlier: false });
+    assert.deepEqual(bibMoves(v.rows, 2), { later: false, earlier: true });
+  });
+
+  it("delete: a row with a punch deletes the time, a row without punch deletes the bib", () => {
+    const v = view([punch(1, 10)], [bib(1, 101, 1), bib(2, 102, 2)]);
+    assert.deepEqual(rowDeleteAction(v.rows[0]), { kind: "punch", key: "p1" });
+    assert.deepEqual(rowDeleteAction(v.rows[1]), { kind: "bib", key: "b2" });
+    // neodeslané číslo bez kliku se maže jen v místní frontě
+    const pending = view([punch(1, 10)], [bib(1, 101, 1)], [{ id: "local-9", bib: 55 }]);
+    assert.deepEqual(rowDeleteAction(pending.rows[1]), { kind: "pending-bib", id: "local-9" });
+    // klik bez čísla se maže jako čas
+    const unpaired = view([punch(1, 10), punch(2, 20)], [bib(1, 101, 1)]);
+    assert.deepEqual(rowDeleteAction(unpaired.rows[1]), { kind: "punch", key: "p2" });
+  });
+
+  it("deleting a time re-pairs the bibs; deleting a bib without a punch leaves times alone", () => {
+    const punches = [punch(1, 10), punch(2, 20), punch(3, 30)];
+    const bibs = [bib(1, 101, 1), bib(2, 102, 2), bib(3, 103, 3)];
+    const deletedTime = view(
+      punches.map((row) => (row.id === 2 ? { ...row, deleted: true } : row)),
+      bibs,
+    );
+    assert.deepEqual(
+      deletedTime.rows.map((r) => [r.bib, r.punchedAt === null ? null : (r.punchedAt - T0) / 1000]),
+      [
+        [101, 10],
+        [102, 30],
+        [103, null],
+      ],
+    );
+    // třetí číslo ztratilo klik: řádek „bez kliku“ nahoře, jde smazat jako číslo
+    assert.equal(rowDeleteAction(deletedTime.rows[2])?.kind, "bib");
+    const deletedExtra = view(
+      [punch(1, 10)],
+      [bib(1, 101, 1), bib(2, 102, 2, true), bib(3, 103, 3)],
+    );
+    assert.deepEqual(
+      deletedExtra.rows.map((r) => [r.position, r.bib]),
+      [
+        [1, 101],
+        [2, 103],
+      ],
+    );
   });
 });

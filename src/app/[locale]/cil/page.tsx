@@ -56,9 +56,12 @@ export default async function FinishPage({ params, searchParams }: PageProps) {
   }
   const ctx = await getLiveRaceContext();
   return (
-    <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
-      <McvvTestRunBanner locale={locale} />
+    // Výška okna: bannery nahoře, klient vyplní zbytek a posuvník má jen fronta (MD-100).
+    <main className="flex h-[100dvh] flex-col overflow-hidden bg-race-deep text-foreground">
+      <div className="shrink-0">
+        <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
+        <McvvTestRunBanner locale={locale} />
+      </div>
       <McvvFinishClient
         year={ctx.year}
         testRunId={ctx.testRunId}

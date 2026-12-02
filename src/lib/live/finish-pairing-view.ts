@@ -271,3 +271,45 @@ export function compactPairing(view: PairingView, before = 1, after = 2): Pairin
   const anchor = index === -1 ? view.rows.length : index;
   return view.rows.slice(Math.max(0, anchor - before), anchor + after + 1);
 }
+
+/** Které posuny čísla (šipky) jsou u řádku fronty možné. */
+export type BibMoves = { later: boolean; earlier: boolean };
+
+/**
+ * Šipky u čísla ve frontě (MD-100): `later` (↑ na obrazovce, novější) prohodí číslo s dalším
+ * řádkem, nebo ho posune na čas bez čísla; `earlier` (↓) s předchozím. Zakázané jsou na kraji
+ * fronty a u řádků s ještě neodeslaným číslem (server je zatím nezná).
+ */
+export function bibMoves(rows: readonly PairingViewRow[], position: number): BibMoves {
+  const byPosition = new Map(rows.map((row) => [row.position, row]));
+  const row = byPosition.get(position);
+  if (!row || !row.bibKey || row.pendingRecordId) return { later: false, earlier: false };
+  const after = byPosition.get(position + 1);
+  const before = byPosition.get(position - 1);
+  const emptyTime = (r: PairingViewRow) =>
+    r.punchedAt !== null && !r.bibKey && r.pendingBib === null && !r.pendingRecordId;
+  return {
+    later: Boolean(after && !after.pendingRecordId && (after.bibKey || emptyTime(after))),
+    earlier: Boolean(before && before.bibKey && !before.pendingRecordId),
+  };
+}
+
+/** Co dělá `Smazat` u řádku fronty Čísel: čas ze stopek, nebo číslo bez kliku. */
+export type RowDeleteAction =
+  | { kind: "punch"; key: string }
+  | { kind: "bib"; key: string }
+  | { kind: "pending-bib"; id: string };
+
+export function rowDeleteAction(
+  row: Pick<PairingViewRow, "punchedAt" | "punchKey" | "bibKey" | "pendingRecordId">,
+): RowDeleteAction | null {
+  if (row.punchedAt !== null && row.punchKey) return { kind: "punch", key: row.punchKey };
+  if (row.pendingRecordId) return { kind: "pending-bib", id: row.pendingRecordId };
+  if (row.bibKey) return { kind: "bib", key: row.bibKey };
+  return null;
+}
+
+/** Fronta Čísel jako Stopky: nejnovější (nejvyšší pořadí) nahoře. */
+export function newestFirst(rows: readonly PairingViewRow[]): PairingViewRow[] {
+  return [...rows].sort((a, b) => b.position - a.position);
+}

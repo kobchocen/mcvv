@@ -18,6 +18,7 @@ const source = readFileSync(
   new URL("../../components/organisms/mcvv-finish-client.tsx", import.meta.url),
   "utf8",
 );
+const page = readFileSync(new URL("../../app/[locale]/cil/page.tsx", import.meta.url), "utf8");
 
 describe("finish stations on a PC keyboard", () => {
   it("digits, Backspace, Delete and Esc edit the bib from anywhere, Enter records it", () => {
@@ -81,15 +82,17 @@ describe("finish stations on a PC keyboard", () => {
     assert.equal(typedFinishBib("007"), "7");
   });
 
-  it("PC layout: autofocused big bib field, stopwatch queue and recent list side by side", () => {
+  it("PC layout: autofocused big bib field next to one reversed queue (no recent list)", () => {
     assert.match(source, /useFinishDesktopLayout\(\)/);
     assert.match(source, /data-layout=\{desktop \? "desktop" : "phone"\}/);
     assert.match(source, /id=\{FINISH_BIB_INPUT_ID\}[\s\S]{0,400}autoFocus/);
-    assert.match(source, /grid-cols-\[minmax\(20rem,28rem\)_minmax\(0,1fr\)_minmax\(0,1fr\)\]/);
-    assert.match(
-      source,
-      /<PairingQueue view=\{pairingView\} loaded=\{pairing !== null\} desktop onEdit=\{editBib\} \/>/,
-    );
+    assert.match(source, /grid-cols-\[minmax\(20rem,28rem\)_minmax\(0,1fr\)\]/);
+    assert.doesNotMatch(source, /minmax\(0,1fr\)_minmax\(0,1fr\)\]/);
+    assert.match(source, /<PairingQueue[\s\S]{0,120}desktop\n/);
+    // MD-100: pravý sloupec „Poslední zápisy“ a čas zápisu čísla jsou pryč
+    assert.doesNotMatch(source, /recentList/);
+    assert.doesNotMatch(source, /finish-recent/);
+    assert.doesNotMatch(source, /t\("recent"\)/);
     // Stopky na PC: menší CÍL vlevo, fronta kliků bere zbytek šířky i výšky
     assert.match(source, /grid-cols-\[auto_minmax\(0,1fr\)\]/);
     assert.match(source, /h-40 w-52/);
@@ -97,13 +100,49 @@ describe("finish stations on a PC keyboard", () => {
     assert.doesNotMatch(source, /h-\[62vh\]/);
   });
 
-  it("phone stays the backup: on-screen keypad, compact queue above the list", () => {
+  it("phone stays the backup: on-screen keypad above the same single queue", () => {
     assert.match(source, /data-testid="finish-keypad"/);
     assert.match(
       source,
-      /<PairingQueue\s+view=\{pairingView\}\s+loaded=\{pairing !== null\}\s+desktop=\{false\}\s+onEdit=\{editBib\}\s+\/>\s*\{recentList\}/,
+      /<PairingQueue\s+view=\{pairingView\}\s+loaded=\{pairing !== null\}\s+desktop=\{false\}[\s\S]{0,260}\/>\s*<\/>/,
     );
+    assert.doesNotMatch(source, /compactPairing/);
     assert.match(source, /h-\[42vh\] min-h-56/);
+  });
+
+  it("only the queue scrolls (Stopky and Čísla), the page keeps a fixed viewport height", () => {
+    // obal stránky: výška okna, bannery nahoře, klient vyplní zbytek
+    assert.match(page, /flex h-\[100dvh\] flex-col overflow-hidden/);
+    assert.match(page, /<div className="shrink-0">[\s\S]{0,200}McvvTestRunBanner/);
+    // klient už nemá min-h-[100dvh], ale vyplní zbytek a nepřetéká
+    assert.doesNotMatch(source, /min-h-\[100dvh\]/);
+    assert.match(source, /min-h-0 w-full max-w-\[1800px\] flex-1 flex-col[^"]*overflow-hidden/);
+    // fronta Čísel a fronta Stopek mají vlastní posuvník, u Čísel i na telefonu
+    assert.match(source, /data-testid="pairing-list"[\s\S]{0,120}overflow-y-auto/);
+    assert.match(
+      source,
+      /<ol className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">\s*\{shown\.map/,
+    );
+    assert.doesNotMatch(source, /max-h-\[68vh\]/);
+  });
+
+  it("queue rows carry edit, arrows, duplicate and delete with accessible labels", () => {
+    for (const id of [
+      "pairing-edit",
+      "pairing-up",
+      "pairing-down",
+      "pairing-duplicate",
+      "pairing-delete",
+      "pairing-name",
+      "pairing-result",
+    ]) {
+      assert.match(source, new RegExp(`data-testid="${id}"`));
+    }
+    assert.match(source, /disabled=\{!moves\.later\}/);
+    assert.match(source, /disabled=\{!moves\.earlier\}/);
+    assert.match(source, /aria-label=\{t\("moveBibLater"\)\}/);
+    // klik přímo na číslo dál otevírá inline editaci
+    assert.match(source, /data-testid="pairing-bib-edit"/);
   });
 });
 

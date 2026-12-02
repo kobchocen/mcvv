@@ -45,6 +45,20 @@ export function finishOpAllowed(
   deleteTarget: FinishDeleteTarget = "missing",
 ): boolean {
   if (access === "none") return false;
+  // Operace nad frontou stanice Čísla (MD-100): cílem musí být správný typ zápisu
+  if (op.kind === "delete-punch") {
+    // smazání času z fronty čísel; stopky své kliky mažou běžným `delete`
+    if (access !== "bibs" && access !== "both") return false;
+    return deleteTarget === "missing" || deleteTarget === "punch";
+  }
+  if (op.kind === "duplicate-punch") {
+    // jen kopie existujícího času (ne volný klik), proto smí i Čísla
+    return deleteTarget === "missing" || deleteTarget === "punch";
+  }
+  if (op.kind === "shift-bib") {
+    if (access !== "bibs" && access !== "both") return false;
+    return deleteTarget === "missing" || deleteTarget === "bib";
+  }
   if (access === "both") return true;
   if (op.kind === "delete") {
     // chybějící zápis necháme do apply (outcome missing); cizí stanice je 403
@@ -85,5 +99,21 @@ export function finishEditsForbidden(
   return ops.some(
     (op) =>
       op.kind === "edit-bib" && !finishOpAllowed(access, op, targets.get(op.target) ?? "missing"),
+  );
+}
+
+/**
+ * true, když dávka obsahuje operaci nad frontou Čísel (smazání / duplikace času, posun čísla)
+ * s cílem špatného typu nebo z role, která ji smět nesmí.
+ */
+export function finishQueueOpsForbidden(
+  access: FinishStationAccess,
+  ops: readonly FinishOp[],
+  targets: ReadonlyMap<string, Exclude<FinishDeleteTarget, "missing">>,
+): boolean {
+  return ops.some(
+    (op) =>
+      (op.kind === "delete-punch" || op.kind === "duplicate-punch" || op.kind === "shift-bib") &&
+      !finishOpAllowed(access, op, targets.get(op.target) ?? "missing"),
   );
 }

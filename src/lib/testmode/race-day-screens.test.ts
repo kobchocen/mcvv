@@ -219,6 +219,18 @@ describe("speaker a resultboard v testovacím režimu", () => {
     assert.match(css, /min\(100vw \/ 120, 100vh \/ 67\.5\)/);
   });
 
+  it("speakerboard: v kartách kategorií menší písmo a sloupce M1–M3 + cíl bez ořezu", () => {
+    const css = read("src/components/organisms/mcvv-speaker-screen.module.css");
+    assert.match(css, /\.cT,\s*\.cF \{\s*width: calc\(3\.15 \* var\(--u\)\)/);
+    assert.match(
+      css,
+      /\.grid td\.rk,\s*\.grid td\.bib,\s*\.grid td\.t,\s*\.grid td\.fin,\s*\.grid td\.na,\s*\.grid td\.run \{\s*font-size: calc\(0\.9 \* var\(--u\)\)/,
+    );
+    assert.match(css, /\.grid \.runv \{\s*font-size: calc\(0\.86 \* var\(--u\)\)/);
+    assert.match(css, /\.root td\.nm,[\s\S]*?text-overflow: ellipsis/);
+    assert.doesNotMatch(css, /\.root td \{[^}]*text-overflow: ellipsis/);
+  });
+
   it("resultboard má aktuální logo a za testu bere 9026", () => {
     const src = read("src/components/organisms/mcvv-resultboard.tsx");
     assert.match(src, /mcvv-logo-hlavicka-tmava\.svg/);

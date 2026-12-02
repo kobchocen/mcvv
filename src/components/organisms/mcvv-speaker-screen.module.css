@@ -239,7 +239,8 @@
 .root th.l {
   text-align: left;
 }
-.root th.nmh {
+.root th.nmh,
+.root th.clubh {
   text-align: left;
   padding-left: calc(0.3 * var(--u));
 }
@@ -248,9 +249,13 @@
   line-height: calc(1.55 * var(--u));
   padding: 0 calc(0.1 * var(--u));
   white-space: nowrap;
+  text-align: right;
+}
+/* Ořezávat se smí jen jméno; časy M1–M3 a cíl musí zůstat celé. */
+.root td.nm,
+.root td.lt {
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: right;
 }
 .root td.rk,
 .root td.bib,
@@ -262,10 +267,21 @@
   font-size: calc(1.12 * var(--u));
   letter-spacing: 0.01em;
 }
+/* V kartách kategorií menší písmo, aby se vešly až 3 mezičasy + cíl. */
+.grid th {
+  font-size: calc(0.68 * var(--u));
+}
+.grid td {
+  font-size: calc(0.96 * var(--u));
+  line-height: calc(1.42 * var(--u));
+}
+.grid td.rk,
+.grid td.bib,
 .grid td.t,
+.grid td.fin,
 .grid td.na,
 .grid td.run {
-  font-size: calc(1.02 * var(--u));
+  font-size: calc(0.9 * var(--u));
 }
 .root tbody tr.r:nth-child(even) td {
   background: color-mix(in oklch, var(--forest2) 55%, transparent);
@@ -280,6 +296,12 @@
 .root td.nm {
   text-align: left;
   font-weight: 600;
+  padding-left: calc(0.3 * var(--u));
+}
+.root td.club {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
   padding-left: calc(0.3 * var(--u));
 }
 .root td.t {
@@ -307,10 +329,14 @@
   color: var(--run);
   border: calc(0.07 * var(--u)) dashed color-mix(in oklch, var(--run) 70%, transparent);
   border-radius: calc(0.25 * var(--u));
-  padding: 0 calc(0.1 * var(--u));
+  padding: 0 calc(0.16 * var(--u));
   line-height: calc(1.2 * var(--u));
   font-size: calc(0.97 * var(--u));
   font-family: var(--fo);
+}
+.grid .runv {
+  font-size: calc(0.86 * var(--u));
+  line-height: calc(1.12 * var(--u));
 }
 .okc {
   color: var(--ok);
@@ -340,11 +366,10 @@
 .cBib {
   width: calc(1.95 * var(--u));
 }
-.cT {
-  width: calc(2.62 * var(--u));
-}
+/* 3.15u stačí na 59:59 / 99:59 v tučném Oswaldu i na predikci s rámečkem. */
+.cT,
 .cF {
-  width: calc(3.05 * var(--u));
+  width: calc(3.15 * var(--u));
 }
 .empty {
   flex: 1;
@@ -848,10 +873,29 @@
   padding: calc(0.35 * var(--u)) calc(0.7 * var(--u));
   cursor: pointer;
 }
+.modalHint {
+  flex: none;
+  font: 500 calc(0.85 * var(--u))/1.2 var(--frc);
+  color: var(--dim);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.catOverlay,
+.catOverlay .catModal {
+  cursor: pointer;
+}
 .modalTable {
   overflow: auto;
   max-height: min(78vh, calc(54 * var(--u)));
 }
 .modalTable table {
   width: 100%;
+  /* Auto layout: nový sloupec KLUB nesmí ořezat časy ani mezičasy. */
+  table-layout: auto;
+}
+/* V modalu kategorie se jméno ani klub neořezávají; při nedostatku místa se tabulka posouvá. */
+.modalTable td.nm,
+.modalTable td.club {
+  overflow: visible;
+  text-overflow: unset;
 }

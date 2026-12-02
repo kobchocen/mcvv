@@ -15,6 +15,7 @@ import {
   markKept,
   pairFinish,
   planFinishSync,
+  planShiftBib,
   sortKeyBetween,
   summarizePairs,
   writablePairs,
@@ -80,7 +81,7 @@ export async function applyFinishOps(
   now = new Date(),
 ): Promise<FinishOpResult[]> {
   const results: FinishOpResult[] = [];
-  for (const op of ops) results.push(await applyOne(op, plan.year, user, now));
+  for (const op of ops) results.push(await applyOne(op, plan, user, now));
   if (results.some((result) => result.outcome === "applied")) await syncFinish(plan, user, now);
   return results;
 }
@@ -110,12 +111,141 @@ export async function loadFinishDeleteTargets(
   return targets;
 }
 
+/** Audit zápisu ze stanice (MD-100): oprava fronty z obrazovky Čísla. */
+async function auditStationOp(
+  plan: FinishPlan,
+  user: Actor,
+  detail: Prisma.InputJsonObject,
+): Promise<void> {
+  await writeAudit({
+    actor: user,
+    action: "raceday.finish_correction",
+    target: `year:${plan.year}`,
+    detail: { via: "station", ...detail },
+    meta: { year: plan.year, entity: "finish", source: "web" },
+  });
+}
+
 async function applyOne(
   op: FinishOp,
-  year: number,
+  plan: FinishPlan,
   user: Actor,
   now: Date,
 ): Promise<FinishOpResult> {
+  const year = plan.year;
+  if (op.kind === "delete-punch") {
+    const punch = await prisma.finishPunch.findUnique({ where: { entryKey: op.target } });
+    if (!punch || punch.year !== year) return { id: op.id, outcome: "missing" };
+    if (punch.deleted) return { id: op.id, outcome: "duplicate" };
+    await prisma.finishPunch.update({
+      where: { id: punch.id },
+      data: { deleted: true, note: `smazano-cisla;op=${op.id}`.slice(0, 255) },
+    });
+    await auditStationOp(plan, user, {
+      kind: op.kind,
+      id: punch.id,
+      at: punch.punchedAt.toISOString(),
+      op: op.id,
+    });
+    return { id: op.id, outcome: "applied" };
+  }
+  if (op.kind === "duplicate-punch") {
+    const exists = await prisma.finishPunch.findUnique({ where: { entryKey: op.id } });
+    if (exists) return { id: op.id, outcome: "duplicate" };
+    const source = await prisma.finishPunch.findUnique({ where: { entryKey: op.target } });
+    if (!source || source.year !== year) return { id: op.id, outcome: "missing" };
+    if (source.deleted) return { id: op.id, outcome: "rejected", note: "deleted" };
+    try {
+      await prisma.finishPunch.create({
+        data: {
+          entryKey: op.id,
+          year,
+          punchedAt: source.punchedAt,
+          source: "dup",
+          userId: user.id,
+          note: `duplikat;z=${source.id}`.slice(0, 255),
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") return { id: op.id, outcome: "duplicate" };
+      throw error;
+    }
+    await auditStationOp(plan, user, {
+      kind: op.kind,
+      from: source.id,
+      at: source.punchedAt.toISOString(),
+      op: op.id,
+    });
+    return { id: op.id, outcome: "applied" };
+  }
+  if (op.kind === "shift-bib") {
+    // opakované odeslání po výpadku: posun už proběhl (stopa v poznámce / klíč prázdného čísla)
+    const done = await prisma.finishBib.findFirst({
+      where: {
+        year,
+        OR: [{ entryKey: op.id }, { note: { contains: `op=${op.id}` } }],
+      },
+      select: { id: true },
+    });
+    if (done) return { id: op.id, outcome: "duplicate" };
+    const target = await prisma.finishBib.findUnique({ where: { entryKey: op.target } });
+    if (!target || target.year !== year) return { id: op.id, outcome: "missing" };
+    if (target.deleted) return { id: op.id, outcome: "rejected", note: "deleted" };
+    const [bibs, punchCount] = await Promise.all([
+      prisma.finishBib.findMany({
+        where: { year, deleted: false, readAt: finishWindow(plan) },
+        select: { id: true, sortKey: true, bib: true },
+      }),
+      prisma.finishPunch.count({
+        where: { year, deleted: false, punchedAt: finishWindow(plan) },
+      }),
+    ]);
+    const move = planShiftBib(bibs, punchCount, target.id, op.direction);
+    if (move.kind === "missing") return { id: op.id, outcome: "missing" };
+    if (move.kind === "edge") return { id: op.id, outcome: "rejected", note: "edge" };
+    const note = `posun;op=${op.id}`.slice(0, 255);
+    if (move.kind === "swap") {
+      await prisma.$transaction([
+        prisma.finishBib.update({
+          where: { id: move.a.id },
+          data: { sortKey: move.b.sortKey, note },
+        }),
+        prisma.finishBib.update({
+          where: { id: move.b.id },
+          data: { sortKey: move.a.sortKey, note },
+        }),
+      ]);
+      await auditStationOp(plan, user, {
+        kind: op.kind,
+        direction: op.direction,
+        bibs: [
+          bibs.find((row) => row.id === move.a.id)?.bib ?? null,
+          bibs.find((row) => row.id === move.b.id)?.bib ?? null,
+        ],
+        op: op.id,
+      });
+    } else {
+      await prisma.finishBib.create({
+        data: {
+          entryKey: op.id,
+          year,
+          bib: null,
+          readAt: now,
+          sortKey: move.sortKey,
+          source: "bibs",
+          userId: user.id,
+          note,
+        },
+      });
+      await auditStationOp(plan, user, {
+        kind: op.kind,
+        direction: op.direction,
+        blankBefore: target.bib,
+        op: op.id,
+      });
+    }
+    return { id: op.id, outcome: "applied" };
+  }
   if (op.kind === "delete") {
     const [punch, bib] = await Promise.all([
       prisma.finishPunch.findUnique({ where: { entryKey: op.target } }),

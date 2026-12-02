@@ -13,6 +13,7 @@ import type { SlotType } from "@/lib/slots/core";
 import { orderMyEntries, registrationWritable, splitMyEntries } from "@/lib/slots/entry-slot";
 import { lateEntryState } from "@/lib/slots/late-core";
 import { pastRegistrationKeys } from "@/lib/entries/load-core";
+import { loadLinkedRunnerEntries } from "@/lib/entries/linked-entry";
 
 const registrationInclude = {
   lines: {
@@ -51,6 +52,7 @@ export async function loadMyEntry(
     (row) => emailEquals(row.email, email) && !isCancelledStatus(row.status),
   );
   const cancelledRows = pickCancelledRegistrations(yearIndex, email);
+  const ownedIds = new Set([...mineActive, ...cancelledRows].map((row) => row.id));
   const metaIds = [...mineActive, ...cancelledRows].map((row) => row.id);
   const metas =
     metaIds.length > 0
@@ -113,7 +115,7 @@ export async function loadMyEntry(
   });
   const pastKeys = pastRegistrationKeys(index, year, email);
 
-  const [current, awaitingRow, lockedRows, minePast, yearPayments] = await Promise.all([
+  const [current, awaitingRow, lockedRows, minePast, yearPayments, linked] = await Promise.all([
     active
       ? prisma.registration.findUnique({
           where: { year_id: { year: active.year, id: active.id } },
@@ -144,6 +146,7 @@ export async function loadMyEntry(
     entries.length > 0
       ? prisma.payment.findMany({ where: { year }, orderBy: [{ date: "asc" }, { id: "asc" }] })
       : [],
+    loadLinkedRunnerEntries({ year, userId, ownedRegistrationIds: ownedIds }),
   ]);
   const paymentsOf = (id: number) =>
     yearPayments.filter((payment) => paymentRegistrationId(payment.registrationId) === id);
@@ -270,5 +273,7 @@ export async function loadMyEntry(
     /** Běžci z nabídky skrytí účtem (lze je vrátit). */
     quickHidden,
     payments,
+    /** Přihláška spárovaného běžce v tomto ročníku, kterou podal jiný účet (jen jeho řádek). */
+    linked,
   };
 }

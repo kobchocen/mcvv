@@ -18,11 +18,13 @@ import {
   finishDeletesForbidden,
   finishEditsForbidden,
   finishOpAllowed,
+  finishQueueOpsForbidden,
   finishStationAccess,
 } from "@/lib/live/finish-access";
 import { finishBatchSchema } from "@/lib/live/finish-core";
 import { sameOrigin } from "@/lib/live/ingest-core";
 import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
+import { testWriteBlockedPayload } from "@/lib/testmode/write-blocked";
 import { RateLimiter } from "@/lib/live/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -80,12 +82,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: LIVE_LOCKED_ERROR }, { status: 422, headers: noStore });
     }
     const deleteTargets = await loadFinishDeleteTargets(
-      ops.filter((op) => op.kind === "delete" || op.kind === "edit-bib").map((op) => op.target),
+      ops.flatMap((op) => ("target" in op ? [op.target] : [])),
       ctx.year,
     );
     if (
       finishDeletesForbidden(station, ops, deleteTargets) ||
-      finishEditsForbidden(station, ops, deleteTargets)
+      finishEditsForbidden(station, ops, deleteTargets) ||
+      finishQueueOpsForbidden(station, ops, deleteTargets)
     ) {
       return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
     }
@@ -95,6 +98,10 @@ export async function POST(request: NextRequest) {
       { headers: noStore },
     );
   } catch (error) {
+    const blocked = testWriteBlockedPayload(error);
+    if (blocked) {
+      return NextResponse.json(blocked, { status: 422, headers: noStore });
+    }
     console.error("[live/finish] failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "server" }, { status: 500, headers: noStore });
   }

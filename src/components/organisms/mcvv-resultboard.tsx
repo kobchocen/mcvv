@@ -24,6 +24,7 @@ import { useResultboardInfo } from "@/hooks/use-resultboard-info";
 import type { LeaderAlert } from "@/lib/live/leader-core";
 import {
   decodeOnline,
+  isDns,
   onlineCategoryState,
   type OnlineCategory,
   type OnlineRunner,
@@ -118,10 +119,10 @@ export function McvvResultboard(props: Props) {
     () =>
       layoutColumns(
         cats,
-        (c) => grouped.get(c.id)?.length ?? 0,
+        (c) => (grouped.get(c.id) ?? []).filter((r) => !isDns(r, now, data.dnsGraceS)).length,
         monitor?.columns ?? RESULTBOARD_AUTO_COLUMNS,
       ),
-    [cats, grouped, monitor],
+    [cats, data.dnsGraceS, grouped, monitor, now],
   );
   const points = config.leader.points;
   const alerts = useLeaderAlerts({
@@ -424,7 +425,7 @@ function CategoryBox({
   return (
     <section
       className={cx(s.cat, state.done && s.done, leaderBoxClass(alert, nowMs))}
-      style={{ flexGrow: runners.length + 3 }}
+      style={{ flexGrow: runners.filter((r) => !isDns(r, now, graceS)).length + 3 }}
       data-testid={`resultboard-cat-${c.id}`}
       data-lead={alert ? alert.point : undefined}
     >

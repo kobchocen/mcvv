@@ -9,6 +9,7 @@ import {
   parseFinishClock,
   pairFinish,
   planFinishSync,
+  planShiftBib,
   sortKeyBetween,
   summarizePairs,
   writablePairs,
@@ -78,7 +79,7 @@ test("pairFinish flags missing bib / punch, unknown and duplicate bibs, too fast
   const noBib = pairFinish([punch(ZERO + 1_000_000)], [], startOf);
   assert.deepEqual(noBib[0].issues, ["missing-bib"]);
   const before = pairFinish([punch(ZERO - 5_000)], [bib(1, 1)], startOf);
-  assert.deepEqual(before[0].issues, ["too-long"]);
+  assert.deepEqual(before[0].issues, ["before-start"]);
   assert.equal(before[0].time, null);
 });
 
@@ -200,4 +201,164 @@ test("parseFinishClock reads hh:mm:ss with optional tenths in Europe/Prague", ()
   assert.equal(parseFinishClock("9:00:00", "2026-12-06"), Date.UTC(2026, 11, 6, 8, 0, 0));
   assert.equal(parseFinishClock("10:61:00", "2026-12-06"), null);
   assert.equal(parseFinishClock("x", "2026-12-06"), null);
+});
+
+test("pairFinish splits „ještě na startu“ (finish before the planned start) from „moc dlouhý“ (> 4 h)", () => {
+  // bib 5 má plánovaný start v ZERO + 60 s; cíl o 1 s dřív = čistý čas −1 s
+  const early = pairFinish([punch(ZERO + 59_000)], [bib(5, 1)], startOf);
+  assert.deepEqual(early[0].issues, ["before-start"]);
+  assert.equal(early[0].time, null);
+  // přesně ve startu je čas 0 s (podezřele rychlý, ale ne před startem)
+  const atStart = pairFinish([punch(ZERO + 60_000)], [bib(5, 1)], startOf);
+  assert.deepEqual(atStart[0].issues, ["too-fast"]);
+  assert.equal(atStart[0].time, 0);
+  // hranice 4 h: přesně 4 h je ještě v pořádku, o sekundu víc je moc dlouhý
+  const limit = pairFinish([punch(ZERO + 4 * 3600_000)], [bib(1, 1)], startOf);
+  assert.deepEqual(limit[0].issues, []);
+  assert.equal(limit[0].time, 4 * 3600);
+  const long = pairFinish([punch(ZERO + 4 * 3600_000 + 1_000)], [bib(1, 1)], startOf);
+  assert.deepEqual(long[0].issues, ["too-long"]);
+  assert.equal(long[0].time, null);
+  // před startem se čas nezapíše do výsledků
+  assert.equal(writablePairs(early).size, 0);
+  // jde jen o plánovaný start: žádné `startCheck` se nepoužívá, takže stačí číslo ve startovce
+  assert.equal(summarizePairs(early).problems, 1);
+});
+
+test("deleting a punch moves its bib and all later bibs to later times", () => {
+  const punches = [
+    punch(ZERO + 1_000_000),
+    punch(ZERO + 1_010_000),
+    punch(ZERO + 1_020_000),
+    punch(ZERO + 1_030_000),
+  ];
+  const bibs = [bib(1, 1), bib(2, 2), bib(3, 3)];
+  const before = pairFinish(punches, bibs, startOf);
+  assert.deepEqual(
+    before.map((p) => [p.bib?.bib ?? null, p.punch!.punchedAt - ZERO]),
+    [
+      [1, 1_000_000],
+      [2, 1_010_000],
+      [3, 1_020_000],
+      [null, 1_030_000],
+    ],
+  );
+  // smazání druhého času: číslo 2 i 3 se posunou o záznam výš (na pozdější časy), 1 zůstane
+  const after = pairFinish(
+    punches.map((row, index) => (index === 1 ? { ...row, deleted: true } : row)),
+    bibs,
+    startOf,
+  );
+  assert.deepEqual(
+    after.map((p) => [p.bib?.bib ?? null, p.punch!.punchedAt - ZERO]),
+    [
+      [1, 1_000_000],
+      [2, 1_020_000],
+      [3, 1_030_000],
+    ],
+  );
+});
+
+test("duplicating a punch (same instant, later id) shifts the next bibs to later times", () => {
+  const first = punch(ZERO + 1_000_000);
+  const second = punch(ZERO + 1_010_000);
+  const third = punch(ZERO + 1_020_000);
+  const bibs = [bib(1, 1), bib(2, 2), bib(3, 3)];
+  // stopky nezapsaly průběh: čísla 1, 2, 3 stojí na třech časech, ale doběhli čtyři
+  const duplicate = punch(first.punchedAt, { source: "dup" });
+  const pairs = pairFinish([first, second, third, duplicate], [...bibs, bib(4, 4)], startOf);
+  // klon je těsně za originálem (stejný čas, vyšší id) a číslo 2 padne na něj
+  assert.deepEqual(
+    pairs.map((p) => [p.bib?.bib ?? null, p.punch!.punchedAt - ZERO, p.punch!.id === duplicate.id]),
+    [
+      [1, 1_000_000, false],
+      [2, 1_000_000, true],
+      [3, 1_010_000, false],
+      [4, 1_020_000, false],
+    ],
+  );
+  // bez čísla 4 zůstane poslední čas bez čísla (čeká na další číslo)
+  const open = pairFinish([first, second, third, duplicate], bibs, startOf);
+  assert.deepEqual(open[3].issues, ["missing-bib"]);
+  assert.equal(open[3].bib, null);
+});
+
+test("shifting bibs swaps sort keys, the times stay in place", () => {
+  const punches = [punch(ZERO + 1_000_000), punch(ZERO + 1_010_000), punch(ZERO + 1_020_000)];
+  const a = bib(1, 100);
+  const b = bib(2, 200);
+  const c = bib(3, 300);
+  const plan = planShiftBib([a, b, c], 3, b.id, "later");
+  assert.equal(plan.kind, "swap");
+  if (plan.kind !== "swap") return;
+  assert.deepEqual([plan.a.id, plan.b.id], [b.id, c.id]);
+  const swapped = [a, { ...b, sortKey: plan.b.sortKey }, { ...c, sortKey: plan.a.sortKey }];
+  const pairs = pairFinish(punches, swapped, startOf);
+  assert.deepEqual(
+    pairs.map((p) => [p.bib!.bib, p.punch!.punchedAt - ZERO]),
+    [
+      [1, 1_000_000],
+      [3, 1_010_000],
+      [2, 1_020_000],
+    ],
+  );
+});
+
+test("planShiftBib: neighbours, edges, deleted rows and a time without a bib", () => {
+  const a = bib(1, 100);
+  const b = bib(2, 200);
+  const c = bib(3, 300);
+  const gone = bib(9, 250, { deleted: true });
+  const rows = [c, a, gone, b]; // order is taken from sortKey, deleted rows are ignored
+  const later = planShiftBib(rows, 3, a.id, "later");
+  assert.deepEqual(later.kind === "swap" && [later.a.id, later.b.id], [a.id, b.id]);
+  const earlier = planShiftBib(rows, 3, c.id, "earlier");
+  assert.deepEqual(earlier.kind === "swap" && [earlier.a.id, earlier.b.id], [c.id, b.id]);
+  // na kraji fronty není kam
+  assert.deepEqual(planShiftBib(rows, 3, a.id, "earlier"), { kind: "edge" });
+  assert.deepEqual(planShiftBib(rows, 3, c.id, "later"), { kind: "edge" });
+  // neznámé nebo smazané číslo
+  assert.deepEqual(planShiftBib(rows, 3, 12345, "later"), { kind: "missing" });
+  assert.deepEqual(planShiftBib(rows, 3, gone.id, "later"), { kind: "missing" });
+  // poslední číslo a čas bez čísla: vloží se před něj prázdné číslo, takže se posune na ten čas
+  const toEmpty = planShiftBib(rows, 4, c.id, "later");
+  assert.equal(toEmpty.kind, "insert-blank");
+  if (toEmpty.kind === "insert-blank") assert.equal(toEmpty.sortKey, 200 + (300 - 200) / 2);
+  const punches = [
+    punch(ZERO + 1_000_000),
+    punch(ZERO + 1_010_000),
+    punch(ZERO + 1_020_000),
+    punch(ZERO + 1_030_000),
+  ];
+  const withBlank = pairFinish(punches, [a, b, bib(null, 250), c], startOf);
+  assert.deepEqual(
+    withBlank.map((p) => p.bib!.bib),
+    [1, 2, null, 3],
+  );
+  assert.equal(withBlank[3].punch!.punchedAt - ZERO, 1_030_000);
+  // první číslo se na prázdný čas nepřesouvá, když čas bez čísla neexistuje
+  assert.deepEqual(planShiftBib(rows, 3, c.id, "later"), { kind: "edge" });
+});
+
+test("finishBatchSchema accepts the Čísla queue operations and validates them", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const target = "A7K2~22222222-2222-4222-8222-222222222222";
+  const ok = finishBatchSchema.safeParse({
+    ops: [
+      { kind: "delete-punch", id, target },
+      { kind: "duplicate-punch", id, target },
+      { kind: "shift-bib", id, target, direction: "later" },
+      { kind: "shift-bib", id, target, direction: "earlier" },
+    ],
+  });
+  assert.equal(ok.success, true);
+  assert.equal(
+    finishBatchSchema.safeParse({ ops: [{ kind: "shift-bib", id, target, direction: "up" }] })
+      .success,
+    false,
+  );
+  assert.equal(
+    finishBatchSchema.safeParse({ ops: [{ kind: "duplicate-punch", id }] }).success,
+    false,
+  );
 });

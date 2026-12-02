@@ -14,7 +14,9 @@ import {
   findActiveBib,
   markFailed,
   nextBatch,
+  pauseRetry,
   pickOffset,
+  QUEUE_RETRY_PAUSED_AT,
   resolveDuplicateRecord,
   restoreDeleted,
   reviveQueue,
@@ -539,4 +541,12 @@ test("a hole made by a duplicate decision can be filled with a fresh key (regres
   const create = state.outbox[0] as Extract<WebEntry, { action: "create" }>;
   assert.notEqual(create.id, decisionKey, "server by pod starým klíčem vrátil jen uloženou díru");
   assert.equal(create.stamp, "hole-from-dup");
+});
+
+test("skončený test: fronta zůstane a automatický retry se zastaví", () => {
+  const q = addPunch(EMPTY_QUEUE, { split: "1", bib: 41, punchedAt: 1000 }, () => "id-1");
+  const paused = pauseRetry(q);
+  assert.equal(paused.outbox.length, 1);
+  assert.equal(paused.nextAttemptAt, QUEUE_RETRY_PAUSED_AT);
+  assert.ok(Date.now() < paused.nextAttemptAt);
 });

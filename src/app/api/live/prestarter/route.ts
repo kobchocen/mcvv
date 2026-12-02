@@ -16,6 +16,7 @@ import {
 } from "@/lib/live/starter";
 import { starterBatchSchema } from "@/lib/live/starter-api-core";
 import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
+import { testWriteBlockedPayload } from "@/lib/testmode/write-blocked";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +132,10 @@ export async function POST(request: NextRequest) {
       { headers: noStore },
     );
   } catch (error) {
+    const blocked = testWriteBlockedPayload(error);
+    if (blocked) {
+      return NextResponse.json(blocked, { status: 422, headers: noStore });
+    }
     console.error("[live/prestarter] failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "server" }, { status: 500, headers: noStore });
   }

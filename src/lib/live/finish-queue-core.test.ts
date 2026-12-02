@@ -7,15 +7,20 @@ import {
   applyFinishAck,
   countFinish,
   deleteFinishRecord,
+  deleteRemoteFinish,
+  duplicateFinishPunch,
   editFinishBib,
   dueFinishStations,
   EMPTY_FINISH_QUEUE,
   nextFinishBatch,
   otherStationPending,
+  pauseFinishRetry,
   rejectFinishBatch,
   reviveFinishQueue,
   finishQueueKey,
+  FINISH_RETRY_PAUSED_AT,
   scheduleFinishRetry,
+  shiftFinishBib,
   toFinishOp,
 } from "./finish-queue-core";
 
@@ -105,6 +110,23 @@ test("hlavička ukazuje čekající zápisy druhé stanice (#366)", () => {
   assert.equal(
     otherStationPending({ watch: EMPTY_FINISH_QUEUE, bibs: EMPTY_FINISH_QUEUE }, "bibs"),
     null,
+  );
+});
+
+test("skončený test: fronta zůstane a automatický retry se zastaví", () => {
+  let q = addFinishPunch(EMPTY_FINISH_QUEUE, T, id);
+  q = addFinishBib(q, 7, T + 10, id);
+  const paused = pauseFinishRetry(q);
+  assert.equal(paused.outbox.length, 2);
+  assert.equal(paused.nextAttemptAt, FINISH_RETRY_PAUSED_AT);
+  assert.deepEqual(
+    dueFinishStations({ watch: paused, bibs: EMPTY_FINISH_QUEUE }, T + 60_000, "watch"),
+    [],
+  );
+  const resumed = { ...paused, nextAttemptAt: 0 };
+  assert.deepEqual(
+    dueFinishStations({ watch: resumed, bibs: EMPTY_FINISH_QUEUE }, T + 60_000, "watch"),
+    ["watch"],
   );
 });
 
@@ -228,4 +250,50 @@ test("finishQueueKey is backward compatible and appends a session tag in test mo
   assert.equal(finishQueueKey(2026, 7, "bibs", null), "finish:bibs:2026:7");
   assert.equal(finishQueueKey(9026, 7, "watch", "42"), "finish:watch:9026:7:42");
   assert.equal(finishQueueKey(9026, 7, "bibs", "42"), "finish:bibs:9026:7:42");
+});
+
+test("queue operations on server records go straight to the outbox without a local record", () => {
+  const target = "A7K2~22222222-2222-4222-8222-222222222222";
+  let q = deleteRemoteFinish(EMPTY_FINISH_QUEUE, "delete-punch", target, id, T);
+  q = deleteRemoteFinish(q, "delete", "B8K3~33333333-3333-4333-8333-333333333333", id, T + 1);
+  q = duplicateFinishPunch(q, target, id, T + 2);
+  q = shiftFinishBib(q, "B8K3~33333333-3333-4333-8333-333333333333", "later", id, T + 3);
+  q = shiftFinishBib(q, "B8K3~33333333-3333-4333-8333-333333333333", "earlier", id, T + 4);
+  assert.equal(q.records.length, 0);
+  assert.deepEqual(
+    nextFinishBatch(q).map((op) => op.kind),
+    ["delete-punch", "delete", "duplicate-punch", "shift-bib", "shift-bib"],
+  );
+  assert.deepEqual(
+    nextFinishBatch(q)
+      .filter((op) => op.kind === "shift-bib")
+      .map((op) => op.kind === "shift-bib" && op.direction),
+    ["later", "earlier"],
+  );
+  // každá operace má vlastní id (idempotence na serveru) a razítko jen v zařízení
+  assert.equal(new Set(q.outbox.map((op) => op.id)).size, 5);
+  assert.equal(q.outbox[0].queuedAt, T);
+  assert.equal("queuedAt" in toFinishOp(q.outbox[0]), false);
+  // po potvrzení z fronty zmizí a stav záznamů se nemění
+  const acked = applyFinishAck(
+    q,
+    q.outbox.map((op) => ({ id: op.id, outcome: "applied" as const })),
+  );
+  assert.equal(acked.outbox.length, 0);
+  assert.equal(countFinish(acked, "bib").total, 0);
+  // výpadek: operace zůstanou ve frontě a pošlou se znovu
+  assert.equal(scheduleFinishRetry(q, T).outbox.length, 5);
+});
+
+test("deleting a local unsent bib drops it from the outbox, a sent one queues a delete", () => {
+  let q = addFinishBib(EMPTY_FINISH_QUEUE, 12, T, id);
+  const created = q.outbox[0].id;
+  assert.equal(deleteFinishRecord(q, created, id).outbox.length, 0);
+  q = applyFinishAck(q, [{ id: created, outcome: "applied" }]);
+  const sent = deleteFinishRecord(q, created, id);
+  assert.deepEqual(
+    sent.outbox.map((op) => op.kind),
+    ["delete"],
+  );
+  assert.equal(sent.records[0].state, "deleted");
 });

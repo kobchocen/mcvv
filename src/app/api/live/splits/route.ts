@@ -13,6 +13,7 @@ import {
 } from "@/lib/live/ingest-core";
 import { getStations } from "@/lib/live/race-context";
 import { enterLiveTestContext, getLiveRaceContext, LIVE_LOCKED_ERROR } from "@/lib/testmode/run";
+import { testWriteBlockedPayload } from "@/lib/testmode/write-blocked";
 import { RateLimiter } from "@/lib/live/rate-limit";
 import { getAccess, splitAllows } from "@/lib/admin/access";
 import { splitScope } from "@/lib/admin/permissions";
@@ -104,6 +105,10 @@ export async function POST(request: NextRequest) {
       { headers: noStore },
     );
   } catch (error) {
+    const blocked = testWriteBlockedPayload(error);
+    if (blocked) {
+      return NextResponse.json(blocked, { status: 422, headers: noStore });
+    }
     console.error("[live/splits] failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "server" }, { status: 500, headers: noStore });
   }

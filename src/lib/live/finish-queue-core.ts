@@ -172,6 +172,46 @@ export function deleteFinishRecord(
   };
 }
 
+/** Operace nad serverovým zápisem bez místního záznamu (fronta Čísel, MD-100). */
+function queueRemoteOp(state: FinishQueue, op: FinishOp, now: number): FinishQueue {
+  return { ...state, outbox: [...state.outbox, withQueuedAt(op, now)], nextAttemptAt: 0 };
+}
+
+/**
+ * Smazání serverového zápisu, který není v místní frontě: `delete` = číslo (bez kliku),
+ * `delete-punch` = čas z fronty (čísla od něj dál se posunou na pozdější časy).
+ */
+export function deleteRemoteFinish(
+  state: FinishQueue,
+  kind: "delete" | "delete-punch",
+  target: string,
+  newId: IdFactory,
+  now = Date.now(),
+): FinishQueue {
+  return queueRemoteOp(state, { kind, id: newId(), target }, now);
+}
+
+/** Duplikace existujícího času (nový klik se stejným okamžikem hned za původním). */
+export function duplicateFinishPunch(
+  state: FinishQueue,
+  target: string,
+  newId: IdFactory,
+  now = Date.now(),
+): FinishQueue {
+  return queueRemoteOp(state, { kind: "duplicate-punch", id: newId(), target }, now);
+}
+
+/** Posun čísla v pořadí o jedno místo (`later` = na pozdější čas), časy zůstávají. */
+export function shiftFinishBib(
+  state: FinishQueue,
+  target: string,
+  direction: "later" | "earlier",
+  newId: IdFactory,
+  now = Date.now(),
+): FinishQueue {
+  return queueRemoteOp(state, { kind: "shift-bib", id: newId(), target, direction }, now);
+}
+
 /** Odpověď serveru: odeslané operace z fronty ven, stav záznamů podle výsledku. */
 export function applyFinishAck(
   state: FinishQueue,
@@ -213,6 +253,13 @@ export function rejectFinishBatch(
 export function scheduleFinishRetry(state: FinishQueue, now: number): FinishQueue {
   const failures = state.failures + 1;
   return { ...state, failures, nextAttemptAt: now + Math.min(30_000, 1000 * 2 ** (failures - 1)) };
+}
+
+/** Další pokus až po ručním odeslání (test skončil – neopakovat automaticky). */
+export const FINISH_RETRY_PAUSED_AT = Number.MAX_SAFE_INTEGER;
+
+export function pauseFinishRetry(state: FinishQueue): FinishQueue {
+  return { ...state, nextAttemptAt: FINISH_RETRY_PAUSED_AT };
 }
 
 /** Odřízne místní `queuedAt` – na API jde jen `FinishOp`. */

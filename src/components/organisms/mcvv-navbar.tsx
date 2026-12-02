@@ -18,9 +18,10 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { McvvHomepageContent, NavLink } from "@/components/templates";
+import { AccountUnreadDot } from "@/components/organisms/mcvv-account-avatar";
 import {
+  AccountMenuPanel,
   DesktopAccountMenu,
-  MobileAccountMenu,
   getLocalizedHref,
 } from "@/components/organisms/mcvv-account-menu";
 import type { McvvNavbarAccount } from "@/lib/account/navbar-types";
@@ -71,6 +72,7 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
     linkRunner: content.nav.linkRunner,
     runnerClaimPending: content.nav.runnerClaimPending,
   };
+  const unread = account?.messages?.count ?? 0;
 
   return (
     <header
@@ -125,26 +127,29 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
           <LanguageSwitcher compact />
           <ThemeToggle className="hidden sm:inline-flex" />
-          {account ? (
-            <MobileAccountMenu account={account} copy={accountCopy} locale={locale} />
-          ) : null}
           <Sheet>
             <SheetTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={content.nav.menuLabel}
+                data-testid="nav-mobile-menu"
+                aria-label={
+                  unread > 0
+                    ? `${content.nav.menuLabel} – ${content.nav.unreadMessages.replaceAll("{count}", String(unread))}`
+                    : content.nav.menuLabel
+                }
                 className="relative size-[38px] rounded-[10px] border border-race-line/70 bg-transparent text-foreground shadow-none hover:bg-race-forest-2 hover:text-foreground dark:border-white/15 dark:bg-white/8 dark:text-white dark:hover:bg-white/14 dark:hover:text-white"
               >
                 <Menu className="size-[18px]" aria-hidden="true" />
+                <AccountUnreadDot show={unread > 0} />
               </Button>
             </SheetTrigger>
             <SheetContent
               side="right"
-              className="h-dvh w-[min(100vw,390px)] border-l border-race-line bg-race-deep p-0 text-foreground sm:max-w-[390px] dark:text-white [&>button.absolute]:hidden"
+              className="flex h-dvh w-[min(100vw,390px)] flex-col gap-0 overflow-hidden border-l border-race-line bg-race-deep p-0 text-foreground sm:max-w-[390px] dark:text-white [&>button.absolute]:hidden"
             >
-              <SheetHeader className="flex-row items-center justify-between border-b border-race-line/70 px-5 py-5">
+              <SheetHeader className="flex shrink-0 flex-row items-center justify-between border-b border-race-line/70 px-5 py-5">
                 <SheetTitle className="sr-only">{content.nav.menuLabel}</SheetTitle>
                 <RaceBrand {...content.brand} size="compact" className="min-w-0" />
                 <SheetClose asChild>
@@ -171,6 +176,22 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
                     />
                   ))}
                 </nav>
+
+                {account ? (
+                  <section
+                    data-testid="nav-mobile-account"
+                    aria-label={content.nav.accountMenuLabel}
+                    className="border-t border-race-line/70 pt-2"
+                  >
+                    <AccountMenuPanel
+                      account={account}
+                      copy={accountCopy}
+                      locale={locale}
+                      Closer={SheetClose}
+                      className="p-0"
+                    />
+                  </section>
+                ) : null}
 
                 <div className="mt-auto grid gap-3 border-t border-race-line/70 pt-5">
                   <div className="flex items-center gap-2">

@@ -11,6 +11,7 @@ import { isReceiptEligible, receiptHref } from "@/lib/receipts/receipt-core";
 import type { Slot, SlotType } from "@/lib/slots/core";
 import type { LateBibView } from "@/lib/slots/late-bib-view";
 import { termEndLabel } from "@/lib/slots/term-end";
+import type { LinkedRunnerEntry } from "@/lib/entries/linked-entry-core";
 
 /** Překladač jmenného prostoru Entries (getTranslations). */
 type Copy = {
@@ -334,6 +335,60 @@ export async function McvvLockedEntry({
           </Link>
         </p>
       </div>
+    </section>
+  );
+}
+
+/**
+ * Přihláška spárovaného běžce, kterou podal jiný účet: jen čtení, jen jeho řádek.
+ * Stejný styl karty jako uzavřená přihláška, bez platby/objednávky podavatele.
+ */
+export function McvvLinkedRunnerEntry({ entry, copy }: { entry: LinkedRunnerEntry; copy: Copy }) {
+  const fee = entry.line.fee;
+  const paid = entry.line.paid ? fee : 0;
+  return (
+    <section id={`p${entry.id}`} className="scroll-mt-28">
+      <EntryHeading
+        item={{
+          id: entry.id,
+          slot: entry.slot,
+          fee,
+          paid,
+          editable: false,
+          cancelled: entry.cancelled,
+        }}
+        copy={copy}
+      />
+      <p className="mt-2 max-w-2xl text-sm text-race-muted">{copy("linkedEntryHint")}</p>
+      {entry.submittedBy ? (
+        <p className="mt-1 max-w-2xl text-sm text-race-muted">
+          {copy("linkedEntrySubmittedBy", { name: entry.submittedBy })}
+        </p>
+      ) : null}
+      <ul className="mt-4 grid gap-2 text-sm">
+        <li className="grid gap-1 rounded-[12px] border border-race-line/60 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center sm:gap-4">
+          <span className="font-medium">{entry.line.runnerName}</span>
+          <span className="text-race-muted">
+            {copy("birthCol")}: {entry.line.runnerId.slice(0, 4)}
+            {entry.line.bib != null ? ` · ${copy("linkedEntryBib", { bib: entry.line.bib })}` : ""}
+          </span>
+          <span className="text-race-muted">
+            {[entry.line.clubName, entry.line.categoryName].filter(Boolean).join(" · ")}
+          </span>
+          <span>
+            {entry.line.fee} Kč
+            <span
+              className={
+                entry.line.paid
+                  ? "ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                  : "ml-2 text-xs font-medium text-red-700 dark:text-red-300"
+              }
+            >
+              {entry.line.paid ? copy("runnerPaid") : copy("runnerUnpaid")}
+            </span>
+          </span>
+        </li>
+      </ul>
     </section>
   );
 }

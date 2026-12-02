@@ -1,9 +1,18 @@
+import { getClubIndex } from "@/lib/clubs/cached";
 import { prisma } from "@/lib/db/client";
+import { currentRaceYear } from "@/lib/entries/year";
+
+import { officialClubIdsByName, testClubId } from "./roster-ids";
+
+export { TEST_CLUB_ID } from "./roster-ids";
 
 /**
  * Startovka stínového ročníku pro živé moduly: řádky `mcvv_test_start` aktivního testu
  * (losování / kopie + testovací dohlášky). Tvar odpovídá `RosterEntry` z `race/roster.ts`;
- * id běžce je syntetické (`T` + číslo), klub „TEST“, přihláška 0.
+ * id běžce je syntetické (`T` + číslo), přihláška 0. `clubId` se odvodí z uloženého
+ * názvu klubu (tabulka id klubu neukládá) — nesmí být pro všechny stejné „TEST“,
+ * jinak soutěž týmů i číselník klubů ve živých výsledcích sloučí všechny finišery
+ * do jednoho týmu.
  */
 export type TestRosterEntry = {
   bib: number;
@@ -14,8 +23,6 @@ export type TestRosterEntry = {
   categoryId: string;
   registrationId: number;
 };
-
-export const TEST_CLUB_ID = "TEST";
 
 export function testRunnerId(bib: number): string {
   return `T${String(bib).padStart(7, "0")}`;
@@ -37,15 +44,20 @@ export async function loadTestRoster(
 ): Promise<TestRosterEntry[]> {
   const id = runId ?? (await activeTestModeRunId());
   if (id == null) return [];
-  const rows = await prisma.testModeStart.findMany({
-    where: { testRunId: id, ...(bib ? { bib } : {}) },
-    orderBy: { bib: "asc" },
-  });
+  const [rows, index, current] = await Promise.all([
+    prisma.testModeStart.findMany({
+      where: { testRunId: id, ...(bib ? { bib } : {}) },
+      orderBy: { bib: "asc" },
+    }),
+    getClubIndex(),
+    currentRaceYear(),
+  ]);
+  const officialIds = officialClubIdsByName(index.names, current.year);
   return rows.map((row) => ({
     bib: row.bib,
     runnerId: testRunnerId(row.bib),
     runnerName: row.name,
-    clubId: TEST_CLUB_ID,
+    clubId: testClubId(row.club, officialIds),
     clubName: row.club ?? "",
     categoryId: row.categoryId,
     registrationId: 0,

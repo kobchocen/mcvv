@@ -36,6 +36,7 @@ const EXTRA_LABELS = {
   "dictionaries.clubs.merge": "sec_clubsMerge",
   "dictionaries.clubs.orphans": "sec_clubsOrphans",
   "dictionaries.runners.merge": "sec_runnersMerge",
+  "prints.office": "sec_printsOffice",
 } as const satisfies Partial<Record<SectionId, string>>;
 
 /**

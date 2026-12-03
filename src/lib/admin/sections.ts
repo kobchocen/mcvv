@@ -225,12 +225,12 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
         ],
       },
       {
-        // Tisky pro závodní kancelář a vyhlášení (MD-47, #398): výchozí jen admin.
+        // Tisky: prezentace a statistiky pro pořadatele; kancelář a odměny jen admin (MD-118).
         id: "prints",
         label: "prints",
         icon: "prints",
         href: "/admin/tisky",
-        allowed: isAdmin,
+        allowed: isStaffRole,
       },
     ],
   },

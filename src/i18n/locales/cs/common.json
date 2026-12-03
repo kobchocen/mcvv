@@ -1572,7 +1572,7 @@
     "navNewsletter": "Newsletter",
     "navPayments": "Platby (Fio)",
     "navRegistrations": "Přihlášky",
-    "navPrintBibs": "Tisk čísel a sestav prezentace",
+    "navPrintBibs": "Tisk startovních čísel",
     "navSettings": "Nastavení",
     "settingsTitle": "Nastavení",
     "settingsIntro": "Startovka, online výsledky, statistiky a přihlášky zdarma.",
@@ -4177,7 +4177,7 @@
     "payments": "Platby (Fio)",
     "startlistBibs": "Startovka a čísla",
     "startlist": "Startovka",
-    "printBibs": "Tisk čísel a sestav",
+    "printBibs": "Tisk startovních čísel",
     "prints": "Tisky",
     "raceControl": "Řízení závodu",
     "raceDayOverview": "Přehled dne závodu",
@@ -4242,7 +4242,8 @@
     "sec_bankPaid": "Závodní kancelář › Zaplaceno převodem",
     "sec_clubsMerge": "Číselníky › Kluby › Sloučení (provedení)",
     "sec_clubsOrphans": "Číselníky › Kluby › Sirotci",
-    "sec_runnersMerge": "Číselníky › Běžci › Slučování a sirotci"
+    "sec_runnersMerge": "Číselníky › Běžci › Slučování a sirotci",
+    "sec_printsOffice": "Tisky › Závodní kancelář a finanční odměny"
   },
   "AdminAuditV2": {
     "title": "Audit",

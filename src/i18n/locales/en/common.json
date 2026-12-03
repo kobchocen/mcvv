@@ -1572,7 +1572,7 @@
     "navNewsletter": "Newsletter",
     "navPayments": "Payments (Fio)",
     "navRegistrations": "Entries",
-    "navPrintBibs": "Print bibs and check-in reports",
+    "navPrintBibs": "Print start bibs",
     "navSettings": "Settings",
     "settingsTitle": "Settings",
     "settingsIntro": "Start list, online results, statistics and free entries.",
@@ -4129,7 +4129,7 @@
     "payments": "Payments (Fio)",
     "startlistBibs": "Start list and bibs",
     "startlist": "Start list",
-    "printBibs": "Bib and report printing",
+    "printBibs": "Print start bibs",
     "prints": "Prints",
     "raceControl": "Race control",
     "raceDayOverview": "Race day overview",
@@ -4193,7 +4193,8 @@
     "sec_bankPaid": "Race office › Paid by transfer",
     "sec_clubsMerge": "Dictionaries › Clubs › Merge (apply)",
     "sec_clubsOrphans": "Dictionaries › Clubs › Orphans",
-    "sec_runnersMerge": "Dictionaries › Runners › Merge and orphans"
+    "sec_runnersMerge": "Dictionaries › Runners › Merge and orphans",
+    "sec_printsOffice": "Prints › Race office and prize money"
   },
   "AdminAuditV2": {
     "title": "Audit",

@@ -74,8 +74,10 @@ export const SECTION_RULES = {
   "entries.payments": { read: "staff", write: "staff" },
   "startlist.list": { read: "staff", write: "staff" },
   "startlist.print": { read: "staff", write: "staff" },
-  /** Tisky pro závodní kancelář a finanční odměny (MD-47): výchozí jen admin. */
-  prints: { read: "admin", write: "admin" },
+  /** Tisky (přehled, prezentace, statistiky): výchozí pořadatel. */
+  prints: { read: "staff", write: "staff" },
+  /** Sestavy závodní kanceláře a finančních odměn (MD-47): výchozí jen admin. */
+  "prints.office": { read: "admin", write: "admin" },
   "raceControl.overview": { read: "raceday", write: "raceday" },
   "raceControl.start": { read: "staff", write: "admin" },
   "raceControl.live": { read: "staff", write: "admin" },

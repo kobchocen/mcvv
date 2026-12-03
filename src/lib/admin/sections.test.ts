@@ -154,6 +154,7 @@ describe("admin sections registry", () => {
       assert.ok(!ids.includes(hidden), hidden);
     }
     assert.ok(ids.includes("entries.payments"));
+    assert.ok(ids.includes("prints"));
     assert.equal(visibleSections("organizer").at(-1)?.id, "data");
   });
 

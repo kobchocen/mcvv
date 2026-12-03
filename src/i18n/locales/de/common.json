@@ -416,6 +416,11 @@
           "href": "https://x.com/velkaveranda"
         },
         {
+          "id": "facebook",
+          "label": "Facebook",
+          "href": "https://www.facebook.com/MalaCenaVelkeVerandy/"
+        },
+        {
           "id": "strava",
           "label": "Strava",
           "href": "https://www.strava.com/clubs/mcvv"

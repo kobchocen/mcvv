@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 import { LanguageSwitcher, RaceBrand, ThemeToggle } from "@/components/atoms";
 import { LinkPendingContents } from "@/components/molecules/link-pending-label";
 import { Button } from "@/components/ui/button";
-import { isActivePath } from "@/lib/site/active-path";
+import { isActivePath, onHomeLogoClick } from "@/lib/site/active-path";
 import {
   Sheet,
   SheetClose,
@@ -86,6 +86,7 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
           href={getLocalizedHref(content.nav.home.href, locale)}
           className="min-w-0"
           aria-label={content.nav.home.label}
+          onClick={() => onHomeLogoClick(pathname, window)}
         >
           <RaceBrand {...content.brand} alt="" />
         </Link>

@@ -1,5 +1,9 @@
 import { AdminField } from "@/components/organisms/mcvv-admin-field";
-import type { BibRange, ChampionBibs } from "@/lib/race/start-settings";
+import {
+  sortCategoriesByBibRange,
+  type BibRange,
+  type ChampionBibs,
+} from "@/lib/race/start-settings";
 import {
   formatClock,
   startSeriesForBib,
@@ -42,6 +46,7 @@ export function McvvAdminStartModelFields({
   copy: McvvAdminStartModelCopy;
 }) {
   const rangeById = new Map(ranges.map((range) => [range.categoryId, range]));
+  const orderedCategories = sortCategoriesByBibRange(categories, ranges);
   return (
     <fieldset className="grid gap-4 border border-race-line/55 bg-race-surface/40 p-4 sm:p-5">
       <legend className="px-1 font-display text-lg font-semibold text-foreground dark:text-white">
@@ -111,7 +116,7 @@ export function McvvAdminStartModelFields({
               </tr>
             </thead>
             <tbody>
-              {categories.map((category) => {
+              {orderedCategories.map((category) => {
                 const range = rangeById.get(category.id);
                 return (
                   <tr key={category.id} className="border-b border-race-line/40">

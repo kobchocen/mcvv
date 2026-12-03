@@ -28,10 +28,13 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/admin/tisky?sestava=prihlasky|abeceda|kategorie|podpisy|obalka|poukazky
  * `podpisy&jmena=0` = prázdný arch bez jmen.
- * Tisky pro závodní kancelář (MD-47, #398) – sekce „Tisky“, výchozí přístup jen admin.
+ * Tisky pro závodní kancelář (MD-47, #398) – sekce „prints.office“, výchozí přístup jen admin.
  */
 export async function GET(request: Request): Promise<Response> {
-  const access = await sectionRouteAccess("prints", "read", { status: 404, body: "Not found" });
+  const access = await sectionRouteAccess("prints.office", "read", {
+    status: 404,
+    body: "Not found",
+  });
   if (!access.ok) return access.response;
   const params = new URL(request.url).searchParams;
   const report = params.get("sestava");

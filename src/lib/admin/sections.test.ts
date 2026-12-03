@@ -147,6 +147,7 @@ describe("admin sections registry", () => {
       "users",
       "settings",
       "audit",
+      "maily",
       "raceControl.manual",
       "dictionaries.runners",
       "raceOffice.items",
@@ -154,6 +155,7 @@ describe("admin sections registry", () => {
       assert.ok(!ids.includes(hidden), hidden);
     }
     assert.ok(ids.includes("entries.payments"));
+    assert.ok(ids.includes("prints"));
     assert.equal(visibleSections("organizer").at(-1)?.id, "data");
   });
 

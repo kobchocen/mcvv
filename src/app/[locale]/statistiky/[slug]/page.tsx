@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvStatsPage, type McvvHomepageContent } from "@/components/templates";
-import { isStaffRole, getSession } from "@/lib/auth/session";
 import { isStatSlug, STAT_SLUGS } from "@/lib/stats/queries";
 import { loadStatsSlug } from "@/lib/stats/tables";
 import { STATS_OVERVIEW_SLUG, withClubsNavItem } from "@/components/molecules";
@@ -35,11 +34,6 @@ export default async function StatsSlugPage({ params }: PageProps) {
   const stats = await getTranslations({ locale, namespace: "Stats" });
   const teams = await getTranslations({ locale, namespace: "Teams" });
   const { tables, chart, chartCaption } = await loadStatsSlug(slug, stats, locale);
-  const session = await getSession();
-  const print =
-    session && isStaffRole(session.role)
-      ? { href: `/api/statistiky/${slug}/pdf`, label: stats("printPdf") }
-      : undefined;
 
   return (
     <McvvStatsPage
@@ -56,7 +50,6 @@ export default async function StatsSlugPage({ params }: PageProps) {
       chartWomenLabel={stats("women")}
       empty={stats("empty")}
       back={stats("back")}
-      print={print}
       statsNav={{
         current: slug,
         ariaLabel: stats("navLabel"),

@@ -73,6 +73,7 @@ export default defineRouting({
     "/admin/uzivatele": "/admin/uzivatele",
     "/admin/uzivatele/propojeni": "/admin/uzivatele/propojeni",
     "/admin/audit": "/admin/audit",
+    "/admin/maily": "/admin/maily",
     // editor oprávnění rolí (P8, jen při zapnutém permissions.v2)
     "/admin/opravneni": "/admin/opravneni",
     "/admin/den-zavodu": "/admin/den-zavodu",

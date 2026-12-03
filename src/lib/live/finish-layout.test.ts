@@ -108,6 +108,40 @@ describe("finish stations on a PC keyboard", () => {
     );
     assert.doesNotMatch(source, /compactPairing/);
     assert.match(source, /h-\[42vh\] min-h-56/);
+    // kompaktní klávesnice Čísel (Šlajs 3. 12.): víc místa na frontu, desktop beze změny
+    assert.match(source, /data-testid="finish-bib-display"[\s\S]{0,220}h-12/);
+    assert.match(source, /data-testid="finish-keypad"[\s\S]{0,400}h-11/);
+    assert.match(source, /data-testid="finish-bib-blank"[\s\S]{0,220}h-11/);
+    assert.match(source, /data-testid="finish-bib-input"[\s\S]{0,1200}h-28/);
+    assert.match(source, /data-testid="finish-bib-clear"[\s\S]{0,260}h-16/);
+  });
+
+  it("phone stopwatch queue keeps Smazat in the same 4-column row", () => {
+    assert.match(
+      source,
+      /data-testid="watch-queue-row"[\s\S]{0,280}grid-cols-\[2\.2rem_auto_minmax\(0,1fr\)_auto\]/,
+    );
+    assert.doesNotMatch(source, /grid-cols-\[2\.5rem_minmax\(0,1fr\)_auto\]/);
+    assert.match(source, /grid-cols-\[3\.5rem_8\.5rem_minmax\(0,1fr\)_auto\]/);
+  });
+
+  it("CÍL records the time on press and commits a touch only on a short tap", () => {
+    assert.match(
+      source,
+      /data-testid="finish-punch"[\s\S]{0,200}onPointerDown=\{onPunchPointerDown\}/,
+    );
+    assert.match(source, /onPointerMove=\{onPunchPointerMove\}/);
+    assert.match(source, /onPointerUp=\{onPunchPointerUp\}/);
+    assert.match(source, /onPointerCancel=\{onPunchPointerCancel\}/);
+    assert.match(source, /touch-pan-y/);
+    assert.match(source, /armFinishPunch\(/);
+    assert.match(source, /releaseFinishPunch\(/);
+    // myš pořád preventDefault + okamžitý zápis; dotyk preventDefault nemá
+    assert.match(
+      source,
+      /isFinishMousePointer\(event\.pointerType\)[\s\S]{0,120}event\.preventDefault\(\)[\s\S]{0,80}punch\(\)/,
+    );
+    assert.match(source, /if \(result\.punchAt !== null\) punch\(result\.punchAt\)/);
   });
 
   it("only the queue scrolls (Stopky and Čísla), the page keeps a fixed viewport height", () => {

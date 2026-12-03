@@ -15,6 +15,10 @@
   --warn: oklch(0.8 0.16 70);
   --fo: var(--font-oswald), "Oswald", sans-serif;
   --frc: var(--font-roboto-condensed), "Roboto Condensed", var(--font-inter), system-ui, sans-serif;
+  /* Oswald Bold: 0 = 0,55 em, 1 = 0,385 em, dvojtečka = 0,278 em; boxy o kousek širší kvůli zaokrouhlení. */
+  --glyph-w: 0.56em;
+  --glyph-colon-w: 0.32em;
+  --cd-w: calc(5 * var(--glyph-w) + var(--glyph-colon-w));
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -40,6 +44,7 @@
   margin: 0;
   padding: 0;
 }
+/* Pro Roboto Condensed (plánovaný start) má smysl; Oswald tnum nemá, viz .glyph. */
 .num {
   font-variant-numeric: tabular-nums;
 }
@@ -124,9 +129,24 @@
 }
 .clock {
   flex: none;
+  display: flex;
+  justify-content: center;
   font: 700 calc(15.5 * var(--u)) / 1 var(--fo);
-  letter-spacing: 0.02em;
-  text-align: center;
+}
+.glyphs {
+  display: flex;
+  justify-content: inherit;
+}
+/* Pevná šířka znaku: Oswald nemá tnum, 1 je výrazně užší než 0. */
+.glyph {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: var(--glyph-w);
+  font-kerning: none;
+}
+.glyph[data-ch=":"] {
+  width: var(--glyph-colon-w);
 }
 .cols {
   display: grid;
@@ -229,9 +249,14 @@
 }
 .cd {
   flex: none;
+  display: flex;
+  justify-content: flex-end;
+  width: var(--cd-w);
   font: 700 calc(3.2 * var(--u)) / 1 var(--fo);
 }
 .cdLong {
+  width: auto;
+  min-width: var(--cd-w);
   font-size: calc(1.8 * var(--u));
   font-weight: 600;
   color: var(--muted);

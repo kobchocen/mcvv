@@ -12,6 +12,11 @@ import {
   tileCountdownMs,
   type PredstartSnapshot,
 } from "@/lib/live/predstart-core";
+import {
+  formatPredstartClock,
+  isPredstartClockCountdown,
+  predstartGlyphs,
+} from "@/lib/live/predstart-clock";
 import { formatStartCountdown, isLongCountdown } from "@/lib/live/start-countdown";
 
 import s from "./mcvv-predstart-board.module.css";
@@ -25,13 +30,22 @@ type Props = Readonly<{
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
 
+/** Čas Europe/Prague vždy jako `HH:MM:SS` (pevná šířka, viz predstart-clock). */
 function hms(ms: number): string {
-  return new Date(ms).toLocaleTimeString("cs-CZ", {
-    timeZone: "Europe/Prague",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return formatPredstartClock(ms);
+}
+
+/** Oswald nemá tnum – každá cifra/dvojtečka v pevném boxu, ať hodiny neposkakují. */
+function StableGlyphs({ text }: { text: string }) {
+  return (
+    <span className={s.glyphs} aria-label={text}>
+      {predstartGlyphs(text).map((ch, i) => (
+        <span key={i} className={s.glyph} data-ch={ch} aria-hidden="true">
+          {ch}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** Displej nesmí zhasnout (Screen Wake Lock), po návratu na záložku znovu. */
@@ -118,8 +132,8 @@ export function McvvPredstartBoard({ initial, initialEtag, serverNowMs, locale }
           {stale ? t("stale", { time: hms(updatedMs) }) : t("online")}
         </div>
       </header>
-      <div className={cx(s.clock, s.num)} data-testid="predstart-clock" suppressHydrationWarning>
-        {hms(nowMs)}
+      <div className={s.clock} data-testid="predstart-clock" suppressHydrationWarning>
+        <StableGlyphs text={hms(nowMs)} />
       </div>
       <main className={s.cols}>
         {queues.map((q) => (
@@ -142,6 +156,7 @@ export function McvvPredstartBoard({ initial, initialEtag, serverNowMs, locale }
             <div className={s.tiles}>
               {q.queue.map((row) => {
                 const remaining = tileCountdownMs(row.plannedMs, nowMs);
+                const cdText = row.zone === "red" ? "0:00" : countdown(remaining, row.plannedMs);
                 return (
                   <div
                     key={row.bib}
@@ -162,10 +177,10 @@ export function McvvPredstartBoard({ initial, initialEtag, serverNowMs, locale }
                       </span>
                     </span>
                     <span
-                      className={cx(s.cd, s.num, isLongCountdown(remaining) && s.cdLong)}
+                      className={cx(s.cd, isLongCountdown(remaining) && s.cdLong)}
                       suppressHydrationWarning
                     >
-                      {row.zone === "red" ? "0:00" : countdown(remaining, row.plannedMs)}
+                      {isPredstartClockCountdown(cdText) ? <StableGlyphs text={cdText} /> : cdText}
                     </span>
                   </div>
                 );

@@ -9,6 +9,7 @@ import { confirmCoverage } from "@/lib/entries/status";
 import { applyAutoCancel } from "@/lib/slots/auto-cancel-apply";
 import { ENTRY_STATUS } from "@/lib/entries/status-codes";
 import { currentRaceYear } from "@/lib/entries/year";
+import { publicOnsiteUntilDate } from "@/lib/race/start-text";
 import { env } from "@/lib/env";
 import { HOME_COUNTS_TAG } from "@/lib/home/summary-core";
 import { enqueueMail } from "@/lib/mail/queue";
@@ -16,6 +17,7 @@ import { alertPayments } from "@/lib/payments/job";
 import { getOrganizerEmail } from "@/lib/settings/messages";
 
 import { slotOf, standardPayMailAt } from "./core";
+
 import { onsiteWindow } from "./defaults";
 import {
   autoCancelMailDedupeKey,
@@ -123,13 +125,13 @@ export async function runStandardPayment(options: {
   const redirected = freeConfirmRedirected();
   const organizerEmail = redirected ? await getOrganizerEmail() : null;
   const late = slotOf(slots, "late");
-  // Okno závodní kanceláře: ze slotu na místě, jinak z nastavení ročníku (kancelar_od / na_miste_do).
+  // Okno pro e-mail: veřejný konec přihlášek na místě (2026 = 9:45). Job dál končí podle živého slotu.
   const onsiteHours =
     onsite ?? onsiteWindow(race.raceDate, slotSettings.officeOpensS, slotSettings.onsiteUntilS);
   const onsiteInfo = {
     raceDate: onsiteHours.from,
     from: onsiteHours.from,
-    to: onsiteHours.to,
+    to: publicOnsiteUntilDate(year, onsiteHours.to),
     feeAdult: onsite?.feeAdult ?? 200,
     feeYouth: onsite?.feeYouth ?? 100,
   };

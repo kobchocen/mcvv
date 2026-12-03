@@ -10,6 +10,8 @@ import {
   pragueUntilDayLabel,
   standardPayPhase,
 } from "./standard-pay-core";
+import { publicOnsiteUntilDate } from "@/lib/race/start-text";
+
 import {
   renderAutoCancelMail,
   renderStandardPayMail,
@@ -169,4 +171,23 @@ test("auto-confirm last day follows the pay deadline or the active late window",
   assert.equal(autoConfirmLastDay([], payUntil), null);
   assert.equal(autoConfirmLastDay([late(false)], payUntil), "2026-12-03");
   assert.equal(autoConfirmLastDay([late(true)], payUntil), "2026-12-05");
+});
+
+test("standard-pay mail: 2026 public on-site hours stay 9:45 when the desk slot is 11:00", () => {
+  const liveTo = new Date("2026-12-06T10:00:00Z");
+  const payload = {
+    ...input(false),
+    onsite: { ...input(false).onsite, to: publicOnsiteUntilDate(2026, liveTo) },
+  };
+  const pay = renderStandardPayMail(payload);
+  const cancelled = renderAutoCancelMail(payload);
+  assert.match(cancelled.text, /od 9:00 do 9:45/);
+  assert.doesNotMatch(pay.text, /do 11:00/);
+  assert.doesNotMatch(cancelled.text, /do 11:00/);
+  const from2027 = renderAutoCancelMail({
+    ...payload,
+    year: 2027,
+    onsite: { ...payload.onsite, to: publicOnsiteUntilDate(2027, liveTo) },
+  });
+  assert.match(from2027.text, /od 9:00 do 11:00/);
 });

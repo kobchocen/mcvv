@@ -1,11 +1,13 @@
 import { formatStartClock } from "@/lib/date/race-schedule";
+import { atDateTime } from "@/lib/slots/core";
 
 import type { StartModel } from "./start-time";
 
 /**
  * Oficiální zveřejněný rozpis 34. ročníku (2026). Závazný dokument — nemění se úpravou
- * termínů v adminu (prodloužení přihlášek je bonus jinde: přihlášky, Návod, startovka).
- * Od 2027 se Rozpis bere z nastavení ročníku, ne z dodatečných změn slotů po zveřejnění.
+ * termínů v adminu. Prodloužení přihlášek na místě v kanceláři je interní (ZK/pokladna
+ * bere živé `onsiteUntilS`); veřejné texty a odchozí e-maily drží 9:45 přes
+ * `publicOnsiteUntilS`. Od 2027 se veřejné časy berou z nastavení ročníku.
  */
 export const ROZPIS_2026_SCHEDULE = {
   year: 2026,
@@ -14,6 +16,37 @@ export const ROZPIS_2026_SCHEDULE = {
   officeOpensS: 9 * 3600,
   onsiteUntilS: 9 * 3600 + 45 * 60,
 } as const;
+
+/**
+ * Veřejný konec přihlášek na místě (sekundy od půlnoci, Praha). Ročník 2026 je zamčený
+ * na zveřejněných 9:45, i když admin/ZK má pozdější čas. Od 2027 platí živé nastavení.
+ * Pokladna a administrace tento helper nepoužívají — tam zůstává `onsiteUntilS`.
+ */
+export function publicOnsiteUntilS(year: number, onsiteUntilS: number): number {
+  return year === ROZPIS_2026_SCHEDULE.year ? ROZPIS_2026_SCHEDULE.onsiteUntilS : onsiteUntilS;
+}
+
+/** Veřejný konec přihlášek na místě jako datum (stejný den jako `liveUntil`, čas z `publicOnsiteUntilS`). */
+export function publicOnsiteUntilDate(year: number, liveUntil: Date): Date {
+  return year === ROZPIS_2026_SCHEDULE.year
+    ? atDateTime(liveUntil, ROZPIS_2026_SCHEDULE.onsiteUntilS)
+    : liveUntil;
+}
+
+/**
+ * Veřejné texty úvodní stránky: nula a interval z modelu ročníku, otevření kanceláře
+ * z nastavení, konec přihlášek na místě přes `publicOnsiteUntilS` (2026 = 9:45).
+ */
+export function publicStartTextParams(
+  editionYear: number,
+  model: Pick<StartModel, "zeroSeconds" | "intervalSeconds">,
+  raceDay: { officeOpensS: number; onsiteUntilS: number },
+) {
+  return startTextParams(model, {
+    officeOpensS: raceDay.officeOpensS,
+    onsiteUntilS: publicOnsiteUntilS(editionYear, raceDay.onsiteUntilS),
+  });
+}
 
 /**
  * Parametry veřejných textů o startu: čas nuly a interval z modelu ročníku, otevření závodní

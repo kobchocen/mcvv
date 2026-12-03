@@ -1,6 +1,7 @@
 import { paymentRegistrationId } from "@/lib/admin/parse";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
+import { publicOnsiteUntilDate } from "@/lib/race/start-text";
 import { env } from "@/lib/env";
 import { sendMail } from "@/lib/mail/queue";
 
@@ -82,11 +83,14 @@ export async function lateCancelOffers(now: Date): Promise<{
   const race = await currentRaceYear();
   const late = slotOf(race.slots, "late");
   const onsiteSlot = slotOf(race.slots, "onsite");
-  const hours =
+  const liveHours =
     onsiteSlot ??
     (race.raceDate
       ? onsiteWindow(race.raceDate, race.slotSettings.officeOpensS, race.slotSettings.onsiteUntilS)
       : null);
+  const hours = liveHours
+    ? { from: liveHours.from, to: publicOnsiteUntilDate(race.year, liveHours.to) }
+    : null;
   const lateRunning =
     late?.active && late.from.getTime() <= now.getTime() && now.getTime() < late.to.getTime();
   return {

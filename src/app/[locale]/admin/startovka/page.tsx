@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { Flag, Lock, LockOpen, StickyNote } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { ClubLink } from "@/components/molecules";
+import { AutoSubmitSelect } from "@/components/molecules/auto-submit-select";
+import { ClubLink, SortableColumnHeader } from "@/components/molecules";
 import { Button } from "@/components/ui/button";
 import {
   applyStartListProposal,
@@ -10,9 +12,24 @@ import {
   swapStartBibs,
   toggleStartLock,
 } from "@/lib/admin/startlist";
+import {
+  START_LIST_NO_CLUB,
+  applyStartListTableView,
+  nextStartListTableDirection,
+  parseStartListCategoryFilter,
+  parseStartListClubFilter,
+  parseStartListTableDirection,
+  parseStartListTableSort,
+  startListCategoryOptions,
+  startListClubOptions,
+  startListNoteText,
+  startListTableDirectionQuery,
+  type StartListTableDirection,
+  type StartListTableItem,
+  type StartListTableSort,
+} from "@/lib/admin/startlist-table-core";
 import { getAccess, requireSection } from "@/lib/admin/access";
 import { McvvAdminSectionFrame } from "@/components/organisms/mcvv-admin-section-frame";
-import { McvvAdminSpecialStartBadge } from "@/components/organisms/mcvv-admin-special-start-badge";
 import {
   specialCheckState,
   specialCheckText,
@@ -39,9 +56,9 @@ import {
   type AdminStartRow,
 } from "@/lib/race/startlist-load";
 import {
-  compareByStart,
   formatClock,
   showsOrganizerZeroInHeader,
+  startSecondsForBib,
   startTimeForBib,
   withOrganizerZeroLine,
 } from "@/lib/race/start-time";
@@ -53,7 +70,9 @@ type SearchParams = {
   navrh?: string;
   kat?: string;
   q?: string;
+  klub?: string;
   razeni?: string;
+  smer?: string;
   ok?: string;
   n?: string;
   chyba?: string;
@@ -74,13 +93,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "Admin" });
   return { title: t("navStartList") };
-}
-
-function normalize(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
 }
 
 const card = "border border-race-line/55 bg-race-surface p-4 sm:p-5";
@@ -144,24 +156,96 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
   const fingerprint = input ? inputFingerprint(input) : "";
 
   // Filtr a řazení tabulky.
-  const category = query.kat && rangeOf.has(query.kat) ? query.kat : "";
-  const search = normalize((query.q ?? "").trim());
-  const sortByTime = query.razeni === "cas";
-  const visible = rows
-    .filter((row) => !category || row.categoryId === category)
-    .filter(
-      (row) =>
-        !search ||
-        normalize(row.name).includes(search) ||
-        normalize(row.clubName).includes(search) ||
-        String(row.bib ?? "") === search,
-    )
-    .sort((a, b) => {
-      if (a.bib == null || b.bib == null) {
-        return (a.bib == null ? 1 : 0) - (b.bib == null ? 1 : 0) || a.name.localeCompare(b.name);
-      }
-      return sortByTime ? compareByStart(model, a.bib, b.bib) : a.bib - b.bib;
-    });
+  const tableRows: StartListTableItem[] = rows.map((row) => ({
+    runnerId: row.runnerId,
+    name: row.name,
+    birthYear: row.birthYear,
+    clubId: row.clubId,
+    clubName: row.clubName,
+    categoryId: row.categoryId,
+    categoryName: row.categoryName,
+    registrationId: row.registrationId,
+    bib: row.bib,
+    startSeconds: startSecondsForBib(model, row.bib),
+    lastYearTime: row.lastYearTime,
+    personalBest: row.personalBest,
+    locked: row.locked,
+    note: row.note,
+    registrationNote: row.registrationNote,
+    specialKind: row.special?.kind ?? null,
+  }));
+  const category = parseStartListCategoryFilter(query.kat, tableRows);
+  const club = parseStartListClubFilter(query.klub, tableRows);
+  const search = (query.q ?? "").trim();
+  const sort = parseStartListTableSort(query.razeni);
+  const direction = parseStartListTableDirection(query.smer, sort);
+  const smerQuery = startListTableDirectionQuery(sort, direction);
+  const visibleItems = applyStartListTableView(tableRows, {
+    categoryId: category,
+    club,
+    q: search,
+    sort,
+    direction: query.smer,
+  });
+  const rowById = new Map(rows.map((row) => [row.runnerId, row]));
+  const visible = visibleItems.map((item) => rowById.get(item.runnerId)!);
+  const categoryOptions = startListCategoryOptions(tableRows, settings.categories);
+  const clubOptions = startListClubOptions(tableRows);
+  const listHref = (
+    next: {
+      sort?: StartListTableSort;
+      direction?: StartListTableDirection;
+    } = {},
+  ) => {
+    const nextSort = next.sort ?? sort;
+    const nextDir = next.direction ?? direction;
+    const params: Record<string, string> = { rok: String(year) };
+    if (category) params.kat = category;
+    if (club) params.klub = club;
+    if (search) params.q = search;
+    if (nextSort !== "cislo") params.razeni = nextSort;
+    const smer = startListTableDirectionQuery(nextSort, nextDir);
+    if (smer) params.smer = smer;
+    return { pathname: "/admin/startovka" as const, query: params };
+  };
+  const columnLabel: Record<StartListTableSort, string> = {
+    cislo: t("colBib"),
+    cas: t("colTime"),
+    jmeno: t("colName"),
+    rocnik: t("colBirth"),
+    klub: t("colClub"),
+    prihlaska: t("colRegistration"),
+    kategorie: t("colCategory"),
+    spec: t("colSpecial"),
+    nasazeni: t("colLastYear"),
+    or: t("colBest"),
+    zamek: t("colLock"),
+    poznamka: t("colNote"),
+  };
+  const sortHeader = (column: StartListTableSort, className?: string) => {
+    const label = columnLabel[column];
+    const active = sort === column;
+    return (
+      <SortableColumnHeader
+        label={label}
+        href={listHref({
+          sort: column,
+          direction: nextStartListTableDirection(column, sort, direction),
+        })}
+        active={active}
+        direction={active ? direction : undefined}
+        className={cn("[&_a]:py-1.5 [&_a]:pr-2", className)}
+        ariaLabel={
+          active
+            ? t("sortedByColumn", {
+                column: label,
+                direction: direction === "asc" ? t("sortAscending") : t("sortDescending"),
+              })
+            : t("sortByColumn", { column: label })
+        }
+      />
+    );
+  };
 
   const issueText = (issue: StartListIssue): string => {
     switch (issue.code) {
@@ -668,39 +752,50 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
             className="mt-8 flex scroll-mt-16 flex-wrap items-end gap-3"
           >
             <input type="hidden" name="rok" value={year} />
+            {sort !== "cislo" ? <input type="hidden" name="razeni" value={sort} /> : null}
+            {smerQuery ? <input type="hidden" name="smer" value={smerQuery} /> : null}
             <label className="grid gap-1 text-sm">
               <span className="text-race-muted">{t("filterCategory")}</span>
-              <select
+              <AutoSubmitSelect
                 name="kat"
                 defaultValue={category}
                 className="h-10 border border-race-line bg-race-surface px-2"
+                data-testid="startlist-filter-category"
               >
                 <option value="">{t("filterAll")}</option>
-                {settings.categories.map((c) => (
+                {categoryOptions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.id} – {c.name}
                   </option>
                 ))}
-              </select>
+              </AutoSubmitSelect>
+            </label>
+            <label className="grid gap-1 text-sm">
+              <span className="text-race-muted">{t("filterClub")}</span>
+              <AutoSubmitSelect
+                name="klub"
+                defaultValue={club}
+                className="h-10 max-w-[16rem] border border-race-line bg-race-surface px-2"
+                data-testid="startlist-filter-club"
+              >
+                <option value="">{t("filterAll")}</option>
+                {clubOptions.hasNoClub ? (
+                  <option value={START_LIST_NO_CLUB}>{t("filterNoClub")}</option>
+                ) : null}
+                {clubOptions.clubs.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </AutoSubmitSelect>
             </label>
             <label className="grid gap-1 text-sm">
               <span className="text-race-muted">{t("filterSearch")}</span>
               <input
                 name="q"
-                defaultValue={query.q ?? ""}
-                className="h-10 w-56 border border-race-line bg-race-surface px-2"
+                defaultValue={search}
+                className="h-10 w-48 border border-race-line bg-race-surface px-2"
               />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="text-race-muted">{t("sortBy")}</span>
-              <select
-                name="razeni"
-                defaultValue={sortByTime ? "cas" : "cislo"}
-                className="h-10 border border-race-line bg-race-surface px-2"
-              >
-                <option value="cislo">{t("sortBib")}</option>
-                <option value="cas">{t("sortTime")}</option>
-              </select>
             </label>
             <Button
               type="submit"
@@ -717,25 +812,25 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
           {rows.length === 0 ? (
             <p className="mt-6 text-sm text-race-muted">{t("empty")}</p>
           ) : (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto xl:overflow-x-visible">
               <table
-                className="w-full min-w-[80rem] border-collapse text-left text-sm"
+                className="w-full border-collapse text-left text-[13px] leading-tight"
                 data-testid="startlist-admin-table"
               >
                 <thead>
-                  <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
-                    <th className="py-2 pr-3">{t("colBib")}</th>
-                    <th className="py-2 pr-3">{t("colTime")}</th>
-                    <th className="py-2 pr-3">{t("colName")}</th>
-                    <th className="py-2 pr-3">{t("colBirth")}</th>
-                    <th className="py-2 pr-3">{t("colClub")}</th>
-                    <th className="py-2 pr-3">{t("colRegistration")}</th>
-                    <th className="py-2 pr-3">{t("colCategory")}</th>
-                    <th className="py-2 pr-3">{t("colSpecial")}</th>
-                    <th className="py-2 pr-3">{t("colLastYear")}</th>
-                    <th className="py-2 pr-3">{t("colBest")}</th>
-                    <th className="py-2 pr-3">{t("colLock")}</th>
-                    <th className="py-2">{t("colNote")}</th>
+                  <tr className="border-b border-race-line text-[0.6875rem] font-semibold uppercase tracking-wide text-race-dim">
+                    {sortHeader("cislo")}
+                    {sortHeader("cas")}
+                    {sortHeader("jmeno")}
+                    {sortHeader("rocnik")}
+                    {sortHeader("klub")}
+                    {sortHeader("prihlaska")}
+                    {sortHeader("kategorie")}
+                    {sortHeader("spec")}
+                    {sortHeader("nasazeni")}
+                    {sortHeader("or")}
+                    {sortHeader("zamek")}
+                    {sortHeader("poznamka")}
                   </tr>
                 </thead>
                 <tbody>
@@ -761,8 +856,19 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
                               byId.has(id) ? nameOf(id) : null,
                             )
                           : null;
+                        const specialTitle = row.special
+                          ? [
+                              specialT(`kind_${row.special.kind}`),
+                              check ? specialCheckText(specialT, model, check, row.special) : null,
+                              partnerText,
+                              row.special.note,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : "";
+                        const state = check ? specialCheckState(check) : undefined;
                         return (
-                          <div className="grid justify-items-start gap-0.5">
+                          <div className="flex items-center gap-1">
                             {row.special ? (
                               // Nastavuje se jen v administraci přihlášek (Q229) – odkaz na detail.
                               <Link
@@ -771,43 +877,40 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
                                   params: { rok: String(year), id: String(row.registrationId) },
                                   query: { bezec: row.runnerId },
                                 }}
+                                title={specialTitle}
+                                aria-label={specialTitle}
                                 className="hover:opacity-80"
                               >
-                                <McvvAdminSpecialStartBadge
-                                  label={specialT(`kind_${row.special.kind}`)}
-                                  state={check ? specialCheckState(check) : undefined}
-                                  title={[
-                                    check
-                                      ? specialCheckText(specialT, model, check, row.special)
-                                      : null,
-                                    partnerText,
-                                    row.special.note,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                />
+                                <span
+                                  data-state={state}
+                                  className={cn(
+                                    "inline-flex size-6 items-center justify-center rounded-full border",
+                                    state === "ok" &&
+                                      "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300",
+                                    state === "violated" &&
+                                      "border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300",
+                                    state === "pending" && "border-race-line text-race-muted",
+                                    !state &&
+                                      "border-race-accent/40 bg-race-accent/10 text-race-accent",
+                                  )}
+                                >
+                                  <Flag className="size-3.5" aria-hidden="true" />
+                                </span>
                               </Link>
                             ) : null}
-                            {partnerText ? (
-                              <span className="max-w-[10rem] truncate text-[0.6875rem] text-race-muted">
-                                {partnerText}
-                              </span>
-                            ) : null}
                             {row.messageThreadId != null ? (
-                              <span className="flex items-center gap-2">
-                                <Link
-                                  href={{
-                                    pathname: "/admin/zpravy/[id]",
-                                    params: { id: String(row.messageThreadId) },
-                                  }}
-                                  title={specialT("hasMessageTitle")}
-                                  aria-label={specialT("hasMessage")}
-                                  className="text-xs text-race-accent hover:opacity-80"
-                                  data-testid={`has-message-${row.runnerId}`}
-                                >
-                                  ✉
-                                </Link>
-                              </span>
+                              <Link
+                                href={{
+                                  pathname: "/admin/zpravy/[id]",
+                                  params: { id: String(row.messageThreadId) },
+                                }}
+                                title={specialT("hasMessageTitle")}
+                                aria-label={specialT("hasMessage")}
+                                className="text-xs text-race-accent hover:opacity-80"
+                                data-testid={`has-message-${row.runnerId}`}
+                              >
+                                ✉
+                              </Link>
                             ) : null}
                           </div>
                         );
@@ -825,6 +928,7 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
                             ? `${rangeOf.get(row.categoryId)!.bibFrom}–${rangeOf.get(row.categoryId)!.bibTo}`
                             : "—",
                         }),
+                        noteAria: (note: string) => t("noteAria", { note }),
                       }}
                     />
                   ))}
@@ -864,9 +968,11 @@ function StartRow({
     champion: string;
     outside: string;
     outsideTitle: string;
+    noteAria: (note: string) => string;
   };
 }) {
-  const note = [row.note, row.registrationNote].filter(Boolean).join(" · ");
+  const note = startListNoteText(row);
+  const cell = "py-1 pr-2";
   return (
     <tr
       id={row.runnerId}
@@ -876,8 +982,8 @@ function StartRow({
         row.cancelled && "opacity-60",
       )}
     >
-      <td className="py-1.5 pr-3">
-        <form action={setStartBib} className="flex items-center gap-1">
+      <td className={cell}>
+        <form action={setStartBib} className="flex items-center gap-0.5">
           <input type="hidden" name="year" value={year} />
           <input type="hidden" name="runnerId" value={row.runnerId} />
           <input
@@ -888,26 +994,30 @@ function StartRow({
             defaultValue={row.bib ?? ""}
             aria-label={`${row.name}`}
             className={cn(
-              "h-8 w-[4.5rem] border bg-race-surface px-1.5 text-right font-semibold tabular-nums",
+              "h-7 w-14 border bg-race-surface px-1 text-right font-semibold tabular-nums",
               row.locked ? "border-race-accent" : "border-race-line",
             )}
           />
           <button
             type="submit"
-            className="px-1 text-xs font-semibold text-race-accent hover:underline"
+            className="px-0.5 text-[11px] font-semibold text-race-accent hover:underline"
           >
             {labels.save}
           </button>
         </form>
       </td>
-      <td className="py-1.5 pr-3 tabular-nums text-race-muted">{time}</td>
+      <td className={cn(cell, "whitespace-nowrap tabular-nums text-race-muted")}>{time}</td>
       <td
-        className={cn("py-1.5 pr-3 font-medium", !row.valid && "text-red-600 dark:text-red-400")}
-        title={!row.valid ? labels.invalidTitle : undefined}
+        className={cn(
+          cell,
+          "max-w-[11rem] truncate font-medium",
+          !row.valid && "text-red-600 dark:text-red-400",
+        )}
+        title={[!row.valid ? labels.invalidTitle : null, row.name].filter(Boolean).join(" · ")}
       >
         {row.name}
         {champion ? (
-          <span className="ml-2 rounded-full bg-red-600/15 px-1.5 text-[0.6875rem] font-semibold text-red-700 dark:text-red-300">
+          <span className="ml-1 rounded-full bg-red-600/15 px-1 text-[0.625rem] font-semibold text-red-700 dark:text-red-300">
             {labels.champion}
           </span>
         ) : null}
@@ -917,11 +1027,11 @@ function StartRow({
           </span>
         ) : null}
       </td>
-      <td className="py-1.5 pr-3 text-race-muted">{row.birthYear}</td>
-      <td className="py-1.5 pr-3 text-race-muted">
+      <td className={cn(cell, "whitespace-nowrap text-race-muted")}>{row.birthYear}</td>
+      <td className={cn(cell, "max-w-[7.5rem] truncate text-race-muted")} title={row.clubName}>
         <ClubLink id={row.clubId} name={row.clubName} />
       </td>
-      <td className="py-1.5 pr-3">
+      <td className={cell}>
         <Link
           href={{
             pathname: "/admin/prihlasky/[rok]/[id]",
@@ -932,35 +1042,48 @@ function StartRow({
           {row.registrationId}
         </Link>
       </td>
-      <td className="py-1.5 pr-3">{row.categoryId}</td>
-      <td className="py-1.5 pr-3" data-testid={`spec-start-${row.runnerId}`}>
+      <td className={cn(cell, "whitespace-nowrap")}>{row.categoryId}</td>
+      <td className={cell} data-testid={`spec-start-${row.runnerId}`}>
         {special}
       </td>
-      <td className="py-1.5 pr-3 tabular-nums text-race-muted">
+      <td className={cn(cell, "whitespace-nowrap tabular-nums text-race-muted")}>
         {row.lastYearTime != null ? formatRaceTime(row.lastYearTime) : ""}
       </td>
-      <td className="py-1.5 pr-3 tabular-nums text-race-muted">
+      <td className={cn(cell, "whitespace-nowrap tabular-nums text-race-muted")}>
         {row.personalBest != null ? formatRaceTime(row.personalBest) : ""}
       </td>
-      <td className="py-1.5 pr-3">
+      <td className={cell}>
         <form action={toggleStartLock}>
           <input type="hidden" name="year" value={year} />
           <input type="hidden" name="runnerId" value={row.runnerId} />
           <input type="hidden" name="locked" value={row.locked ? "0" : "1"} />
           <button
             type="submit"
-            title={row.locked ? labels.lockedTitle : undefined}
+            title={row.locked ? labels.lockedTitle : labels.lock}
+            aria-label={row.locked ? labels.unlock : labels.lock}
             className={cn(
-              "text-xs hover:underline",
-              row.locked ? "font-semibold text-race-accent" : "text-race-muted",
+              "inline-flex size-6 items-center justify-center hover:opacity-80",
+              row.locked ? "text-race-accent" : "text-race-muted",
             )}
           >
-            {row.locked ? `🔒 ${labels.unlock}` : labels.lock}
+            {row.locked ? (
+              <Lock className="size-3.5" aria-hidden="true" />
+            ) : (
+              <LockOpen className="size-3.5" aria-hidden="true" />
+            )}
           </button>
         </form>
       </td>
-      <td className="max-w-[16rem] truncate py-1.5 text-xs text-race-muted" title={note}>
-        {note}
+      <td className="py-1 pr-1 text-center">
+        {note ? (
+          <span
+            title={note}
+            aria-label={labels.noteAria(note)}
+            className="inline-flex size-6 items-center justify-center text-race-muted"
+          >
+            <StickyNote className="size-3.5" aria-hidden="true" />
+          </span>
+        ) : null}
       </td>
     </tr>
   );

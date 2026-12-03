@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getAccess, requireSection } from "@/lib/admin/access";
 import { McvvAdminSectionFrame } from "@/components/organisms/mcvv-admin-section-frame";
 import { prisma } from "@/lib/db/client";
-import { type Locale } from "@/i18n/routing";
+import { Link, type Locale } from "@/i18n/routing";
 import {
   assignBankTx,
   ignoreBankTx,
@@ -54,6 +54,141 @@ const reasonLabel = (r: string | null) => (r ? (REASON_LABELS[r as BankTxReason]
 
 const th = "py-2 pr-4";
 const td = "py-2 pr-4 align-top";
+
+const entryHref = (year: number, id: number) => ({
+  pathname: "/admin/prihlasky/[rok]/[id]" as const,
+  params: { rok: String(year), id: String(id) },
+});
+
+/** Kompaktní datum bez roku a sekund, např. „1. 12. 5:57“. */
+const fmtCompactDateTime = (d: Date) =>
+  d.toLocaleString("cs-CZ", {
+    timeZone: "Europe/Prague",
+    day: "numeric",
+    month: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+/** Kalendářní den bankovní platby (`@db.Date` = půlnoc UTC), bez roku. */
+const fmtCompactDate = (d: Date) =>
+  d.toLocaleDateString("cs-CZ", { timeZone: "UTC", day: "numeric", month: "numeric" });
+
+const fmtDateTitle = (d: Date) =>
+  d.toLocaleDateString("cs-CZ", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  });
+
+function EntryRefCell({
+  year,
+  registrationId,
+  name,
+  email,
+  title,
+}: {
+  year: number | null | undefined;
+  registrationId: number | null | undefined;
+  name?: string | null;
+  email?: string | null;
+  title?: string;
+}) {
+  const label =
+    year != null && registrationId != null
+      ? `${year}/${registrationId}`
+      : `${year ?? "–"}/${registrationId ?? "–"}`;
+  const ref =
+    year != null && registrationId != null ? (
+      <Link
+        href={entryHref(year, registrationId)}
+        className="font-medium text-race-accent hover:underline"
+      >
+        {label}
+      </Link>
+    ) : (
+      label
+    );
+  const trimmedName = name?.trim() || null;
+  const trimmedEmail = email?.trim() || null;
+  let person = null;
+  if (trimmedName) {
+    person = (
+      <div className="text-race-muted" title={trimmedEmail ?? undefined}>
+        {trimmedName}
+      </div>
+    );
+  } else if (trimmedEmail) {
+    const short = trimmedEmail.length > 28 ? `${trimmedEmail.slice(0, 25)}…` : trimmedEmail;
+    person = (
+      <div className="text-race-muted" title={trimmedEmail}>
+        {short}
+      </div>
+    );
+  }
+  return (
+    <td className={td} title={title}>
+      {ref}
+      {person}
+    </td>
+  );
+}
+
+function RefundAmountCell({
+  refundLabel,
+  paidPlain,
+  feePlain,
+}: {
+  refundLabel: string;
+  paidPlain: string;
+  feePlain?: string;
+}) {
+  return (
+    <td className={td}>
+      <div className="font-semibold tabular-nums">{refundLabel}</div>
+      <div className="text-xs text-race-muted tabular-nums">
+        {feePlain != null
+          ? `zaplaceno ${paidPlain} · poplatek ${feePlain}`
+          : `zaplaceno ${paidPlain}`}
+      </div>
+    </td>
+  );
+}
+
+function CounterAccountCell({
+  account,
+  name,
+}: {
+  account: string | null | undefined;
+  name?: string | null;
+}) {
+  return (
+    <td className={td}>
+      <div className="tabular-nums">{account?.trim() || "–"}</div>
+      {name?.trim() ? <div className="text-xs text-race-muted">{name}</div> : null}
+    </td>
+  );
+}
+
+function StatusCell({
+  label,
+  compactWhen,
+  fullWhen,
+}: {
+  label: string;
+  compactWhen: string;
+  fullWhen?: string;
+}) {
+  return (
+    <td className={td}>
+      <div>{label}</div>
+      <div className="text-xs text-race-muted" title={fullWhen}>
+        {compactWhen}
+      </div>
+    </td>
+  );
+}
 
 export default async function AdminPaymentsPage({ params }: PageProps) {
   const { locale } = await params;
@@ -300,49 +435,43 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
             </a>
           </p>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[72rem] border-collapse text-left text-sm">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
                   <th className={th}>Přihláška</th>
-                  <th className={th}>Kontakt</th>
-                  <th className={th}>Zaplaceno</th>
-                  <th className={th}>Poplatek</th>
                   <th className={th}>K vrácení</th>
                   <th className={th}>Protiúčet</th>
-                  <th className={th}>Datum odhlášky</th>
                   <th className={th}>Stav</th>
-                  <th className={th}>Akce</th>
+                  <th className={`${th} w-[1%] pr-0`}>Akce</th>
                 </tr>
               </thead>
               <tbody>
                 {cancelledTx.length + entryRefunds.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-6 text-race-muted">
+                    <td colSpan={5} className="py-6 text-race-muted">
                       Nic k vrácení.
                     </td>
                   </tr>
                 ) : null}
                 {cancelledTx.map((tx, i) => (
                   <tr key={`tx-${tx.id}`} className="border-b border-race-line/50">
-                    <td className={td}>
-                      {tx.year}/{tx.registrationId ?? "–"}
-                    </td>
-                    <td className={td}>
-                      {tx.counterName ?? "–"}
-                      {tx.message ? <div className="text-race-muted">{tx.message}</div> : null}
-                    </td>
-                    <td className={td}>
-                      {Number(tx.amount)} {tx.currency}
-                    </td>
-                    <td className={td}>–</td>
-                    <td className={td}>
-                      {Number(tx.amount)} {tx.currency}
-                    </td>
-                    <td className={td}>{tx.counterAccount ?? "–"}</td>
-                    <td className={td}>{fmtDate(tx.date)}</td>
-                    <td className={td}>Platba po zrušení</td>
-                    <td className={td}>
-                      <div className="flex flex-wrap items-start gap-2">
+                    <EntryRefCell
+                      year={tx.year}
+                      registrationId={tx.registrationId}
+                      title={tx.message ?? undefined}
+                    />
+                    <RefundAmountCell
+                      refundLabel={`${Number(tx.amount)} ${tx.currency}`}
+                      paidPlain={String(Number(tx.amount))}
+                    />
+                    <CounterAccountCell account={tx.counterAccount} name={tx.counterName} />
+                    <StatusCell
+                      label="Platba po zrušení"
+                      compactWhen={fmtCompactDate(tx.date)}
+                      fullWhen={fmtDateTitle(tx.date)}
+                    />
+                    <td className={`${td} pr-0`}>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {cancelledQr[i] ? (
                           <McvvRefundQrDialog
                             svg={cancelledQr[i]!.svg}
@@ -385,7 +514,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                       </div>
                       <form
                         action={assignBankTx}
-                        className="mt-2 flex flex-wrap items-center gap-2"
+                        className="mt-2 flex flex-wrap items-center gap-1.5"
                       >
                         <input type="hidden" name="id" value={tx.id} />
                         <input type="hidden" name="year" value={tx.year ?? ""} />
@@ -393,7 +522,7 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                           name="registrationId"
                           inputMode="numeric"
                           placeholder="jiná přihláška"
-                          className="h-8 w-28 rounded border border-race-line bg-transparent px-2"
+                          className="h-8 w-24 rounded border border-race-line bg-transparent px-2"
                           aria-label="Číslo jiné přihlášky"
                         />
                         <Button type="submit" size="sm" variant="ghost">
@@ -408,33 +537,33 @@ export default async function AdminPaymentsPage({ params }: PageProps) {
                     key={`reg-${r.year}-${r.registrationId}`}
                     className="border-b border-race-line/50"
                   >
-                    <td className={td}>
-                      {r.year}/{r.registrationId}
-                      {r.name ? <div className="text-race-muted">{r.name}</div> : null}
-                    </td>
-                    <td className={td}>{r.email ?? "–"}</td>
-                    <td className={td}>{formatRefundKc(r.paid)}</td>
-                    <td className={td}>{formatRefundKc(r.fee)}</td>
-                    <td className={td}>{formatRefundKc(r.refund)}</td>
-                    <td className={td}>
-                      {r.counterAccount ?? "–"}
-                      {r.counterName ? (
-                        <div className="text-race-muted">{r.counterName}</div>
-                      ) : null}
-                    </td>
-                    <td className={td}>{fmtTime(r.withdrawnAt)}</td>
-                    <td className={td}>
-                      {refundStatusLabel(r.status, "cs")}
-                      {r.kind === "overpay"
-                        ? " · přeplatek"
-                        : r.kind === "empty"
-                          ? " · bez běžců"
-                          : r.autoCancelled
-                            ? " · auto-storno"
-                            : " · odhláška"}
-                    </td>
-                    <td className={td}>
-                      <div className="flex flex-wrap items-start gap-2">
+                    <EntryRefCell
+                      year={r.year}
+                      registrationId={r.registrationId}
+                      name={r.name}
+                      email={r.email}
+                    />
+                    <RefundAmountCell
+                      refundLabel={formatRefundKc(r.refund)}
+                      paidPlain={String(r.paid)}
+                      feePlain={String(r.fee)}
+                    />
+                    <CounterAccountCell account={r.counterAccount} name={r.counterName} />
+                    <StatusCell
+                      label={`${refundStatusLabel(r.status, "cs")}${
+                        r.kind === "overpay"
+                          ? " · přeplatek"
+                          : r.kind === "empty"
+                            ? " · bez běžců"
+                            : r.autoCancelled
+                              ? " · auto-storno"
+                              : " · odhláška"
+                      }`}
+                      compactWhen={r.withdrawnAt ? fmtCompactDateTime(r.withdrawnAt) : "–"}
+                      fullWhen={r.withdrawnAt ? fmtWhen(r.withdrawnAt) : undefined}
+                    />
+                    <td className={`${td} pr-0`}>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {entryQr[i] ? (
                           <McvvRefundQrDialog
                             svg={entryQr[i]!.svg}

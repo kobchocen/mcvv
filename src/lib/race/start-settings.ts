@@ -177,3 +177,40 @@ export function decodeStartIssues(raw: string | null | undefined): DecodedIssue[
       other: other?.slice(0, 6),
     }));
 }
+
+function isSetBib(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 1;
+}
+
+/**
+ * Pořadí kategorií v tabulce „Rozsahy čísel kategorií“: vzestupně podle OD,
+ * při shodě podle DO, kategorie bez nastaveného rozsahu na konci.
+ * Řadí se až z uložených hodnot (při načtení / po uložení), ne při psaní do polí.
+ */
+export function sortCategoriesByBibRange<T extends { id: string }>(
+  categories: readonly T[],
+  ranges: readonly Pick<BibRange, "categoryId" | "bibFrom" | "bibTo">[],
+): T[] {
+  const rangeById = new Map(ranges.map((range) => [range.categoryId, range]));
+  return [...categories].sort((a, b) => {
+    const left = rangeById.get(a.id);
+    const right = rangeById.get(b.id);
+    const leftFrom = left && isSetBib(left.bibFrom) ? left.bibFrom : null;
+    const rightFrom = right && isSetBib(right.bibFrom) ? right.bibFrom : null;
+    if (leftFrom == null && rightFrom == null) {
+      return 0;
+    }
+    if (leftFrom == null) {
+      return 1;
+    }
+    if (rightFrom == null) {
+      return -1;
+    }
+    if (leftFrom !== rightFrom) {
+      return leftFrom - rightFrom;
+    }
+    const leftTo = left && isSetBib(left.bibTo) ? left.bibTo : Number.POSITIVE_INFINITY;
+    const rightTo = right && isSetBib(right.bibTo) ? right.bibTo : Number.POSITIVE_INFINITY;
+    return leftTo - rightTo;
+  });
+}

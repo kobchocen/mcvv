@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   formatInterval,
   reserveIntervals,
+  sortCategoriesByBibRange,
   validateStartSettings,
   type BibRange,
 } from "./start-settings";
@@ -97,5 +98,61 @@ describe("issue codes in the URL", () => {
       { code: "rangeOverlap", category: "B", other: "A" },
       { code: "championInRange", category: "A", other: "305" },
     ]);
+  });
+});
+
+describe("sortCategoriesByBibRange", () => {
+  const cats = (ids: string[]) => ids.map((id) => ({ id, name: id }));
+
+  it("sorts by starting number, then ending number", () => {
+    const ranges: BibRange[] = [
+      { categoryId: "F", bibFrom: 901, bibTo: 930 },
+      { categoryId: "D", bibFrom: 691, bibTo: 710 },
+      { categoryId: "J", bibFrom: 41, bibTo: 90 },
+      { categoryId: "A", bibFrom: 301, bibTo: 380 },
+    ];
+    assert.deepEqual(
+      sortCategoriesByBibRange(cats(["F", "D", "J", "A"]), ranges).map((c) => c.id),
+      ["J", "A", "D", "F"],
+    );
+  });
+
+  it("uses the ending number when starting numbers match", () => {
+    const ranges: BibRange[] = [
+      { categoryId: "B", bibFrom: 100, bibTo: 180 },
+      { categoryId: "A", bibFrom: 100, bibTo: 120 },
+    ];
+    assert.deepEqual(
+      sortCategoriesByBibRange(cats(["B", "A"]), ranges).map((c) => c.id),
+      ["A", "B"],
+    );
+  });
+
+  it("puts missing, zero and invalid starting numbers at the end and keeps their order", () => {
+    const ranges: BibRange[] = [
+      { categoryId: "A", bibFrom: 301, bibTo: 380 },
+      { categoryId: "X", bibFrom: 0, bibTo: 10 },
+      { categoryId: "Y", bibFrom: -5, bibTo: 8 },
+    ];
+    const original = cats(["Z", "X", "A", "Y"]);
+    assert.deepEqual(
+      sortCategoriesByBibRange(original, ranges).map((c) => c.id),
+      ["A", "Z", "X", "Y"],
+    );
+    assert.deepEqual(
+      original.map((c) => c.id),
+      ["Z", "X", "A", "Y"],
+    );
+  });
+
+  it("puts a range without an ending number after the same starting number with an end", () => {
+    const ranges: BibRange[] = [
+      { categoryId: "B", bibFrom: 100, bibTo: 0 },
+      { categoryId: "A", bibFrom: 100, bibTo: 120 },
+    ];
+    assert.deepEqual(
+      sortCategoriesByBibRange(cats(["B", "A"]), ranges).map((c) => c.id),
+      ["A", "B"],
+    );
   });
 });

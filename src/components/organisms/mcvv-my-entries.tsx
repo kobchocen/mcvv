@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { CheckCircle2, Clock, FileDown, Lock, PencilLine, XCircle } from "lucide-react";
 
 import { Link, type Locale } from "@/i18n/routing";
+import { StartBadge } from "@/components/molecules/start-badge";
+import type { MyStartInfo } from "@/lib/entries/my-start-core";
 import { Button } from "@/components/ui/button";
 import { registrationFee, sumPayments } from "@/lib/entries/fee-total";
 import { BANK_ACCOUNT, BANK_BIC, BANK_IBAN, spdQrSvg, variableSymbol } from "@/lib/entries/spd";
@@ -50,6 +52,26 @@ export type MyEntryNavItem = {
   /** Rozpracovaná (neodeslaná) pozdní přihláška – štítek „Rozpracovaná“ místo „Čeká na platbu“ (Q354). */
   draft?: boolean;
 };
+
+/** Číslo a čas startu běžce (jen když je startovka zveřejněná a běžec je v ní). */
+export function StartInfoBadge({
+  info,
+  copy,
+  className,
+}: {
+  info: MyStartInfo | null | undefined;
+  copy: Copy;
+  className?: string;
+}) {
+  if (!info) return null;
+  return (
+    <StartBadge
+      bibText={copy("startBadgeBib", { bib: info.bib })}
+      timeText={copy("startBadgeTime", { time: info.startTime })}
+      className={className}
+    />
+  );
+}
 
 const PILL =
   "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold";
@@ -214,6 +236,7 @@ export async function McvvLockedEntry({
   locale,
   copy,
   bibs = null,
+  starts = {},
 }: {
   entry: MyLockedEntry;
   slots: Slot[];
@@ -221,6 +244,8 @@ export async function McvvLockedEntry({
   copy: Copy;
   /** Zaplacená pozdní přihláška se zveřejněnou startovkou: čísla a časy startu (mockup d). */
   bibs?: LateBibView | null;
+  /** Číslo a čas startu podle běžce (zveřejněná startovka); u karet pozdní přihlášky se neopakuje. */
+  starts?: Record<string, MyStartInfo>;
 }) {
   const fee = registrationFee(entry.lines);
   const paid = sumPayments(entry.payments);
@@ -270,7 +295,10 @@ export async function McvvLockedEntry({
             key={line.runnerId}
             className="grid gap-1 rounded-[12px] border border-race-line/60 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center sm:gap-4"
           >
-            <span className="font-medium">{line.runner.name}</span>
+            <span className="grid justify-items-start gap-1">
+              <span className="font-medium">{line.runner.name}</span>
+              {bibs ? null : <StartInfoBadge info={starts[line.runnerId]} copy={copy} />}
+            </span>
             <span className="text-race-muted">
               {copy("birthCol")}: {line.runnerId.slice(0, 4)}
             </span>
@@ -343,7 +371,16 @@ export async function McvvLockedEntry({
  * Přihláška spárovaného běžce, kterou podal jiný účet: jen čtení, jen jeho řádek.
  * Stejný styl karty jako uzavřená přihláška, bez platby/objednávky podavatele.
  */
-export function McvvLinkedRunnerEntry({ entry, copy }: { entry: LinkedRunnerEntry; copy: Copy }) {
+export function McvvLinkedRunnerEntry({
+  entry,
+  copy,
+  start = null,
+}: {
+  entry: LinkedRunnerEntry;
+  copy: Copy;
+  /** Číslo a čas startu běžce; jen při zveřejněné startovce (null = nic neukazovat). */
+  start?: MyStartInfo | null;
+}) {
   const fee = entry.line.fee;
   const paid = entry.line.paid ? fee : 0;
   return (
@@ -367,10 +404,12 @@ export function McvvLinkedRunnerEntry({ entry, copy }: { entry: LinkedRunnerEntr
       ) : null}
       <ul className="mt-4 grid gap-2 text-sm">
         <li className="grid gap-1 rounded-[12px] border border-race-line/60 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center sm:gap-4">
-          <span className="font-medium">{entry.line.runnerName}</span>
+          <span className="grid justify-items-start gap-1">
+            <span className="font-medium">{entry.line.runnerName}</span>
+            <StartInfoBadge info={start} copy={copy} />
+          </span>
           <span className="text-race-muted">
             {copy("birthCol")}: {entry.line.runnerId.slice(0, 4)}
-            {entry.line.bib != null ? ` · ${copy("linkedEntryBib", { bib: entry.line.bib })}` : ""}
           </span>
           <span className="text-race-muted">
             {[entry.line.clubName, entry.line.categoryName].filter(Boolean).join(" · ")}

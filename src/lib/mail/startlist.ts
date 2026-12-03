@@ -9,7 +9,7 @@ import { newsletterOrigin } from "@/lib/newsletter/origin";
 import { ensureOptOutTokens, tokenFor } from "@/lib/newsletter/store";
 import { loadRoster } from "@/lib/race/roster";
 import { loadStartSettings } from "@/lib/race/startlist-load";
-import { startSeriesForBib, startTimeForBib } from "@/lib/race/start-time";
+import { startTimeForBib } from "@/lib/race/start-time";
 import { getSiteSettings } from "@/lib/settings/site";
 import { currentTestContext } from "@/lib/testmode/context";
 
@@ -179,7 +179,6 @@ async function loadStartlistMailInput(year: number, startlistPublished: boolean)
     name: row.runnerName,
     bib: row.bib,
     startTime: startTimeForBib(settings.model, row.bib),
-    corridor: startSeriesForBib(settings.model, row.bib),
     categoryName: categoryName.get(row.categoryId) ?? row.categoryId,
     personalBest: bestById.get(row.runnerId) ?? null,
   }));

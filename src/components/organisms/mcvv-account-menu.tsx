@@ -28,7 +28,8 @@ export type AccountMenuCopy = Pick<
   | "metricStarts"
   | "metricLast"
   | "lastStartValue"
-  | "thisYearStart"
+  | "startBlockTitle"
+  | "startBlockBib"
   | "linkRunner"
   | "runnerClaimPending"
 >;
@@ -137,12 +138,28 @@ ${formatRaceTime(account.runner.lastStart.time)}`
             />
           </div>
           {account.runner.currentYearStart ? (
-            <p className="mt-2.5 rounded-[8px] border border-transparent bg-race-accent/12 px-2 py-1.5 text-center text-xs font-semibold text-race-accent-solid dark:border-race-accent-solid/40 dark:bg-race-accent-solid/25 dark:text-orange-100">
-              {fill(copy.thisYearStart, {
-                bib: account.runner.currentYearStart.bib,
-                time: account.runner.currentYearStart.startTime || "—",
-              })}
-            </p>
+            <div
+              data-testid="nav-account-start"
+              className="mt-2.5 flex items-center justify-between gap-3 rounded-[10px] border border-race-accent-solid/45 bg-race-accent/12 px-3 py-2 dark:border-race-accent-solid/50 dark:bg-race-accent-solid/25"
+            >
+              <div className="min-w-0 text-left">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-race-accent-solid dark:text-orange-200">
+                  {fill(copy.startBlockTitle, { year: account.runner.currentYearStart.year })}
+                </p>
+                <p
+                  data-testid="nav-account-start-time"
+                  className="text-xl font-bold leading-tight tabular-nums text-race-accent-solid dark:text-orange-50"
+                >
+                  {account.runner.currentYearStart.startTime}
+                </p>
+              </div>
+              <span
+                data-testid="nav-account-start-bib"
+                className="shrink-0 rounded-full bg-race-accent-solid px-3 py-1 text-sm font-bold tabular-nums text-white"
+              >
+                {fill(copy.startBlockBib, { bib: account.runner.currentYearStart.bib })}
+              </span>
+            </div>
           ) : null}
         </CloseLink>
       ) : (

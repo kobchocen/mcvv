@@ -3,7 +3,7 @@ export type McvvNavbarRunner = {
   pb: number | null;
   startsCount: number;
   lastStart: { year: number; time: number } | null;
-  currentYearStart: { bib: number; startTime: string } | null;
+  currentYearStart: { year: number; bib: number; startTime: string } | null;
 };
 
 export type McvvNavbarAccount = {

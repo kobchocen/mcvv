@@ -6,8 +6,8 @@ import { getSession } from "@/lib/auth/session";
 import { adminHomeHref } from "@/lib/auth/roles";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
+import { loadMyStartInfo } from "@/lib/entries/my-start";
 import { getUnreadCount } from "@/lib/messages/store";
-import { startTimeForBib } from "@/lib/race/start-time";
 
 import type { McvvNavbarAccount } from "./navbar-types";
 import { summarizeNavbarRunner } from "./navbar-runner";
@@ -55,21 +55,21 @@ export const loadNavbarAccount = cache(
     }
 
     const current = await currentRaceYear();
-    const [results, start] = await Promise.all([
+    // Letošní start (číslo a čas) jen u zveřejněné startovky a zaplaceného řádku s číslem;
+    // stejný výpočet jako /startovka. Bez zveřejnění se na přihlášky nesahá.
+    const [results, starts] = await Promise.all([
       prisma.result.findMany({
         where: { runnerId: user.runnerId },
         select: { year: true, time: true },
       }),
-      prisma.startEntry.findUnique({
-        where: { year_runnerId: { year: current.year, runnerId: user.runnerId } },
-        select: { bib: true },
-      }),
+      loadMyStartInfo(current.year, [user.runnerId], current.startModel),
     ]);
+    const start = starts[user.runnerId];
 
     account.runner = summarizeNavbarRunner(
       user.runnerId,
       results,
-      start ? { bib: start.bib, startTime: startTimeForBib(current.startModel, start.bib) } : null,
+      start ? { year: current.year, bib: start.bib, startTime: start.startTime } : null,
     );
 
     return account;

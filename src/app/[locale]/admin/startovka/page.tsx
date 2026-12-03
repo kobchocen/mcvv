@@ -46,6 +46,7 @@ import {
   type StartListIssue,
 } from "@/lib/race/startlist-check";
 import { generateStartList, type GeneratorWarning } from "@/lib/race/startlist-generator";
+import { startListWarningCopy } from "@/lib/race/startlist-warning-copy";
 import { startListProposalLock } from "@/lib/race/startlist-proposal-lock";
 import {
   buildGeneratorInput,
@@ -269,35 +270,13 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
     }
   };
   const warningText = (warning: GeneratorWarning): string => {
-    switch (warning.code) {
-      case "shortage":
-        return t("warnShortage", warning);
-      case "noRange":
-        return t("warnNoRange", warning);
-      case "lockedDuplicate":
-        return t("warnLockedDuplicate", { bib: warning.bib });
-      case "championTaken":
-        return t("warnChampionTaken", { bib: warning.bib });
-      case "specOverflow":
-        return t("warnSpecOverflow", {
-          kind: specialT(`kind_${warning.kind}`),
-          range: specialRangeText(model, warning.kind),
-          series: warning.series,
-          names: warning.runnerIds.map(nameOf).join(", "),
-        });
-      case "specPartnerMissing":
-        return t("warnSpecPartnerMissing", { name: nameOf(warning.runnerId) });
-      case "specApprox":
-        return warning.deviation < 0
-          ? t("warnSpecNotPlaced", { name: nameOf(warning.runnerId) })
-          : t("warnSpecApprox", {
-              name: nameOf(warning.runnerId),
-              deviation: warning.deviation,
-              cause: warning.cause,
-            });
-      case "specCycle":
-        return t("warnSpecCycle", { names: warning.runnerIds.map(nameOf).join(", ") });
-    }
+    const copy = startListWarningCopy(warning, {
+      categoryName: (id) => categoryName.get(id) ?? id,
+      runnerName: nameOf,
+      specialKind: (kind) => specialT(`kind_${kind}`),
+      specialRange: (kind) => specialRangeText(model, kind),
+    });
+    return t(copy.key, copy.values);
   };
 
   const flash = (() => {

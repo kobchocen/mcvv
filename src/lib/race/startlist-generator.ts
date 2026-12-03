@@ -7,7 +7,7 @@ import {
   type SpecialStartSpec,
 } from "./special-start";
 import { resolveOrganizerTieSeed, compareOrganizerOrder } from "./startlist-organizer-order";
-import type { BibRange } from "./start-settings";
+import { compareBibRange, type BibRange } from "./start-settings";
 import { bibForSlot, startSeriesForBib, startSlot, type StartModel } from "./start-time";
 
 /**
@@ -639,5 +639,6 @@ export function generateStartList(input: GeneratorInput): StartListProposal {
     (warning) => warning.code === "shortage" || warning.code === "noRange",
   );
   const changed = lines.filter((line) => line.bib !== line.previousBib).length;
+  categories.sort((a, b) => compareBibRange(a, b));
   return { lines, categories, warnings, blocking, changed };
 }

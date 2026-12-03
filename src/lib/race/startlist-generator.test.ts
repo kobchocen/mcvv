@@ -273,6 +273,30 @@ describe("generateStartList", () => {
     assert.equal(result.warnings[0].code, "noRange");
   });
 
+  it("returns category summaries sorted by starting bib (OD)", () => {
+    const scrambled = [
+      { categoryId: "F", bibFrom: 901, bibTo: 930 },
+      { categoryId: "K", bibFrom: 641, bibTo: 680 },
+      { categoryId: "J", bibFrom: 41, bibTo: 90 },
+      { categoryId: "A", bibFrom: 301, bibTo: 380 },
+    ];
+    const entries = [
+      entry({ categoryId: "F" }),
+      entry({ categoryId: "A" }),
+      entry({ categoryId: "K" }),
+      entry({ categoryId: "J" }),
+    ];
+    const result = generateStartList(input(entries, { ranges: scrambled }));
+    assert.deepEqual(
+      result.categories.map((row) => row.categoryId),
+      ["J", "A", "K", "F"],
+    );
+    assert.deepEqual(
+      result.categories.map((row) => row.bibFrom),
+      [41, 301, 641, 901],
+    );
+  });
+
   it("removes unlocked bibs of ineligible lines and keeps locked ones", () => {
     const unpaid = entry({ categoryId: "A", eligible: false, currentBib: 305 });
     const unpaidLocked = entry({ categoryId: "A", eligible: false, currentBib: 301, locked: true });

@@ -8,6 +8,7 @@ import { publicOnsiteUntilDate } from "@/lib/race/start-text";
 import { Link, type Locale } from "@/i18n/routing";
 import { McvvLateCountdown } from "@/components/organisms/mcvv-late-countdown";
 import { McvvLateSubmitForm } from "@/components/organisms/mcvv-late-submit-form";
+import { McvvLateCancel } from "@/components/organisms/mcvv-late-cancel";
 import { McvvLateVerify } from "@/components/organisms/mcvv-late-verify";
 import { Button } from "@/components/ui/button";
 import { registrationFee, sumPayments } from "@/lib/entries/fee-total";
@@ -284,6 +285,19 @@ export async function McvvLatePayment({
             .join(" · ")}
         </p>
       </section>
+      <McvvLateCancel
+        year={entry.year}
+        registrationId={entry.id}
+        copy={{
+          button: copy("latePayCancel"),
+          confirm: copy("latePayCancelConfirm", { id: entry.id }),
+          yes: copy("latePayCancelYes"),
+          back: copy("latePayCancelBack"),
+          hint: copy("latePayCancelHint"),
+          paid: copy("latePayCancelPaid"),
+          error: copy("latePayCancelError"),
+        }}
+      />
     </div>
   );
 }

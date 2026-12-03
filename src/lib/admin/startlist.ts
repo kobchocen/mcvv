@@ -13,6 +13,7 @@ import { HOME_COUNTS_TAG } from "@/lib/home/summary-core";
 import { outsideCategory } from "@/lib/race/startlist-check";
 import { startListProposalLock } from "@/lib/race/startlist-proposal-lock";
 import { generateStartList } from "@/lib/race/startlist-generator";
+import { writeStartListBibChanges } from "@/lib/admin/startlist-apply-core";
 import {
   buildGeneratorInput,
   inputFingerprint,
@@ -245,23 +246,14 @@ export async function applyStartListProposal(formData: FormData): Promise<void> 
     await back(year, { navrh: "1", chyba: "blocking" });
   }
   const changes = proposal.lines.filter((line) => line.bib !== line.previousBib);
-  await prisma.$transaction([
-    // Nejdřív uvolnit měněná čísla, ať nevznikne ani dočasná duplicita.
-    ...changes.map((line) =>
-      prisma.registrationLine.update({
-        where: { year_runnerId: { year, runnerId: line.runnerId } },
-        data: { bib: null },
-      }),
-    ),
-    ...changes
-      .filter((line) => line.bib != null)
-      .map((line) =>
-        prisma.registrationLine.update({
-          where: { year_runnerId: { year, runnerId: line.runnerId } },
-          data: { bib: line.bib },
-        }),
-      ),
-  ]);
+  // Jedno updateMany + dávkové CASE UPDATE místo 2N jednotlivých update (PROD 1.31.0
+  // padalo na Prisma P2028 / default timeout 5 s při ~348 běžcích).
+  await prisma.$transaction(
+    async (tx) => {
+      await writeStartListBibChanges(tx, year, changes);
+    },
+    { timeout: 60_000 },
+  );
   if (changes.length > 0) {
     await writeAudit({
       actor: session,

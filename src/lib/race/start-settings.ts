@@ -182,6 +182,30 @@ function isSetBib(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 1;
 }
 
+/** Porovnání rozsahů čísel: vzestupně podle OD, při shodě podle DO, bez rozsahu na konec. */
+export function compareBibRange(
+  left: { bibFrom?: number | null; bibTo?: number | null } | undefined,
+  right: { bibFrom?: number | null; bibTo?: number | null } | undefined,
+): number {
+  const leftFrom = left && isSetBib(left.bibFrom) ? left.bibFrom : null;
+  const rightFrom = right && isSetBib(right.bibFrom) ? right.bibFrom : null;
+  if (leftFrom == null && rightFrom == null) {
+    return 0;
+  }
+  if (leftFrom == null) {
+    return 1;
+  }
+  if (rightFrom == null) {
+    return -1;
+  }
+  if (leftFrom !== rightFrom) {
+    return leftFrom - rightFrom;
+  }
+  const leftTo = left && isSetBib(left.bibTo) ? left.bibTo : Number.POSITIVE_INFINITY;
+  const rightTo = right && isSetBib(right.bibTo) ? right.bibTo : Number.POSITIVE_INFINITY;
+  return leftTo - rightTo;
+}
+
 /**
  * Pořadí kategorií v tabulce „Rozsahy čísel kategorií“: vzestupně podle OD,
  * při shodě podle DO, kategorie bez nastaveného rozsahu na konci.
@@ -192,25 +216,5 @@ export function sortCategoriesByBibRange<T extends { id: string }>(
   ranges: readonly Pick<BibRange, "categoryId" | "bibFrom" | "bibTo">[],
 ): T[] {
   const rangeById = new Map(ranges.map((range) => [range.categoryId, range]));
-  return [...categories].sort((a, b) => {
-    const left = rangeById.get(a.id);
-    const right = rangeById.get(b.id);
-    const leftFrom = left && isSetBib(left.bibFrom) ? left.bibFrom : null;
-    const rightFrom = right && isSetBib(right.bibFrom) ? right.bibFrom : null;
-    if (leftFrom == null && rightFrom == null) {
-      return 0;
-    }
-    if (leftFrom == null) {
-      return 1;
-    }
-    if (rightFrom == null) {
-      return -1;
-    }
-    if (leftFrom !== rightFrom) {
-      return leftFrom - rightFrom;
-    }
-    const leftTo = left && isSetBib(left.bibTo) ? left.bibTo : Number.POSITIVE_INFINITY;
-    const rightTo = right && isSetBib(right.bibTo) ? right.bibTo : Number.POSITIVE_INFINITY;
-    return leftTo - rightTo;
-  });
+  return [...categories].sort((a, b) => compareBibRange(rangeById.get(a.id), rangeById.get(b.id)));
 }

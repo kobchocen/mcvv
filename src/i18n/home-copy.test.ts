@@ -6,7 +6,7 @@ import { VENKU_LOCALITY_HREF } from "@/lib/partners/venku";
 
 type HomeCopy = {
   Home: {
-    overview: { title: string };
+    overview: { title: string; facts: { title: string }[] };
     profile: { title: string };
     partners: {
       venkuLine1: string;
@@ -39,6 +39,14 @@ const PROFILE_TITLES: Record<string, string> = {
   uk: "Чотири підйоми. Чотири спуски. Жодних відмовок.",
 };
 
+const FACT0_TITLES: Record<string, string> = {
+  cs: "Závodní kancelář",
+  en: "Race office",
+  de: "Wettkampfbüro",
+  pl: "Biuro zawodów",
+  uk: "Секретаріат",
+};
+
 for (const locale of Object.keys(OVERVIEW_TITLES)) {
   test(`${locale}: overview title uses the “just a run” wording`, () => {
     assert.equal(load(locale).Home.overview.title, OVERVIEW_TITLES[locale]);
@@ -46,6 +54,10 @@ for (const locale of Object.keys(OVERVIEW_TITLES)) {
 
   test(`${locale}: profile slogan keeps the original order`, () => {
     assert.equal(load(locale).Home.profile.title, PROFILE_TITLES[locale]);
+  });
+
+  test(`${locale}: overview fact title uses the race-office wording`, () => {
+    assert.equal(load(locale).Home.overview.facts[0]?.title, FACT0_TITLES[locale]);
   });
 
   test(`${locale}: partners section has the venku.app slogan keys`, () => {

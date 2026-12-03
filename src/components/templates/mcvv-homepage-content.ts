@@ -223,7 +223,7 @@ export type McvvHomepageContent = {
       links: { label: string; href?: string }[];
     }[];
     social?: {
-      id: "instagram" | "x" | "strava";
+      id: "instagram" | "x" | "facebook" | "strava";
       label: string;
       href: string;
     }[];

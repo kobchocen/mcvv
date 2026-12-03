@@ -6,6 +6,7 @@ import { formatWeekdayDate, formatWeekdayDateTime } from "@/lib/format/date";
 import { groupPublicEntrants, loadYearPublicEntrants } from "@/lib/entries/club-entrants";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
 import { formatStartClock } from "@/lib/date/race-schedule";
+import { publicOnsiteUntilS } from "@/lib/race/start-text";
 import { slotOf, slotRunning } from "@/lib/slots/core";
 import { prisma } from "@/lib/db/client";
 import { Link } from "@/i18n/routing";
@@ -92,7 +93,9 @@ export default async function EntrantsPage({ params }: PageProps) {
               {copy("closed", {
                 adult: onsite?.feeAdult ?? edition?.startAdultPlace ?? 200,
                 kids: onsite?.feeYouth ?? edition?.startKidsPlace ?? 100,
-                onsiteUntil: formatStartClock(raceYear.slotSettings.onsiteUntilS),
+                onsiteUntil: formatStartClock(
+                  publicOnsiteUntilS(raceYear.year, raceYear.slotSettings.onsiteUntilS),
+                ),
               })}
             </p>
           )}

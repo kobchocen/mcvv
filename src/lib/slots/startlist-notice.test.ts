@@ -105,3 +105,38 @@ test("4. před zveřejněním nebo během standardních přihlášek → nic", (
     null,
   );
 });
+
+test("2026 public startlist shows 9:45 even when the onsite slot runs to 11:00", () => {
+  const extended = slots(false, iso("2026-12-06T10:00:00Z"));
+  const duringOfficial = startListEntryNotice(extended, iso("2026-12-06T08:00:00Z"), {
+    published: true,
+    editionYear: 2026,
+  });
+  assert.deepEqual(duringOfficial, {
+    kind: "onsite",
+    onsiteUntil: iso("2026-12-06T08:45:00Z"),
+    feeAdult: 200,
+    feeYouth: 100,
+  });
+  assert.equal(
+    startListEntryNotice(extended, iso("2026-12-06T08:45:00Z"), {
+      published: true,
+      editionYear: 2026,
+    }),
+    null,
+  );
+});
+
+test("from 2027 the startlist follows the live onsite slot (11:00)", () => {
+  const extended = slots(false, iso("2026-12-06T10:00:00Z"));
+  const during = startListEntryNotice(extended, iso("2026-12-06T08:50:00Z"), {
+    published: true,
+    editionYear: 2027,
+  });
+  assert.deepEqual(during, {
+    kind: "onsite",
+    onsiteUntil: iso("2026-12-06T10:00:00Z"),
+    feeAdult: 200,
+    feeYouth: 100,
+  });
+});

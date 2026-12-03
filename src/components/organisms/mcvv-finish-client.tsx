@@ -1,7 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { useFinishDesktopLayout } from "@/hooks/use-finish-desktop";
 import { McvvLiveVersionWatcher } from "@/components/molecules/mcvv-live-version-watcher";
@@ -63,6 +71,14 @@ import {
   sanitizeFinishBibInput,
   typedFinishBib,
 } from "@/lib/live/finish-layout";
+import {
+  armFinishPunch,
+  cancelFinishPunch,
+  isFinishMousePointer,
+  moveFinishPunch,
+  releaseFinishPunch,
+  type FinishPunchAttempt,
+} from "@/lib/live/finish-punch-gesture";
 import { clockSample, pickOffset } from "@/lib/live/queue-core";
 import {
   finishTestStorageFamilies,
@@ -148,6 +164,7 @@ export function McvvFinishClient({
   const queue = queues[kind];
   const [offset, setOffset] = useState<number | null>(null);
   const offsetRef = useRef(0);
+  const punchAttemptRef = useRef<FinishPunchAttempt | null>(null);
   const [online, setOnline] = useState(true);
   const [problem, setProblem] = useState<"login" | "forbidden" | "test_ended" | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
@@ -430,11 +447,38 @@ export function McvvFinishClient({
     window.setTimeout(() => setFlash((current) => (current === message ? null : current)), ms);
   };
 
-  const punch = useCallback(() => {
-    const at = stampNow(offsetRef.current);
-    setQueue("watch", (s) => addFinishPunch(s, at, newRecordId));
-    navigator.vibrate?.(25);
-  }, [setQueue, newRecordId]);
+  const punch = useCallback(
+    (at?: number) => {
+      const stamped = at ?? stampNow(offsetRef.current);
+      setQueue("watch", (s) => addFinishPunch(s, stamped, newRecordId));
+      navigator.vibrate?.(25);
+    },
+    [setQueue, newRecordId],
+  );
+
+  const onPunchPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (isFinishMousePointer(event.pointerType)) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      punchAttemptRef.current = null;
+      punch();
+      return;
+    }
+    const next = armFinishPunch(punchAttemptRef.current, event, stampNow(offsetRef.current));
+    punchAttemptRef.current = next.attempt;
+  };
+  const onPunchPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    punchAttemptRef.current = moveFinishPunch(punchAttemptRef.current, event);
+  };
+  const onPunchPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+    if (isFinishMousePointer(event.pointerType)) return;
+    const result = releaseFinishPunch(punchAttemptRef.current, event);
+    punchAttemptRef.current = result.attempt;
+    if (result.punchAt !== null) punch(result.punchAt);
+  };
+  const onPunchPointerCancel = (event: PointerEvent<HTMLButtonElement>) => {
+    punchAttemptRef.current = cancelFinishPunch(punchAttemptRef.current, event.pointerId);
+  };
 
   const isDuplicateBib = (bib: number) =>
     queuesRef.current.bibs.records.some(
@@ -880,14 +924,14 @@ export function McvvFinishClient({
             <button
               type="button"
               data-testid="finish-punch"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                punch();
-              }}
+              onPointerDown={onPunchPointerDown}
+              onPointerMove={onPunchPointerMove}
+              onPointerUp={onPunchPointerUp}
+              onPointerCancel={onPunchPointerCancel}
               className={
                 desktop
-                  ? "h-40 w-52 select-none rounded-xl bg-race-accent-solid font-display text-6xl font-bold leading-none text-white hover:bg-race-accent-solid-hover active:scale-[0.995] active:brightness-110"
-                  : "h-[42vh] min-h-56 w-full select-none bg-race-accent-solid font-display text-6xl font-bold text-white active:scale-[0.99] active:brightness-110"
+                  ? "h-40 w-52 touch-pan-y select-none rounded-xl bg-race-accent-solid font-display text-6xl font-bold leading-none text-white hover:bg-race-accent-solid-hover active:scale-[0.995] active:brightness-110"
+                  : "h-[42vh] min-h-56 w-full touch-pan-y select-none bg-race-accent-solid font-display text-6xl font-bold text-white active:scale-[0.99] active:brightness-110"
               }
             >
               {t("punch")}
@@ -1017,39 +1061,39 @@ export function McvvFinishClient({
         </div>
       ) : (
         <>
-          <section className="flex shrink-0 flex-col gap-3">
+          <section className="flex shrink-0 flex-col gap-2">
             <output
               aria-live="polite"
               data-testid="finish-bib-display"
-              className="flex h-20 items-center justify-center rounded-lg border border-race-line/60 bg-race-surface font-display text-5xl font-bold tabular-nums"
+              className="flex h-12 items-center justify-center rounded-lg border border-race-line/60 bg-race-surface font-display text-4xl font-bold tabular-nums"
             >
               {input || "–"}
             </output>
-            <div className="grid grid-cols-3 gap-2" data-testid="finish-keypad">
+            <div className="grid grid-cols-3 gap-1.5" data-testid="finish-keypad">
               {["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"].map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => press(key)}
-                  className="h-16 rounded-lg border border-race-line/60 bg-race-surface font-display text-2xl font-bold"
+                  className="h-11 rounded-lg border border-race-line/60 bg-race-surface font-display text-xl font-bold"
                 >
                   {key}
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 data-testid="finish-bib-blank"
                 onClick={() => submitBib(null)}
-                className="h-16 rounded-lg border border-race-line/60 bg-race-surface font-display text-2xl font-bold"
+                className="h-11 rounded-lg border border-race-line/60 bg-race-surface font-display text-xl font-bold"
               >
                 {t("blankBib")}
               </button>
               <button
                 type="button"
                 onClick={() => press("OK")}
-                className="h-16 rounded-lg bg-race-accent-solid font-display text-2xl font-bold text-white"
+                className="h-11 rounded-lg bg-race-accent-solid font-display text-xl font-bold text-white"
               >
                 {t("bibOk")}
               </button>
@@ -1650,7 +1694,7 @@ function WatchQueueList({
             className={`grid items-center gap-2 border px-3 ${
               desktop
                 ? "grid-cols-[3.5rem_8.5rem_minmax(0,1fr)_auto] py-2 text-base"
-                : "grid-cols-[2.5rem_minmax(0,1fr)_auto] py-1.5 text-sm"
+                : "grid-cols-[2.2rem_auto_minmax(0,1fr)_auto] py-1.5 text-sm"
             } ${row.own ? "border-race-line/60 bg-race-surface" : "border-race-line/40 bg-race-surface/60"}`}
           >
             <span className="tabular-nums text-race-muted">{row.position}.</span>
@@ -1666,7 +1710,7 @@ function WatchQueueList({
               </span>
             </span>
             <span
-              className={`min-w-0 ${desktop ? "flex items-baseline gap-3" : "col-span-1 flex flex-col"}`}
+              className={`min-w-0 ${desktop ? "flex items-baseline gap-3" : "flex min-w-0 flex-col"}`}
             >
               <strong
                 className={`font-display tabular-nums ${desktop ? "w-14 shrink-0 text-2xl" : "text-lg"} ${
@@ -1690,7 +1734,7 @@ function WatchQueueList({
                 </span>
               ) : null}
             </span>
-            <span className="flex items-center justify-end gap-2">
+            <span className="flex shrink-0 items-center justify-end gap-2">
               {row.maybeDouble ? (
                 <span className="rounded-full border border-amber-500/70 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                   {t("maybeDouble")}

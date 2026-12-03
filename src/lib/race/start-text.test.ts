@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fillPlaceholders, rozpisStartTextParams, startTextParams } from "./start-text";
+import { formatStartClock } from "@/lib/date/race-schedule";
+import { onsiteWindow } from "@/lib/slots/defaults";
+import { pragueClock } from "@/lib/slots/standard-pay-core";
+
+import {
+  fillPlaceholders,
+  publicOnsiteUntilDate,
+  publicOnsiteUntilS,
+  publicStartTextParams,
+  ROZPIS_2026_SCHEDULE,
+  rozpisStartTextParams,
+  startTextParams,
+} from "./start-text";
 
 test("start text params follow the edition model", () => {
   assert.deepEqual(startTextParams({ zeroSeconds: 36_900, intervalSeconds: 15 }), {
@@ -59,4 +71,42 @@ test("Rozpis from 2027 follows the edition settings", () => {
     ),
     { startTime: "10:15", interval: "15", officeOpens: "9:00", onsiteUntil: "11:00" },
   );
+});
+
+test("publicOnsiteUntilS locks 2026 at 9:45 and follows the slot from 2027", () => {
+  const live = 11 * 3600;
+  assert.equal(publicOnsiteUntilS(2026, live), ROZPIS_2026_SCHEDULE.onsiteUntilS);
+  assert.equal(formatStartClock(publicOnsiteUntilS(2026, live)), "9:45");
+  assert.equal(publicOnsiteUntilS(2027, live), live);
+  assert.equal(formatStartClock(publicOnsiteUntilS(2027, live)), "11:00");
+});
+
+test("publicStartTextParams: 2026 homepage copy stays 9:45 when the desk slot is 11:00", () => {
+  const model = { zeroSeconds: 36_900, intervalSeconds: 15 };
+  const extended = { officeOpensS: 9 * 3600, onsiteUntilS: 11 * 3600 };
+  const raw =
+    "Přihlášky na místě do {onsiteUntil} u Velké Verandy. Vyzvednutí čísla pro online přihlášené.";
+  assert.deepEqual(publicStartTextParams(2026, model, extended), {
+    startTime: "10:15",
+    interval: "15",
+    officeOpens: "9:00",
+    onsiteUntil: "9:45",
+  });
+  assert.equal(
+    fillPlaceholders(raw, publicStartTextParams(2026, model, extended)),
+    "Přihlášky na místě do 9:45 u Velké Verandy. Vyzvednutí čísla pro online přihlášené.",
+  );
+  assert.equal(publicStartTextParams(2027, model, extended).onsiteUntil, "11:00");
+  assert.equal(
+    fillPlaceholders(raw, publicStartTextParams(2027, model, extended)),
+    "Přihlášky na místě do 11:00 u Velké Verandy. Vyzvednutí čísla pro online přihlášené.",
+  );
+});
+
+test("ZK/pokladna keeps the live 11:00 onsite window in 2026", () => {
+  const raceDate = new Date("2026-12-06T00:00:00.000Z");
+  const live = onsiteWindow(raceDate, 9 * 3600, 11 * 3600);
+  assert.equal(pragueClock(live.to), "11:00");
+  assert.equal(pragueClock(publicOnsiteUntilDate(2026, live.to)), "9:45");
+  assert.equal(pragueClock(publicOnsiteUntilDate(2027, live.to)), "11:00");
 });

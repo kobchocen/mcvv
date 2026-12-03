@@ -159,7 +159,7 @@
       ],
       "facts": [
         {
-          "title": "Prezentace",
+          "title": "Závodní kancelář",
           "description": "Přihlášky na místě do {onsiteUntil} u Velké Verandy. Vyzvednutí čísla pro online přihlášené."
         },
         {
@@ -414,6 +414,11 @@
           "id": "x",
           "label": "X",
           "href": "https://x.com/velkaveranda"
+        },
+        {
+          "id": "facebook",
+          "label": "Facebook",
+          "href": "https://www.facebook.com/MalaCenaVelkeVerandy/"
         },
         {
           "id": "strava",
@@ -780,6 +785,7 @@
     "linkedEntrySubmittedBy": "Přihlásil/a: {name}",
     "linkedEntryBib": "startovní číslo {bib}",
     "cancelledNotice": "Přihláška č. {id} byla zrušena.",
+    "lateUserCancelledNotice": "Pozdní přihláška č. {id} byla zrušena. Můžete podat novou.",
     "deadline": "Uzávěrka",
     "standardUntil": "Standardní přihlášky do: {date}",
     "readOnly": "jen čtení",
@@ -895,6 +901,13 @@
     "latePayVerifyError": "Banku se teď nepodařilo ověřit. Stav dál hlídáme automaticky.",
     "latePayVerifyInvalid": "Přihlášku už nelze ověřit. Obnovte stránku.",
     "latePayRunners": "Běžci",
+    "latePayCancel": "Zrušit přihlášku",
+    "latePayCancelConfirm": "Opravdu zrušit přihlášku č. {id}?",
+    "latePayCancelYes": "Ano, zrušit",
+    "latePayCancelBack": "Zpět",
+    "latePayCancelHint": "Pokud jste už platbu odeslali, po zrušení ji vrátíme. Přihláška zůstane zrušená.",
+    "latePayCancelPaid": "Přihlášku už nelze zrušit – platba dorazila, nebo ji právě potvrzujeme.",
+    "latePayCancelError": "Přihlášku se teď nepodařilo zrušit. Obnovte stránku.",
     "latePaidThanks": "Děkujeme, platba dorazila včas.",
     "latePaidBibPending": "<b>Startovní číslo a čas startu</b> najdete zde v „Moje přihláška“ a ve zveřejněné startovce.",
     "lateBibsTitle": "Startovní čísla a časy",
@@ -1583,7 +1596,7 @@
     "settingsSaved": "Uloženo.",
     "settingsRaceDay": "Startovka a výsledky",
     "settingsStartlistPublished": "Startovka zveřejněná",
-    "settingsStartlistPublishedHint": "Zapne se sama potvrzením losování ve Startovce. Odškrtnutím startovku nouzově skryjete (losování ani čísla se tím nemění). Na úvodní stránce se místo Přihlášek ukáže Startovka a Pokyny (do startu závodu).",
+    "settingsStartlistPublishedHint": "Zapne se tlačítkem Zveřejnit startovku ve Startovce, až je nalosování zkontrolované. Odškrtnutím startovku nouzově skryjete (losování ani čísla se tím nemění). Na úvodní stránce se místo Přihlášek ukáže Startovka a Pokyny (do startu závodu).",
     "settingsOnlineUrl": "URL online výsledků",
     "settingsOnlineUrlHint": "Nouzové přebití odkazu „Online výsledky“: od startu závodu ({time}) do zveřejnění výsledků vede tlačítko na úvodní stránce na vlastní online výsledky (/vysledky/online). Vyplňte jen při výpadku – pak povede sem. Prázdné = vlastní online výsledky.",
     "settingsOnlineUrlInvalid": "URL online výsledků musí začínat http:// nebo https://. Nic nebylo uloženo.",
@@ -3261,7 +3274,7 @@
     "proposalHeading": "Návrh startovky",
     "proposalSummary": "{changed, plural, one {Změní se # řádek.} few {Změní se # řádky.} other {Změní se # řádků.}}",
     "proposalNoChange": "Návrh odpovídá uložené startovce – není co ukládat.",
-    "proposalApply": "Potvrdit losování a zveřejnit startovku",
+    "proposalApply": "Uložit nalosování (zatím neveřejně)",
     "proposalCancel": "Zavřít návrh",
     "proposalBlocked": "Návrh nejde uložit, dokud se nevyřeší nedostatek čísel (rozšiřte rozsah v nastavení ročníku).",
     "colCategory": "Kategorie",
@@ -3324,7 +3337,9 @@
     "outsideTitle": "Startuje mimo okno své kategorie ({range}). Jen informace – výsledková kategorie se nemění.",
     "okSwap": "Čísla prohozena.",
     "okLock": "Zámek změněn.",
-    "okApplied": "Losování potvrzeno a startovka zveřejněna ({n, plural, one {# změna} few {# změny} other {# změn}}).",
+    "okApplied": "Nalosování uloženo neveřejně ({n, plural, one {# změna} few {# změny} other {# změn}}). Zkontroluj tabulku dole a potom startovku zveřejni.",
+    "okPublished": "Startovka je zveřejněná na webu.",
+    "publishButton": "Zveřejnit startovku",
     "errBib": "Neplatné číslo.",
     "errDuplicate": "Číslo {bib} už má {name}. Nic se neuložilo.",
     "errDuplicateSwap": "Prohodit s ním",
@@ -3368,9 +3383,10 @@
     "warnSpecCycle": "Spec. start „spolu s“: kruh požadavků ({names}) nejde splnit celý.",
     "colSpecial": "Spec. start",
     "issueSpecOutsideRange": "Spec. start „{kind}“ mimo rozsah {range}: {names}",
-    "proposalApplyHint": "Potvrzením se návrh uloží a startovka se hned zveřejní na webu. Pak už návrh nepůjde spustit znovu (jen ruční úpravy řádků) a storno neexistuje – čísla zůstávají obsazená. Ve startovce jsou jen zaplacené přihlášky; dohlášky dostanou číslo po zaplacení.",
-    "proposeLockedDrawn": "Losování je potvrzené (startovka je nouzově skrytá) – návrh je zakázán; pro změny použij ruční úpravy.",
-    "drawnHidden": "Losování je potvrzené, startovka je ale nouzově skrytá."
+    "proposalApplyHint": "Uloží návrh do tabulky dole, kde ho můžeš zkontrolovat, filtrovat a ručně upravit (včetně Prohodit čísla). Na webu se startovka ukáže až po samostatném zveřejnění. Po uložení už návrh nepůjde spustit znovu (jen ruční úpravy řádků) a storno neexistuje – čísla zůstávají obsazená. Ve startovce jsou jen zaplacené přihlášky; dohlášky dostanou číslo po zaplacení.",
+    "proposeLockedDrawn": "Losování je uložené (startovka ještě není zveřejněná) – návrh je zakázán; pro změny použij ruční úpravy v tabulce dole.",
+    "drawnHidden": "Losování je uložené, startovka ještě není zveřejněná.",
+    "drawnUnpublished": "Nalosováno (neveřejně) — zkontroluj tabulku dole a pak zveřejni."
   },
   "PrintReports": {
     "heading": "Sestavy pro prezentaci",

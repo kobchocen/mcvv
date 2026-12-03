@@ -8,6 +8,7 @@ import { type McvvHomepageContent, withFooterYear } from "@/components/templates
 import { Button } from "@/components/ui/button";
 import { Link, type Locale } from "@/i18n/routing";
 import { formatStartClock } from "@/lib/date/race-schedule";
+import { publicOnsiteUntilS } from "@/lib/race/start-text";
 import { currentRaceYear } from "@/lib/entries/year";
 import { getHomeResultsSummary } from "@/lib/home/cached";
 import { formatWeekdayDate, formatWeekdayDateTime } from "@/lib/format/date";
@@ -63,7 +64,9 @@ async function datedGuide(
           minutes,
           raceDay: raceYear.raceDate ? formatWeekdayDate(raceYear.raceDate, locale) : "",
           officeOpens: formatStartClock(raceYear.slotSettings.officeOpensS),
-          onsiteUntil: formatStartClock(raceYear.slotSettings.onsiteUntilS),
+          onsiteUntil: formatStartClock(
+            publicOnsiteUntilS(raceYear.year, raceYear.slotSettings.onsiteUntilS),
+          ),
           onsiteAdult: onsite?.feeAdult ?? late.feeAdult,
           onsiteKids: onsite?.feeYouth ?? late.feeYouth,
         }),

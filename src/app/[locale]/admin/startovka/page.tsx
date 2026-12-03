@@ -8,6 +8,7 @@ import { ClubLink, SortableColumnHeader } from "@/components/molecules";
 import { Button } from "@/components/ui/button";
 import {
   applyStartListProposal,
+  publishStartList,
   setStartBib,
   swapStartBibs,
   toggleStartLock,
@@ -289,6 +290,8 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
         return t("okLock");
       case "applied":
         return t("okApplied", { n: Number.parseInt(query.n ?? "0", 10) || 0 });
+      case "published":
+        return t("okPublished");
       default:
         return null;
     }
@@ -406,24 +409,36 @@ export default async function AdminStartListPage({ params, searchParams }: PageP
               {t("noEdition", { year })}
             </p>
           ) : null}
-          <p className="mt-1 text-sm">
-            <span
-              className={
-                site.startlistPublished
-                  ? "font-semibold text-emerald-700 dark:text-emerald-400"
-                  : "text-race-muted"
-              }
+          {site.startlistPublished ? (
+            <p className="mt-1 text-sm">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                {t("published")}
+              </span>{" "}
+              <Link href="/admin/nastaveni" className={linkButton}>
+                {t("publishLink")}
+              </Link>
+            </p>
+          ) : drawHidden ? (
+            <div
+              role="status"
+              className="mt-6 border-l-4 border-amber-500 bg-amber-500/10 px-3 py-3"
+              data-testid="startlist-drawn-unpublished"
             >
-              {site.startlistPublished
-                ? t("published")
-                : drawHidden
-                  ? t("drawnHidden")
-                  : t("unpublished")}
-            </span>{" "}
-            <Link href="/admin/nastaveni" className={linkButton}>
-              {t("publishLink")}
-            </Link>
-          </p>
+              <p className="text-sm font-semibold text-foreground">{t("drawnUnpublished")}</p>
+              <form action={publishStartList} className="mt-3">
+                <input type="hidden" name="year" value={year} />
+                <Button
+                  type="submit"
+                  data-testid="startlist-publish"
+                  className="h-10 bg-race-accent-solid font-display font-semibold text-white hover:bg-race-accent-solid-hover"
+                >
+                  {t("publishButton")}
+                </Button>
+              </form>
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-race-muted">{t("unpublished")}</p>
+          )}
           <p className="mt-1 text-sm text-race-muted">
             {t("stats", { valid: valid.length, withBib, withoutBib: valid.length - withBib })} ·{" "}
             <Link

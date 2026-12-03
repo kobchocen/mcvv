@@ -159,7 +159,7 @@
       ],
       "facts": [
         {
-          "title": "Check-in",
+          "title": "Race office",
           "description": "On-site registration until {onsiteUntil} at Velká Veranda. Bib pickup for online entries."
         },
         {
@@ -414,6 +414,11 @@
           "id": "x",
           "label": "X",
           "href": "https://x.com/velkaveranda"
+        },
+        {
+          "id": "facebook",
+          "label": "Facebook",
+          "href": "https://www.facebook.com/MalaCenaVelkeVerandy/"
         },
         {
           "id": "strava",
@@ -780,6 +785,7 @@
     "linkedEntrySubmittedBy": "Entered by: {name}",
     "linkedEntryBib": "bib {bib}",
     "cancelledNotice": "Entry no. {id} was cancelled.",
+    "lateUserCancelledNotice": "Late entry no. {id} was cancelled. You can submit a new one.",
     "deadline": "Deadline",
     "standardUntil": "Standard entries until: {date}",
     "readOnly": "read only",
@@ -895,6 +901,13 @@
     "latePayVerifyError": "We could not check the bank right now. We keep checking automatically.",
     "latePayVerifyInvalid": "This entry can no longer be checked. Please refresh the page.",
     "latePayRunners": "Runners",
+    "latePayCancel": "Cancel entry",
+    "latePayCancelConfirm": "Really cancel entry no. {id}?",
+    "latePayCancelYes": "Yes, cancel",
+    "latePayCancelBack": "Back",
+    "latePayCancelHint": "If you have already sent the payment, we will refund it after cancellation. The entry stays cancelled.",
+    "latePayCancelPaid": "This entry can no longer be cancelled – the payment has arrived, or we are confirming it now.",
+    "latePayCancelError": "The entry could not be cancelled right now. Please refresh the page.",
     "latePaidThanks": "Thank you, the payment arrived in time.",
     "latePaidBibPending": "You will find your <b>bib number and start time</b> here in “My entry” and in the published start list.",
     "lateBibsTitle": "Bib numbers and start times",
@@ -1583,7 +1596,7 @@
     "settingsSaved": "Saved.",
     "settingsRaceDay": "Start list and results",
     "settingsStartlistPublished": "Start list published",
-    "settingsStartlistPublishedHint": "Turned on automatically by confirming the draw in Start list. Untick to hide the start list in an emergency (the draw and bibs do not change). The homepage shows Start list and Instructions instead of Entries (until the race starts).",
+    "settingsStartlistPublishedHint": "Turned on by the Publish start list button in Start list, after the draw has been checked. Untick to hide the start list in an emergency (the draw and bibs do not change). The homepage shows Start list and Instructions instead of Entries (until the race starts).",
     "settingsOnlineUrl": "Online results URL",
     "settingsOnlineUrlHint": "Emergency override of the “Online results” link: from the race start ({time}) until results are published, the homepage button leads to the own online results (/vysledky/online). Fill in only during an outage – it will then lead here. Empty = own online results.",
     "settingsOnlineUrlInvalid": "The online results URL must start with http:// or https://. Nothing was saved.",
@@ -3261,7 +3274,7 @@
     "proposalHeading": "Start list proposal",
     "proposalSummary": "{changed, plural, one {# row will change.} other {# rows will change.}}",
     "proposalNoChange": "The proposal matches the saved start list – nothing to save.",
-    "proposalApply": "Confirm the draw and publish the start list",
+    "proposalApply": "Save the draw (unpublished for now)",
     "proposalCancel": "Close proposal",
     "proposalBlocked": "The proposal cannot be saved until the shortage of numbers is resolved (extend the range in the edition settings).",
     "colCategory": "Category",
@@ -3324,7 +3337,9 @@
     "outsideTitle": "Starts outside the window of their category ({range}). Information only – the results category does not change.",
     "okSwap": "Numbers swapped.",
     "okLock": "Lock changed.",
-    "okApplied": "Draw confirmed and start list published ({n, plural, one {# change} other {# changes}}).",
+    "okApplied": "Draw saved unpublished ({n, plural, one {# change} other {# changes}}). Check the table below and then publish the start list.",
+    "okPublished": "The start list is published on the website.",
+    "publishButton": "Publish start list",
     "errBib": "Invalid number.",
     "errDuplicate": "Bib {bib} already belongs to {name}. Nothing was saved.",
     "errDuplicateSwap": "Swap with them",
@@ -3368,9 +3383,10 @@
     "warnSpecCycle": "Special start “together with”: a loop of requests ({names}) cannot all be met.",
     "colSpecial": "Special start",
     "issueSpecOutsideRange": "Special start “{kind}” outside the range {range}: {names}",
-    "proposalApplyHint": "Confirming saves the proposal and publishes the start list immediately. The proposal cannot be run again afterwards (manual row edits only) and there is no cancellation – bibs stay taken. Only paid entries are on the start list; late entries get a bib after payment.",
-    "proposeLockedDrawn": "The draw is confirmed (the start list is hidden in an emergency) – proposing is disabled; use manual edits for changes.",
-    "drawnHidden": "The draw is confirmed, but the start list is hidden in an emergency."
+    "proposalApplyHint": "Saves the proposal into the table below, where you can review, filter and edit it (including Swap numbers). It appears on the website only after a separate Publish step. Once saved, the proposal cannot be run again (manual row edits only) and there is no cancellation – bibs stay taken. Only paid entries are on the start list; late entries get a bib after payment.",
+    "proposeLockedDrawn": "The draw is saved (the start list is not published yet) – proposing is disabled; use manual edits in the table below.",
+    "drawnHidden": "The draw is saved, but the start list is not published yet.",
+    "drawnUnpublished": "Drawn (unpublished) — check the table below and then publish."
   },
   "PrintReports": {
     "heading": "Check-in reports",

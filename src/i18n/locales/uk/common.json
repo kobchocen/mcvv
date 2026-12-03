@@ -416,6 +416,11 @@
           "href": "https://x.com/velkaveranda"
         },
         {
+          "id": "facebook",
+          "label": "Facebook",
+          "href": "https://www.facebook.com/MalaCenaVelkeVerandy/"
+        },
+        {
           "id": "strava",
           "label": "Strava",
           "href": "https://www.strava.com/clubs/mcvv"
@@ -778,6 +783,7 @@
     "linkedEntrySubmittedBy": "Зареєстрував(ла): {name}",
     "linkedEntryBib": "стартовий номер {bib}",
     "cancelledNotice": "Реєстрацію № {id} скасовано.",
+    "lateUserCancelledNotice": "Пізню реєстрацію № {id} скасовано. Ви можете подати нову.",
     "deadline": "Термін",
     "standardUntil": "Стандартна реєстрація до: {date}",
     "readOnly": "лише для читання",
@@ -893,6 +899,13 @@
     "latePayVerifyError": "Зараз не вдалося перевірити банк. Ми продовжуємо перевіряти автоматично.",
     "latePayVerifyInvalid": "Цю реєстрацію вже не можна перевірити. Оновіть сторінку.",
     "latePayRunners": "Учасники",
+    "latePayCancel": "Скасувати реєстрацію",
+    "latePayCancelConfirm": "Справді скасувати реєстрацію № {id}?",
+    "latePayCancelYes": "Так, скасувати",
+    "latePayCancelBack": "Назад",
+    "latePayCancelHint": "Якщо ви вже надіслали платіж, після скасування ми його повернемо. Реєстрація залишиться скасованою.",
+    "latePayCancelPaid": "Цю реєстрацію вже не можна скасувати – платіж надійшов, або ми саме його підтверджуємо.",
+    "latePayCancelError": "Зараз реєстрацію не вдалося скасувати. Оновіть сторінку.",
     "latePaidThanks": "Дякуємо, оплата надійшла вчасно.",
     "latePaidBibPending": "<b>Стартовий номер і час старту</b> ви знайдете тут, у «Моя реєстрація», а також в опублікованому стартовому протоколі.",
     "lateBibsTitle": "Стартові номери й час старту",

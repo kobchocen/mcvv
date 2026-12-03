@@ -202,6 +202,16 @@ test("hard-blocks the test year 9026 even when a roster exists", () => {
   assert.equal(plan.totals.toSend, 0);
 });
 
+test("blocks start-list e-mails until the start list is published", () => {
+  assert.equal(startlistMailBlockReason(2026, false), "unpublished");
+  assert.equal(startlistMailBlockReason(2026, true), null);
+  const plan = planStartlistMails(baseInput({ startlistPublished: false }));
+  assert.equal(plan.blocked, true);
+  assert.equal(plan.reason, "unpublished");
+  assert.deepEqual(plan.toSend, []);
+  assert.equal(plan.totals.toSend, 0);
+});
+
 test("rendered variants never contain the phrase startovní lístek", () => {
   const plan = planStartlistMails(baseInput());
   const mails = allRendered(plan.toSend);

@@ -19,7 +19,7 @@ import {
   loadAdminStartRows,
   loadStartSettings,
 } from "@/lib/race/startlist-load";
-import { confirmStartlistDraw, getSiteSettings } from "@/lib/settings/site";
+import { confirmStartlistDraw, getSiteSettings, publishStartlist } from "@/lib/settings/site";
 import { redirect } from "@/i18n/routing";
 
 const MAX_BIB = 9999;
@@ -219,10 +219,10 @@ export async function toggleStartLock(formData: FormData): Promise<void> {
 }
 
 /**
- * Potvrzení losování = uložení návrhu „Navrhnout startovku“ (#115). Návrh se přepočítá na
+ * Uložení nalosování = uložení návrhu „Navrhnout startovku“ (#115). Návrh se přepočítá na
  * serveru a uloží jen nad stejnými daty, jaká byla v náhledu (otisk) – ochrana proti dvojímu
- * odeslání i souběhu. Potvrzení startovku hned zveřejní (varianta A, Pavel 21. 11. 2026);
- * přepínač v nastavení slouží už jen k nouzovému skrytí. Po potvrzení je návrh zakázaný
+ * odeslání i souběhu. Čísla se propíšou do admin tabulky, startovka na webu ale zůstane
+ * skrytá, dokud ji admin samostatně nezveřejní. Po uložení je hromadný návrh zakázaný
  * i na serveru (`startListProposalLock`), ruční úpravy řádků zůstávají povolené.
  */
 export async function applyStartListProposal(formData: FormData): Promise<void> {
@@ -282,8 +282,30 @@ export async function applyStartListProposal(formData: FormData): Promise<void> 
     actor: session,
     action: "startlist.draw_confirmed",
     target: startListTarget(year),
-    detail: { year, changed: changes.length, published: true },
+    detail: { year, changed: changes.length, published: false },
   });
   revalidateStartList();
   await back(year, { ok: "applied", n: String(changes.length) });
+}
+
+/** Samostatné zveřejnění startovky na webu (až po kontrole uloženého nalosování). */
+export async function publishStartList(formData: FormData): Promise<void> {
+  const session = await requireSection("startlist.list", "write");
+  const year = yearOf(formData);
+  if (!year) {
+    return;
+  }
+  const site = await getSiteSettings();
+  if (site.startlistPublished) {
+    await back(year, { ok: "published" });
+  }
+  await publishStartlist();
+  await writeAudit({
+    actor: session,
+    action: "startlist.published",
+    target: startListTarget(year),
+    detail: { year },
+  });
+  revalidateStartList();
+  await back(year, { ok: "published" });
 }

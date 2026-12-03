@@ -10,6 +10,7 @@ import { ensureOptOutTokens, tokenFor } from "@/lib/newsletter/store";
 import { loadRoster } from "@/lib/race/roster";
 import { loadStartSettings } from "@/lib/race/startlist-load";
 import { startSeriesForBib, startTimeForBib } from "@/lib/race/start-time";
+import { getSiteSettings } from "@/lib/settings/site";
 import { currentTestContext } from "@/lib/testmode/context";
 
 import {
@@ -32,9 +33,11 @@ export type StartlistMailPreview = StartlistMailPlan & {
 
 export async function previewStartlistMails(year: number): Promise<StartlistMailPreview> {
   const mailBlocked = currentTestContext() != null;
-  if (startlistMailBlockReason(year)) {
+  const startlistPublished = (await getSiteSettings()).startlistPublished;
+  if (startlistMailBlockReason(year, startlistPublished)) {
     const plan = planStartlistMails({
       year,
+      startlistPublished,
       roster: [],
       registrations: [],
       accounts: [],
@@ -43,20 +46,23 @@ export async function previewStartlistMails(year: number): Promise<StartlistMail
     });
     return { ...plan, mailBlockedInTest: mailBlocked };
   }
-  const plan = planStartlistMails(await loadStartlistMailInput(year));
+  const plan = planStartlistMails(await loadStartlistMailInput(year, startlistPublished));
   return { ...plan, mailBlockedInTest: mailBlocked };
 }
 
 export type EnqueueStartlistResult =
-  { ok: true; created: number; skipped: number } | { ok: false; reason: "test_year" | "test_mode" };
+  | { ok: true; created: number; skipped: number }
+  | { ok: false; reason: "test_year" | "test_mode" | "unpublished" };
 
 export async function enqueueStartlistMails(year: number): Promise<EnqueueStartlistResult> {
-  if (startlistMailBlockReason(year)) return { ok: false, reason: "test_year" };
+  const startlistPublished = (await getSiteSettings()).startlistPublished;
+  const blocked = startlistMailBlockReason(year, startlistPublished);
+  if (blocked) return { ok: false, reason: blocked };
   if (mailBlockedInTest(STARTLIST_MAIL_KIND) || currentTestContext() != null) {
     return { ok: false, reason: "test_mode" };
   }
-  const plan = planStartlistMails(await loadStartlistMailInput(year));
-  if (plan.blocked) return { ok: false, reason: "test_year" };
+  const plan = planStartlistMails(await loadStartlistMailInput(year, startlistPublished));
+  if (plan.blocked) return { ok: false, reason: plan.reason ?? "unpublished" };
   const site = await newsletterOrigin();
   await ensureOptOutTokens(plan.toSend.map((draft) => draft.email));
   let created = 0;
@@ -88,14 +94,19 @@ export async function enqueueStartlistMails(year: number): Promise<EnqueueStartl
 
 export type StartlistPreviewSendResult =
   | { ok: true; status: "sent" | "queued" | "failed"; to: string; scenarioEmail: string }
-  | { ok: false; reason: "test_year" | "test_mode" | "no_sample" | "invalid_admin_email" };
+  | {
+      ok: false;
+      reason: "test_year" | "test_mode" | "unpublished" | "no_sample" | "invalid_admin_email";
+    };
 
 export async function enqueueStartlistPreview(input: {
   year: number;
   adminEmail: string;
   scenario: StartlistPreviewScenario | string;
 }): Promise<StartlistPreviewSendResult> {
-  if (startlistMailBlockReason(input.year)) return { ok: false, reason: "test_year" };
+  const startlistPublished = (await getSiteSettings()).startlistPublished;
+  const blocked = startlistMailBlockReason(input.year, startlistPublished);
+  if (blocked) return { ok: false, reason: blocked };
   if (mailBlockedInTest(STARTLIST_MAIL_KIND) || currentTestContext() != null) {
     return { ok: false, reason: "test_mode" };
   }
@@ -103,7 +114,7 @@ export async function enqueueStartlistPreview(input: {
   if (!startlistDedupeKey(input.year, adminEmail)) {
     return { ok: false, reason: "invalid_admin_email" };
   }
-  const plan = planStartlistMails(await loadStartlistMailInput(input.year));
+  const plan = planStartlistMails(await loadStartlistMailInput(input.year, startlistPublished));
   const draft = pickStartlistPreviewDraft(plan.eligible, input.scenario);
   if (!draft) return { ok: false, reason: "no_sample" };
   const site = await newsletterOrigin();
@@ -126,7 +137,7 @@ export async function enqueueStartlistPreview(input: {
   return { ok: true, status, to: adminEmail, scenarioEmail: draft.email };
 }
 
-async function loadStartlistMailInput(year: number) {
+async function loadStartlistMailInput(year: number, startlistPublished: boolean) {
   const settings = await loadStartSettings(year);
   const rosterRows = await loadRoster(year);
   const runnerIds = [...new Set(rosterRows.map((row) => row.runnerId))];
@@ -226,6 +237,7 @@ async function loadStartlistMailInput(year: number) {
 
   return {
     year,
+    startlistPublished,
     roster,
     registrations: activeRegs.map((row) => ({
       email: row.email,

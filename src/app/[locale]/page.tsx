@@ -4,7 +4,7 @@ import { currentRaceYear, editionNumber } from "@/lib/entries/year";
 import { formatRaceDay } from "@/lib/format/date";
 import { getHomeResultsSummary } from "@/lib/home/cached";
 import { loadPartners } from "@/lib/partners/logos";
-import { fillPlaceholders, startTextParams } from "@/lib/race/start-text";
+import { fillPlaceholders, publicStartTextParams } from "@/lib/race/start-text";
 import { pickGalleryPhotoIds } from "@/lib/photos/gallery";
 import { getHomepagePhotoCandidates } from "@/lib/photos/queries";
 import { formatRaceTime } from "@/lib/utils";
@@ -73,9 +73,9 @@ export default async function Home({ params }: PageProps) {
   }
 
   const raceYear = await currentRaceYear();
-  const { raceDate, startModel, slotSettings } = raceYear;
-  // Čas startu a interval v textech z modelu ročníku (st_nula_s, st_interval), ne natvrdo.
-  const startText = startTextParams(startModel, slotSettings);
+  const { year, raceDate, startModel, slotSettings } = raceYear;
+  // Čas startu a interval z modelu ročníku; konec přihlášek na místě veřejně přes publicOnsiteUntilS.
+  const startText = publicStartTextParams(year, startModel, slotSettings);
   const rawSchedule = {
     ...fillPlaceholders(t.raw("schedule") as McvvHomepageContent["schedule"], startText),
     zeroSeconds: startModel.zeroSeconds,

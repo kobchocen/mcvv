@@ -26,6 +26,7 @@ import {
 } from "@/components/organisms/mcvv-late-entry";
 import { activeSlot, slotOf } from "@/lib/slots/core";
 import { loadLateBibView } from "@/lib/slots/late-bib-view";
+import { isLateDeadlineCancel, myEntryCancelledNoticeKind } from "@/lib/entries/late-cancel-core";
 import {
   LATE_DRAFT_TTL_MINUTES,
   LATE_PAY_MINUTES,
@@ -178,9 +179,7 @@ async function EntryBody({
   const awaitingPanel = awaiting ? (
     <McvvLatePayment entry={awaiting} locale={locale} copy={copy} />
   ) : null;
-  const lateCancelled = entry.cancelled.filter(
-    (row) => row.slot === "late" && row.autoCancelledAt && row.payUntil,
-  );
+  const lateCancelled = entry.cancelled.filter(isLateDeadlineCancel);
   const lateCancelledSections = lateCancelled.map((row) => (
     <McvvLateCancelled
       key={row.id}
@@ -294,12 +293,21 @@ async function EntryBody({
     otherCancelled.length > 0 ? (
       <p role="status" className="text-sm text-race-muted">
         {otherCancelled
-          .map((row) =>
+          .map((row) => {
+            const kind = myEntryCancelledNoticeKind(row);
             // Rozpracovaná pozdní přihláška zrušená bez odeslání (Q351).
-            row.slot === "late" && row.autoCancelledAt && !row.payUntil
-              ? copy("lateDraftCancelledNotice", { id: row.id, minutes: LATE_DRAFT_TTL_MINUTES })
-              : copy("cancelledNotice", { id: row.id }),
-          )
+            if (kind === "late_draft") {
+              return copy("lateDraftCancelledNotice", {
+                id: row.id,
+                minutes: LATE_DRAFT_TTL_MINUTES,
+              });
+            }
+            // Odeslaná pozdní přihláška zrušená uživatelem (nebo adminem před lhůtou).
+            if (kind === "late_user") {
+              return copy("lateUserCancelledNotice", { id: row.id });
+            }
+            return copy("cancelledNotice", { id: row.id });
+          })
           .join(" ")}
       </p>
     ) : null;

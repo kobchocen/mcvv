@@ -270,7 +270,7 @@ export function McvvStatsOverview({ brand, nav, data, copy, statsNav }: McvvStat
           </header>
 
           <div className="mt-6 flex w-full flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative z-20 w-full sm:w-[18rem]">
+            <div className="relative z-[45] w-full sm:w-[18rem]">
               <RunnerSearch placeholder={copy.searchPlaceholder} emptyLabel={copy.searchEmpty} />
             </div>
             <Button

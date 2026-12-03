@@ -2,11 +2,11 @@
  * Export příkazů k vrácení startovného: CSV (Excel / ruční příkaz) a ABO typ 1501
  * (příkaz k úhradě, importovatelný ve Fio Internetbankingu). Zdrojový účet je účet závodu.
  *
- * Formát ABO (KPC) podle https://www.fio.cz/docs/cz/struktura-abo.pdf, s úpravou návěští:
- * Fio IB kontroluje, že řádek UHL1 má 38 nebo 46 znaků včetně CRLF. PDF popisuje dlouhou
- * variantu o 46 znacích obsahu + CRLF (48 znaků celkem), kterou by validátor odmítl.
- * Používáme proto krátkou variantu bez čísla komitenta: UHL1 + DDMMRR + název (20) +
- * 001 + 999 = 36 znaků + CRLF = 38. Soubor je čisté ASCII (shodné pro UTF-8 i Windows-1250).
+ * Formát ABO (KPC) podle https://www.fio.cz/docs/cz/struktura-abo.pdf.
+ * Řádek UHL1 má 46 znaků před CRLF (48 bajtů s CRLF): UHL1 + DDMMRR + název (20) +
+ * číslo komitenta (10 nul na pozicích 31–40) + 001 + 999. Fio IB při kontrole „38 nebo 46“
+ * odřízne konce řádků, proto krátká varianta bez komitenta (36 znaků) neprojde.
+ * Soubor je čisté ASCII (shodné pro UTF-8 i Windows-1250).
  */
 import { BANK_ACCOUNT } from "@/lib/entries/spd";
 
@@ -42,6 +42,8 @@ const CSV_HEADER = [
 
 /** Zkrácený název organizace v UHL1, vždy 20 ASCII znaků, doplněný mezerami zprava. */
 const UHL1_NAME = "MCVV".padEnd(20, " ");
+/** Fio číslo komitenta, vždy 10 číslic; bez přiděleného čísla 10 nul (pozice 31–40). */
+const UHL1_KOMITENT = "0000000000";
 const UHL1_FILE_FROM = "001";
 const UHL1_FILE_TO = "999";
 const ACCOUNTING_DEPT = "000";
@@ -154,8 +156,8 @@ export function refundsAbo(
   if (items.length === 0) return { abo: "", skipped };
 
   const total = items.reduce((sum, item) => sum + item.amount, 0);
-  // Krátké návěští (36 + CRLF = 38), Fio komitenta nepřiděluje.
-  const uhl1 = `UHL1${date}${UHL1_NAME}${UHL1_FILE_FROM}${UHL1_FILE_TO}`;
+  // UHL1: 46 znaků před CRLF (48 bajtů s CRLF). Pozice 31–40 = číslo komitenta (10 nul).
+  const uhl1 = `UHL1${date}${UHL1_NAME}${UHL1_KOMITENT}${UHL1_FILE_FROM}${UHL1_FILE_TO}`;
   const lines = [
     uhl1,
     `1 1501 ${UHL1_FILE_FROM}${ACCOUNTING_DEPT} ${fromParsed.bank}`,

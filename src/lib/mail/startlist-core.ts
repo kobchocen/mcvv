@@ -17,8 +17,10 @@ export const STARTLIST_MAIL_KIND: MailKind = "other";
 export const STRAVA_CLUB_URL = "https://www.strava.com/clubs/mcvv";
 export const STRAVA_CLUB_NAME = "Malá cena Velké Verandy (MCVV)";
 export const STARTLIST_MAIL_BLOCKED = "test_year" as const;
+export const STARTLIST_MAIL_UNPUBLISHED = "unpublished" as const;
 
-export type StartlistMailBlockReason = typeof STARTLIST_MAIL_BLOCKED;
+export type StartlistMailBlockReason =
+  typeof STARTLIST_MAIL_BLOCKED | typeof STARTLIST_MAIL_UNPUBLISHED;
 
 export type StartlistRosterRunner = {
   runnerId: string;
@@ -44,6 +46,8 @@ export type StartlistMailAccount = {
 
 export type StartlistMailPlanInput = {
   year: number;
+  /** Veřejně zveřejněná startovka; bez toho je rozesílka zablokovaná. */
+  startlistPublished?: boolean;
   roster: readonly StartlistRosterRunner[];
   registrations: readonly StartlistMailRegistration[];
   accounts: readonly StartlistMailAccount[];
@@ -80,8 +84,13 @@ export type StartlistMailPlan = {
   totals: StartlistMailTotals;
 };
 
-export function startlistMailBlockReason(year: number): StartlistMailBlockReason | null {
-  return isShadowYear(year) ? STARTLIST_MAIL_BLOCKED : null;
+export function startlistMailBlockReason(
+  year: number,
+  startlistPublished: boolean = true,
+): StartlistMailBlockReason | null {
+  if (isShadowYear(year)) return STARTLIST_MAIL_BLOCKED;
+  if (!startlistPublished) return STARTLIST_MAIL_UNPUBLISHED;
+  return null;
 }
 
 export function startlistDedupeKey(year: number, email: string): string | null {
@@ -149,7 +158,7 @@ export function planStartlistMails(input: StartlistMailPlanInput): StartlistMail
     skippedAlreadyQueued: 0,
     skippedInvalidEmail: 0,
   };
-  const blocked = startlistMailBlockReason(input.year);
+  const blocked = startlistMailBlockReason(input.year, input.startlistPublished ?? true);
   if (blocked) {
     return {
       year: input.year,

@@ -159,8 +159,10 @@ export type AuditAction =
   | "startlist.bibs_swapped"
   | "startlist.lock_changed"
   | "startlist.proposal_applied"
-  // Potvrzení losování (varianta A): startovka se tím zveřejní, cíl `startlist:<rok>`.
+  // Potvrzení / uložení nalosování (zatím neveřejně), cíl `startlist:<rok>`.
   | "startlist.draw_confirmed"
+  // Samostatné zveřejnění startovky na webu, cíl `startlist:<rok>`.
+  | "startlist.published"
   // Spec. start běžce (pořadatel / brzy / pozdě / spolu s), cíl `startlist:<rok>/<bezec>`.
   | "startlist.special_set"
   | "startlist.special_cleared"

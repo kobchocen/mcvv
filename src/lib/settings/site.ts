@@ -36,15 +36,20 @@ export async function saveSiteSettings(
   );
 }
 
-/** Potvrzení losování ročníku: zapíše ročník losování a startovku hned zveřejní. */
+/** Potvrzení losování ročníku: zapíše ročník losování, startovku ale nezveřejní. */
 export async function confirmStartlistDraw(year: number): Promise<void> {
-  const entries: [string, string][] = [
-    [STARTLIST_DRAWN_KEY, String(year)],
-    [STARTLIST_PUBLISHED_KEY, "1"],
-  ];
-  await prisma.$transaction(
-    entries.map(([key, text]) =>
-      prisma.setting.upsert({ where: { key }, update: { text }, create: { key, text } }),
-    ),
-  );
+  await prisma.setting.upsert({
+    where: { key: STARTLIST_DRAWN_KEY },
+    update: { text: String(year) },
+    create: { key: STARTLIST_DRAWN_KEY, text: String(year) },
+  });
+}
+
+/** Zveřejnění startovky na webu (samostatný krok po uložení nalosování). */
+export async function publishStartlist(): Promise<void> {
+  await prisma.setting.upsert({
+    where: { key: STARTLIST_PUBLISHED_KEY },
+    update: { text: "1" },
+    create: { key: STARTLIST_PUBLISHED_KEY, text: "1" },
+  });
 }

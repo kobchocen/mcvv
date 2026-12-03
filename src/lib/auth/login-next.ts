@@ -30,6 +30,7 @@ function adminHref(next: string) {
   if (path === "/admin/nastaveni") return "/admin/nastaveni" as const;
   if (path === "/admin/uzivatele") return "/admin/uzivatele" as const;
   if (path === "/admin/audit") return "/admin/audit" as const;
+  if (path === "/admin/maily") return "/admin/maily" as const;
   if (path === "/admin/opravneni") return "/admin/opravneni" as const;
   if (path === "/admin/obrazovky") return "/admin/obrazovky" as const;
   if (path === "/admin/kancelar") return "/admin/kancelar" as const;

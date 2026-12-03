@@ -14,6 +14,7 @@ import {
   House,
   ListOrdered,
   Mail,
+  Mails,
   MessageSquare,
   MonitorPlay,
   Printer,
@@ -56,6 +57,7 @@ const ICONS: Record<AdminNavIcon, LucideIcon> = {
   settings: Settings,
   permissions: ShieldCheck,
   audit: ScrollText,
+  maily: Mails,
 };
 
 export type McvvAdminShellCopy = {

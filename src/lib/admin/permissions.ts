@@ -123,6 +123,7 @@ export const SECTION_RULES = {
   permissions: { read: "admin", write: "admin" },
   settings: { read: "admin", write: "admin" },
   audit: { read: "admin", write: "admin" },
+  maily: { read: "admin", write: "admin" },
 } as const satisfies Record<string, Rule>;
 
 export type SectionId = keyof typeof SECTION_RULES;

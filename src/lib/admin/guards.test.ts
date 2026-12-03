@@ -39,6 +39,9 @@ describe("admin guards", () => {
     // Auditní log (#107) obsahuje e-maily a stavy před / po – jen admin.
     const audit = readGuardSource(join(ROOT, "app/[locale]/admin/audit/page.tsx"));
     assert.match(audit, /await requireAdmin\(\)/);
+    // Odchozí e-maily (těla mailů včetně upomínek) – stejná stráž jako Audit.
+    const maily = readGuardSource(join(ROOT, "app/[locale]/admin/maily/page.tsx"));
+    assert.match(maily, /await requireAdmin\(\)/);
   });
 
   it("every exported admin server action calls a guard", () => {

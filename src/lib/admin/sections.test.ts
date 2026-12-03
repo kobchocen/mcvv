@@ -147,6 +147,7 @@ describe("admin sections registry", () => {
       "users",
       "settings",
       "audit",
+      "maily",
       "raceControl.manual",
       "dictionaries.runners",
       "raceOffice.items",

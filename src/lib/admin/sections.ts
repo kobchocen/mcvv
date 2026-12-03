@@ -74,7 +74,8 @@ export type AdminNavLabel =
   | "users"
   | "settings"
   | "permissions"
-  | "audit";
+  | "audit"
+  | "maily";
 
 export type AdminNavGroupLabel =
   "groupRace" | "groupRaceDay" | "groupContent" | "groupData" | "groupSystem";
@@ -97,7 +98,8 @@ export type AdminNavIcon =
   | "users"
   | "settings"
   | "permissions"
-  | "audit";
+  | "audit"
+  | "maily";
 
 /** Cesty, na které panel odkazuje (všechny jsou v `next-intl.config.ts` pathnames). */
 export type AdminNavHref =
@@ -141,7 +143,8 @@ export type AdminNavHref =
   | "/admin/uzivatele"
   | "/admin/nastaveni"
   | "/admin/opravneni"
-  | "/admin/audit";
+  | "/admin/audit"
+  | "/admin/maily";
 
 export type AdminSubsection = {
   id: string;
@@ -496,6 +499,7 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
         allowed: isAdmin,
       },
       { id: "audit", label: "audit", icon: "audit", href: "/admin/audit", allowed: isAdmin },
+      { id: "maily", label: "maily", icon: "maily", href: "/admin/maily", allowed: isAdmin },
     ],
   },
 ];

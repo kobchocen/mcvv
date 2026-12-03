@@ -30,6 +30,8 @@ const ERRORS: Record<string, string> = {
   test_year: `V testovacím ročníku (${TEST_SHADOW_YEAR}) se e-maily ze startovní listiny neodesílají ani nezařazují do fronty.`,
   test_mode:
     "Právě běží testovací režim. Zařazení e-mailů ze startovní listiny do fronty je teď zablokované.",
+  unpublished:
+    "Startovka ještě není zveřejněná. E-maily ze startovní listiny lze odeslat až po zveřejnění (spouští se ručně tady na této stránce).",
   no_sample: "Není k dispozici žádný vzorový příjemce pro náhled.",
   invalid_admin_email: "Váš účet nemá platnou e-mailovou adresu pro náhled.",
   year: "Neplatný ročník.",
@@ -50,7 +52,7 @@ export default async function AdminStartlistMailsPage({ params, searchParams }: 
 
   const preview = await previewStartlistMails(year);
   const blockedMessage = preview.blocked
-    ? ERRORS.test_year
+    ? (ERRORS[preview.reason ?? "unpublished"] ?? ERRORS.unpublished)
     : preview.mailBlockedInTest
       ? ERRORS.test_mode
       : null;

@@ -2,7 +2,7 @@
  * Site settings stored in mcvv_setting (key → text). Pure helpers, no DB access.
  */
 export const STARTLIST_PUBLISHED_KEY = "startlist_published";
-/** Ročník, jehož losování startovky je potvrzené (#115, varianta A). */
+/** Ročník, jehož losování startovky je potvrzené (#115). */
 export const STARTLIST_DRAWN_KEY = "startlist_drawn_year";
 export const ONLINE_RESULTS_URL_KEY = "online_results_url";
 export const STATS_MOMENT_KEY = "stats.moment";
@@ -16,8 +16,9 @@ export const SITE_SETTING_KEYS = [
 
 export type SiteSettings = {
   /**
-   * Startovka je vidět na webu. Zapne ji potvrzení losování; přepínač v nastavení slouží jen
-   * k nouzovému skrytí (a ručnímu zveřejnění bez generátoru).
+   * Startovka je vidět na webu. Zapne ji samostatné zveřejnění ve Startovce (až po uložení
+   * nalosování); přepínač v nastavení slouží k nouzovému skrytí (a ručnímu zveřejnění bez
+   * generátoru).
    */
   startlistPublished: boolean;
   /** Ročník s potvrzeným losováním (null = zatím žádné). Mění ho jen potvrzení losování. */

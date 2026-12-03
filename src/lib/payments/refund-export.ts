@@ -1,6 +1,12 @@
 /**
  * Export příkazů k vrácení startovného: CSV (Excel / ruční příkaz) a ABO typ 1501
- * (příkaz k úhradě, běžně importovatelný ve Fio). Zdrojový účet je účet závodu.
+ * (příkaz k úhradě, importovatelný ve Fio Internetbankingu). Zdrojový účet je účet závodu.
+ *
+ * Formát ABO (KPC) podle https://www.fio.cz/docs/cz/struktura-abo.pdf, s úpravou návěští:
+ * Fio IB kontroluje, že řádek UHL1 má 38 nebo 46 znaků včetně CRLF. PDF popisuje dlouhou
+ * variantu o 46 znacích obsahu + CRLF (48 znaků celkem), kterou by validátor odmítl.
+ * Používáme proto krátkou variantu bez čísla komitenta: UHL1 + DDMMRR + název (20) +
+ * 001 + 999 = 36 znaků + CRLF = 38. Soubor je čisté ASCII (shodné pro UTF-8 i Windows-1250).
  */
 import { BANK_ACCOUNT } from "@/lib/entries/spd";
 
@@ -33,6 +39,14 @@ const CSV_HEADER = [
   "stav",
   "vs",
 ].join(";");
+
+/** Zkrácený název organizace v UHL1, vždy 20 ASCII znaků, doplněný mezerami zprava. */
+const UHL1_NAME = "MCVV".padEnd(20, " ");
+const UHL1_FILE_FROM = "001";
+const UHL1_FILE_TO = "999";
+const ACCOUNTING_DEPT = "000";
+const EMPTY_KS = "0000";
+const PRAGUE_TZ = "Europe/Prague";
 
 function csvCell(value: string | number | null | undefined): string {
   const text = value == null ? "" : String(value);
@@ -81,47 +95,74 @@ export function parseCzechAccount(
   return null;
 }
 
-function aboAccount(raw: string | null): string | null {
-  if (!raw) return null;
-  const parsed = parseCzechAccount(raw);
-  if (!parsed) return null;
+function aboAccount(parsed: { prefix: string; number: string }): string {
   return `${parsed.prefix.padStart(6, "0")}-${parsed.number.padStart(10, "0")}`;
 }
 
-function ddmmyy(d: Date): string {
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const yy = String(d.getUTCFullYear()).slice(-2);
-  return `${dd}${mm}${yy}`;
+/** Datum DDMMRR v Europe/Prague (splatnost i datum návěští). */
+function ddmmyyPrague(d: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: PRAGUE_TZ,
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+  }).formatToParts(d);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("day")}${get("month")}${get("year")}`;
+}
+
+function hellers(amountCzk: number): number {
+  return Math.round(amountCzk * 100);
+}
+
+function avMessage(year: number, registrationId: number): string {
+  return `AV:Vraceni startovneho MCVV ${year}/${registrationId}`;
 }
 
 /**
- * ABO typ 1501 (příkaz k úhradě). Řádky bez platného protiúčtu se vynechají
- * (zůstanou v CSV k ručnímu doplnění). Částky v haléřích, datum splatnosti = dnes UTC.
+ * ABO typ 1501 (příkaz k úhradě) pro Fio: UHL1, hlavička souboru `1 1501`, hlavička skupiny,
+ * položky, `3 +`, `5 +`. Řádky bez platného protiúčtu nebo s `refund <= 0` se vynechají
+ * (zůstanou v CSV k ručnímu doplnění). Částky v haléřích, datum splatnosti v Europe/Prague
+ * (nebo předané `due`).
  */
 export function refundsAbo(
   rows: readonly RefundExportRow[],
   options: { fromAccount?: string; due?: Date } = {},
 ): { abo: string; skipped: number } {
-  const from = aboAccount(options.fromAccount ?? BANK_ACCOUNT);
-  if (!from) return { abo: "", skipped: rows.length };
+  const fromParsed = parseCzechAccount(options.fromAccount ?? BANK_ACCOUNT);
+  if (!fromParsed) return { abo: "", skipped: rows.length };
+  const from = aboAccount(fromParsed);
   const due = options.due ?? new Date();
-  const date = ddmmyy(due);
-  const items: string[] = [];
+  const date = ddmmyyPrague(due);
+  const items: { line: string; amount: number }[] = [];
   let skipped = 0;
   for (const row of rows) {
-    const to = aboAccount(row.counterAccount);
-    if (!to || row.refund <= 0) {
+    const toParsed = row.counterAccount ? parseCzechAccount(row.counterAccount) : null;
+    const amount = hellers(row.refund);
+    if (!toParsed || amount <= 0) {
       skipped += 1;
       continue;
     }
-    const haliere = Math.round(row.refund * 100);
-    const amount = String(haliere).padStart(10, "0");
     const vs = (row.vs || "").replace(/\D/g, "").slice(0, 10).padStart(10, "0");
-    // typ 1501: 1501 + účet příkazce + účet příjemce + částka + splatnost + VS
-    items.push(`1501 ${from} ${to} ${amount} ${date} ${vs}`);
+    // SS neuveden → dle specifikace jedna mezera; za ní oddělovač a AV-pole.
+    items.push({
+      line: `${aboAccount(toParsed)} ${amount} ${vs} ${toParsed.bank}${EMPTY_KS}   ${avMessage(row.year, row.registrationId)}`,
+      amount,
+    });
   }
   if (items.length === 0) return { abo: "", skipped };
-  const header = `UHL1${date}MCVV                000000000000000000000000`;
-  return { abo: `${header}\r\n${items.join("\r\n")}\r\n`, skipped };
+
+  const total = items.reduce((sum, item) => sum + item.amount, 0);
+  // Krátké návěští (36 + CRLF = 38), Fio komitenta nepřiděluje.
+  const uhl1 = `UHL1${date}${UHL1_NAME}${UHL1_FILE_FROM}${UHL1_FILE_TO}`;
+  const lines = [
+    uhl1,
+    `1 1501 ${UHL1_FILE_FROM}${ACCOUNTING_DEPT} ${fromParsed.bank}`,
+    `2 ${from} ${total} ${date}`,
+    ...items.map((item) => item.line),
+    "3 +",
+    "5 +",
+  ];
+  return { abo: `${lines.join("\r\n")}\r\n`, skipped };
 }

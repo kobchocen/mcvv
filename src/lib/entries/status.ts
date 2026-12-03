@@ -286,3 +286,36 @@ export async function validRegistrationIds(
 export async function countValidRunners(year: number): Promise<number> {
   return (await paidRunnerIds(year)).size;
 }
+
+/**
+ * Oprava uloženého stavu: přihláška ve stavu Zaplacená / Přeplacená / Potvrzená, které chybí
+ * peníze (startovné > platby), se přepočítá z alokace po běžcích. Dohlášený nezaplacený běžec
+ * u dřív potvrzené přihlášky ji tak přepne na Částečně zaplacenou / Nezaplacenou, aby ji
+ * viděl doplatek standardu (e-mail a auto-storno jen nezaplacených). Přihláška, jejíž běžci
+ * jsou všichni pokrytí potvrzením (ručně potvrzená bez platby), zůstává Potvrzená.
+ * Vrací počet přihlášek, kterým se stav změnil. Idempotentní.
+ */
+export async function healUnderpaidStatuses(year: number): Promise<number> {
+  const [registrations, paidById] = await Promise.all([
+    prisma.registration.findMany({
+      where: {
+        year,
+        status: { in: [ENTRY_STATUS.paid, ENTRY_STATUS.overpaid, ENTRY_STATUS.confirmed] },
+      },
+      select: { id: true, status: true, lines: { select: { entryFee: true } } },
+    }),
+    loadYearPayments(year, prisma),
+  ]);
+  let changed = 0;
+  for (const registration of registrations) {
+    const fee = registration.lines.reduce((sum, line) => sum + (line.entryFee ?? 0), 0);
+    if (fee <= (paidById.get(registration.id) ?? 0)) continue;
+    await recalculateRegistrationStatus(year, registration.id);
+    const after = await prisma.registration.findUnique({
+      where: { year_id: { year, id: registration.id } },
+      select: { status: true },
+    });
+    if (after && after.status !== registration.status) changed += 1;
+  }
+  return changed;
+}

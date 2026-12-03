@@ -213,6 +213,9 @@ export async function addExistingRunner(formData: FormData): Promise<void> {
       registrationId: registration.id,
       entryFee: fee,
       author: session.email,
+      // Čas přidání běžce: podle něj se pozná, zda byl na přihlášce už při potvrzení
+      // (isGuaranteedPaid) a v jakém pořadí čerpá platbu (FIFO).
+      created: new Date(),
     },
   });
   await Promise.all([
@@ -317,6 +320,9 @@ export async function addNewRunner(
       registrationId: registration.id,
       entryFee: fee,
       author: session.email,
+      // Čas přidání běžce: podle něj se pozná, zda byl na přihlášce už při potvrzení
+      // (isGuaranteedPaid) a v jakém pořadí čerpá platbu (FIFO).
+      created: new Date(),
     },
   });
   if (resolved.created) {

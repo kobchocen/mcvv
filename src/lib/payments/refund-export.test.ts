@@ -76,9 +76,11 @@ describe("parseCzechAccount / refundsAbo", () => {
     assertPureAboAscii(abo);
 
     const lines = aboLines(abo);
-    // Krátké UHL1: 36 znaků obsahu + CRLF = 38 (Fio IB).
-    assert.equal(lines[0]!.length + 2, 38);
-    assert.equal(lines[0], "UHL1031226MCVV                001999");
+    // UHL1: 46 znaků obsahu + CRLF = 48 bajtů. Pozice 31–40 = číslo komitenta.
+    assert.equal(lines[0]!.length, 46);
+    assert.equal(Buffer.byteLength(`${lines[0]!}\r\n`, "ascii"), 48);
+    assert.equal(lines[0]!.slice(30, 40), "0000000000");
+    assert.equal(lines[0], "UHL1031226MCVV                0000000000001999");
     assert.equal(lines[1], "1 1501 001000 2010");
     // 200 + 150 + 80,50 + 1 = 431,50 Kč = 43150 haléřů
     assert.equal(lines[2], "2 000000-2700938285 43150 031226");
@@ -113,7 +115,7 @@ describe("parseCzechAccount / refundsAbo", () => {
     // 2. 12. 2026 23:30 UTC = 3. 12. 2026 00:30 SEČ
     const { abo } = refundsAbo([row()], { due: new Date("2026-12-02T23:30:00Z") });
     const lines = aboLines(abo);
-    assert.equal(lines[0], "UHL1031226MCVV                001999");
+    assert.equal(lines[0], "UHL1031226MCVV                0000000000001999");
     assert.equal(lines[2], "2 000000-2700938285 20000 031226");
   });
 });

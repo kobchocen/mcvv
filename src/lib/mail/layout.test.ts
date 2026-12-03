@@ -45,7 +45,7 @@ test("branded e-mail header uses the same hosted official logo", () => {
   assert.doesNotMatch(html, /data:image|base64|cid:/);
 });
 
-test("branded organizer e-mail mentions Instagram, X and the Strava club", () => {
+test("branded organizer e-mail mentions Instagram, X, Facebook and the Strava club", () => {
   const { html, text } = renderBrandedEmail({
     subject: "Potvrzení",
     site: "https://mcvv.org",
@@ -54,10 +54,12 @@ test("branded organizer e-mail mentions Instagram, X and the Strava club", () =>
   });
   assert.match(html, /instagram\.com\/velkaveranda/);
   assert.match(html, /x\.com\/velkaveranda/);
+  assert.match(html, /facebook\.com\/MalaCenaVelkeVerandy/);
   assert.match(html, /strava\.com\/clubs\/mcvv/);
   assert.match(html, /Malá cena Velké Verandy \(MCVV\)/);
   assert.match(text, /instagram\.com\/velkaveranda/);
   assert.match(text, /x\.com\/velkaveranda/);
+  assert.match(text, /facebook\.com\/MalaCenaVelkeVerandy/);
   assert.match(text, /strava\.com\/clubs\/mcvv/);
   assert.match(text, /Malá cena Velké Verandy \(MCVV\)/);
 });

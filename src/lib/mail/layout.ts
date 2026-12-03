@@ -26,25 +26,27 @@ export function escapeHtml(value: string): string {
 
 export const ORGANIZER_INSTAGRAM_URL = "https://www.instagram.com/velkaveranda/";
 export const ORGANIZER_X_URL = "https://x.com/velkaveranda";
+export const ORGANIZER_FACEBOOK_URL = "https://www.facebook.com/MalaCenaVelkeVerandy/";
 export const ORGANIZER_STRAVA_URL = "https://www.strava.com/clubs/mcvv";
 export const ORGANIZER_STRAVA_CLUB_NAME = "Malá cena Velké Verandy (MCVV)";
 
-/** Krátká zmínka o IG, X a Strava klubu v e-mailech pořadatele (MD-49 bod 28). */
+/** Krátká zmínka o IG, X, Facebooku a Strava klubu v e-mailech pořadatele (MD-49 bod 28). */
 export function organizerSocialCopy(locale?: string): { html: string; text: string } {
   const lang = documentLocale(locale ?? "cs");
   const instagram = escapeHtml(ORGANIZER_INSTAGRAM_URL);
   const x = escapeHtml(ORGANIZER_X_URL);
+  const facebook = escapeHtml(ORGANIZER_FACEBOOK_URL);
   const strava = escapeHtml(ORGANIZER_STRAVA_URL);
   const stravaClub = escapeHtml(ORGANIZER_STRAVA_CLUB_NAME);
   if (lang === "en") {
     return {
-      html: `Follow Velká Veranda on <a href="${instagram}" style="color:#5d6d63">Instagram</a>, <a href="${x}" style="color:#5d6d63">X</a> and the <a href="${strava}" style="color:#5d6d63">Strava</a> club ${stravaClub}.`,
-      text: `Follow Velká Veranda on Instagram (${ORGANIZER_INSTAGRAM_URL}), X (${ORGANIZER_X_URL}) and the Strava club ${ORGANIZER_STRAVA_CLUB_NAME} (${ORGANIZER_STRAVA_URL}).`,
+      html: `Follow Velká Veranda on <a href="${instagram}" style="color:#5d6d63">Instagram</a>, <a href="${x}" style="color:#5d6d63">X</a>, <a href="${facebook}" style="color:#5d6d63">Facebook</a> and the <a href="${strava}" style="color:#5d6d63">Strava</a> club ${stravaClub}.`,
+      text: `Follow Velká Veranda on Instagram (${ORGANIZER_INSTAGRAM_URL}), X (${ORGANIZER_X_URL}), Facebook (${ORGANIZER_FACEBOOK_URL}) and the Strava club ${ORGANIZER_STRAVA_CLUB_NAME} (${ORGANIZER_STRAVA_URL}).`,
     };
   }
   return {
-    html: `Sledujte Velkou Verandu na <a href="${instagram}" style="color:#5d6d63">Instagramu</a>, na síti <a href="${x}" style="color:#5d6d63">X</a> a ve <a href="${strava}" style="color:#5d6d63">Strava</a> klubu ${stravaClub}.`,
-    text: `Sledujte Velkou Verandu na Instagramu (${ORGANIZER_INSTAGRAM_URL}), na síti X (${ORGANIZER_X_URL}) a ve Strava klubu ${ORGANIZER_STRAVA_CLUB_NAME} (${ORGANIZER_STRAVA_URL}).`,
+    html: `Sledujte Velkou Verandu na <a href="${instagram}" style="color:#5d6d63">Instagramu</a>, na síti <a href="${x}" style="color:#5d6d63">X</a>, na <a href="${facebook}" style="color:#5d6d63">Facebooku</a> a ve <a href="${strava}" style="color:#5d6d63">Strava</a> klubu ${stravaClub}.`,
+    text: `Sledujte Velkou Verandu na Instagramu (${ORGANIZER_INSTAGRAM_URL}), na síti X (${ORGANIZER_X_URL}), na Facebooku (${ORGANIZER_FACEBOOK_URL}) a ve Strava klubu ${ORGANIZER_STRAVA_CLUB_NAME} (${ORGANIZER_STRAVA_URL}).`,
   };
 }
 

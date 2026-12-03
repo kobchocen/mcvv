@@ -68,7 +68,8 @@ export function McvvNavbar({ content, className, account }: McvvNavbarProps) {
     metricStarts: content.nav.metricStarts,
     metricLast: content.nav.metricLast,
     lastStartValue: content.nav.lastStartValue,
-    thisYearStart: content.nav.thisYearStart,
+    startBlockTitle: content.nav.startBlockTitle,
+    startBlockBib: content.nav.startBlockBib,
     linkRunner: content.nav.linkRunner,
     runnerClaimPending: content.nav.runnerClaimPending,
   };

@@ -105,7 +105,8 @@ export type McvvHomepageContent = {
     metricStarts: string;
     metricLast: string;
     lastStartValue: string;
-    thisYearStart: string;
+    startBlockTitle: string;
+    startBlockBib: string;
     linkRunner: string;
     runnerClaimPending: string;
   };

@@ -8,7 +8,14 @@
 import { YOUTH_MAX_AGE } from "@/lib/entries/category";
 
 /** Sestavy sekce Tisky (`/api/admin/tisky?sestava=…`). */
-export const OFFICE_PRINTS = ["prihlasky", "abeceda", "kategorie", "podpisy", "obalka"] as const;
+export const OFFICE_PRINTS = [
+  "prihlasky",
+  "abeceda",
+  "kategorie",
+  "podpisy",
+  "obalka",
+  "poukazky",
+] as const;
 export type OfficePrint = (typeof OFFICE_PRINTS)[number];
 
 export function isOfficePrint(value: string | null | undefined): value is OfficePrint {

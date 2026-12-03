@@ -43,6 +43,7 @@ import { registrationFee, sumPayments } from "@/lib/entries/fee-total";
 import { allocatePayments, paidRunnerIdSet } from "@/lib/entries/line-payment";
 import { confirmCoverage } from "@/lib/entries/status";
 import { loadMyEntry } from "@/lib/entries/load";
+import { presentMyEntries } from "@/lib/entries/visible-my-entries";
 import { isNewbie } from "@/lib/entries/newbie";
 import { loadAccountPromotionOptOut } from "@/lib/entries/account-promotion";
 import { countPastStarts } from "@/lib/entries/starts";
@@ -153,19 +154,18 @@ async function EntryBody({
     loadClubOptions(),
     getMessageSettings(),
   ]);
-  const {
-    year,
-    open,
-    deadline,
-    registration,
-    confirmedAt,
-    cancelled,
-    past,
-    quick,
-    quickHidden,
-    payments,
-  } = entry;
-  const { slot, writable, entries, locked, slots, awaiting, linked } = entry;
+  const { year, open, deadline, confirmedAt, cancelled, past, quick, quickHidden, payments } =
+    entry;
+  const { slot, writable, slots, awaiting, linked } = entry;
+  // Uzavřenou prázdnou přihlášku (0 běžců, 0 plateb) na stránce neukazujeme.
+  const { registration, locked, visibleOwnedCount, multi } = presentMyEntries({
+    registration: entry.registration,
+    registrationEditable: open && writable,
+    registrationPayments: payments,
+    locked: entry.locked,
+    awaiting,
+    linkedCount: linked.length,
+  });
   // Q346: formuláře jen u přihlášky, kterou lze měnit (běžící termín); jinak jen čtení.
   const editable = open && writable;
   // Pozdní přihlášky: varování, košík s odesláním, platební obrazovka (NAVRH 2.3).
@@ -344,7 +344,6 @@ async function EntryBody({
       cancelled: row.cancelled,
     })),
   ];
-  const multi = entries.length + linked.length > 1 || (entries.length > 0 && !registration);
   const entriesNav = multi ? <McvvMyEntriesNav year={year} items={navItems} copy={copy} /> : null;
   const lockedBibs = await Promise.all(
     locked.map((row) =>
@@ -384,7 +383,7 @@ async function EntryBody({
             ) : null}
             {awaiting ? null : (
               <p className="text-base leading-7 text-foreground dark:text-white">
-                {entries.length > 0 || linked.length > 0
+                {visibleOwnedCount > 0 || linked.length > 0
                   ? anotherEntryText
                   : copy("noRegistration", { year })}
               </p>
@@ -408,7 +407,7 @@ async function EntryBody({
           <section>
             <h2 className="font-display text-2xl font-semibold">{copy("runners")}</h2>
             <p className="mt-2 max-w-2xl text-sm text-race-muted">
-              {entries.length > 0 || linked.length > 0
+              {visibleOwnedCount > 0 || linked.length > 0
                 ? copy("addAnotherEntryHint")
                 : copy("noRegistrationHint")}
             </p>

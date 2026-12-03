@@ -177,7 +177,7 @@ describe("registrations", () => {
     assert.equal(formatRaceDate(null), "");
     assert.equal(isOfficePrint("podpisy"), true);
     assert.equal(isOfficePrint("obalka"), true);
-    assert.equal(isOfficePrint("poukazky"), false);
+    assert.equal(isOfficePrint("poukazky"), true);
     assert.equal(isOfficePrint("cisla"), false);
     assert.equal(isOfficePrint(null), false);
   });

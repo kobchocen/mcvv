@@ -54,6 +54,14 @@ const REGISTRATION_CARDS: PrintCard[] = [
   },
 ];
 
+const VOUCHER_CARDS: PrintCard[] = [
+  {
+    id: "poukazky",
+    title: "Poukázky na občerstvení (150 Kč)",
+    hint: "1× A4 naležato (4× A6) pro pořadatele — dynamicky podle aktuálního ročníku.",
+  },
+];
+
 const PRIZE_CARDS: PrintCard[] = [
   {
     id: "podpisy",
@@ -122,6 +130,15 @@ export default async function AdminPrintsPage({ params }: PageProps) {
           <h2 className="font-display text-xl font-semibold">Závodní kancelář</h2>
           <div className="mt-4 grid gap-6 md:grid-cols-3">
             {REGISTRATION_CARDS.map((item) => (
+              <PrintForm key={item.id} item={item} disabled={false} />
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-10">
+          <h2 className="font-display text-xl font-semibold">Občerstvení</h2>
+          <div className="mt-4 grid gap-6 md:grid-cols-3">
+            {VOUCHER_CARDS.map((item) => (
               <PrintForm key={item.id} item={item} disabled={false} />
             ))}
           </div>

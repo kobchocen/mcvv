@@ -19,13 +19,14 @@ import {
   renderRegistrationsListPdf,
   type OfficeFonts,
 } from "@/lib/print/office-pdf";
+import { renderRefreshmentVouchersPdf } from "@/lib/print/voucher-pdf";
 import { loadReceiptFonts } from "@/lib/receipts/fonts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/admin/tisky?sestava=prihlasky|abeceda|kategorie|podpisy|obalka
+ * GET /api/admin/tisky?sestava=prihlasky|abeceda|kategorie|podpisy|obalka|poukazky
  * `podpisy&jmena=0` = prázdný arch bez jmen.
  * Tisky pro závodní kancelář (MD-47, #398) – sekce „Tisky“, výchozí přístup jen admin.
  */
@@ -83,6 +84,11 @@ export async function GET(request: Request): Promise<Response> {
       return pdfResponse(
         renderCashEnvelopePdf(context.prizeCategories, meta, fonts, logos),
         `mcvv-obalka-odmeny-${meta.year}.pdf`,
+      );
+    case "poukazky":
+      return pdfResponse(
+        renderRefreshmentVouchersPdf(meta, fonts, logos.dark),
+        `mcvv-poukazky-obcerstveni-${meta.year}.pdf`,
       );
   }
 }

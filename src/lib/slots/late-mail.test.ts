@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { publicOnsiteUntilDate } from "@/lib/race/start-text";
+
 import {
   pragueWeekdayDate,
   renderLateCancelMail,
@@ -105,4 +107,32 @@ test("mail l: without running late entries only the on-site offer stays", () => 
   });
   assert.doesNotMatch(mail.text, /novou pozdní přihlášku/);
   assert.match(mail.text, /Přihlásit se můžete ještě na místě v neděli 6\. 12\./);
+});
+
+test("mail l: 2026 public on-site hours stay 9:45 when the desk slot is 11:00", () => {
+  const liveTo = new Date("2026-12-06T10:00:00Z");
+  const mail = renderLateCancelMail({
+    ...base,
+    late: null,
+    onsite: {
+      from: new Date("2026-12-06T08:00:00Z"),
+      to: publicOnsiteUntilDate(2026, liveTo),
+      feeAdult: 200,
+      feeYouth: 100,
+    },
+  });
+  assert.match(mail.text, /závodní kanceláři \(9:00–9:45\)/);
+  assert.doesNotMatch(mail.text, /11:00/);
+  const from2027 = renderLateCancelMail({
+    ...base,
+    year: 2027,
+    late: null,
+    onsite: {
+      from: new Date("2026-12-06T08:00:00Z"),
+      to: publicOnsiteUntilDate(2027, liveTo),
+      feeAdult: 200,
+      feeYouth: 100,
+    },
+  });
+  assert.match(from2027.text, /závodní kanceláři \(9:00–11:00\)/);
 });

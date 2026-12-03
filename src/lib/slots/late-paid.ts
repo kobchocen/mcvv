@@ -12,6 +12,7 @@ import { withTxRetry } from "@/lib/db/tx-retry";
 import { currentRaceYear } from "@/lib/entries/year";
 import { env } from "@/lib/env";
 import { sendMail } from "@/lib/mail/queue";
+import { publicOnsiteUntilS } from "@/lib/race/start-text";
 import { loadStartSettings } from "@/lib/race/startlist-load";
 import { getSiteSettings, startlistDrawConfirmed } from "@/lib/settings/site";
 
@@ -175,7 +176,11 @@ export async function sendLatePaidMail(
     const facts = latePaidStartFacts(settings.model, reg.lines, options.published);
     const lines = facts.lines;
     const office = race.raceDate
-      ? onsiteWindow(race.raceDate, race.slotSettings.officeOpensS, race.slotSettings.onsiteUntilS)
+      ? onsiteWindow(
+          race.raceDate,
+          race.slotSettings.officeOpensS,
+          publicOnsiteUntilS(race.year, race.slotSettings.onsiteUntilS),
+        )
       : null;
     const mail = renderLatePaidMail({
       year,

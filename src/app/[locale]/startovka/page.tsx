@@ -94,6 +94,7 @@ export default async function StartListPage({ params, searchParams }: PageProps)
   const notice = startListEntryNotice(raceYear.slots, new Date(), {
     published: true,
     regDeadline: raceYear.deadline,
+    editionYear: raceYear.year,
   });
 
   return (

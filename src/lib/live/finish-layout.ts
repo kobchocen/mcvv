@@ -32,16 +32,16 @@ export type FinishBibKeyEvent = {
   target?: KeyTarget | EventTarget | null;
 };
 
-/** Klávesa pro prázdné / nečitelné číslo: minus i mínus na numerické klávesnici. */
+/** Klávesa pro prázdné / nečitelné číslo: plus na hlavní i numerické klávesnici. */
 export function isFinishBlankBibKey(event: Pick<FinishBibKeyEvent, "key" | "code">): boolean {
-  return event.key === "-" || event.code === "NumpadSubtract" || event.code === "Minus";
+  return event.key === "+";
 }
 
 export type FinishBibKeyAction = "ignore" | "submit" | "edit" | "blank";
 
 /**
  * Co udělat s klávesou mimo pole čísla: číslice / Backspace / Delete / Esc upraví číslo,
- * Enter ho zapíše, mínus přidá prázdné číslo. Pole čísla, jiná textová pole (včetně
+ * Enter ho zapíše, plus přidá prázdné číslo. Pole čísla, jiná textová pole (včetně
  * in-line opravy ve frontě), zkratky s Ctrl/Cmd/Alt a Enter na tlačítku nebo odkazu
  * (nativní klik) se nechají být.
  */
@@ -64,9 +64,29 @@ export function sanitizeFinishBibInput(value: string, key: string): string {
   return applyBibKey(value, key === "Delete" ? "Escape" : key);
 }
 
-/** Text z pole čísla: jen číslice, nejvýš 3, bez úvodních nul. */
+/**
+ * QR na čísle má tvar MCVV{rok}-{číslo} (např. MCVV2026-173). Čtečka ho napíše
+ * jako klávesnice; prefix i pomlčka se ignorují, výsledkem je jen startovní číslo.
+ */
+export function parseFinishBibQr(raw: string): string | null {
+  const m = raw.trim().match(/MCVV\d{4}-(\d{1,3})\s*$/i);
+  if (!m) return null;
+  const bib = m[1].replace(/^0+/, "");
+  return bib || null;
+}
+
+/** HID čtečka posílá znaky rychle za sebou; po pauze jde o ruční zápis. */
+export const FINISH_SCAN_IDLE_MS = 500;
+
+/** Přidá znak z čtečky nebo klávesnice do vyrovnávací paměti (plus je zkratka, ne část QR). */
+export function appendFinishBibScan(buffer: string, key: string): string {
+  if (key === "+" || key.length !== 1) return buffer;
+  return buffer + key;
+}
+
+/** Text z pole čísla: jen číslice, nejvýš 3, bez úvodních nul. QR payload vezme číslo za pomlčkou. */
 export function typedFinishBib(raw: string): string {
-  return raw.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3);
+  return parseFinishBibQr(raw) ?? raw.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3);
 }
 
 /** Znaky kódu stanice (bez 0/O a 1/I, ať se na obrazovce nepletou). */

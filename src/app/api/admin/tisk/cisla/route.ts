@@ -11,7 +11,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/admin/tisk/cisla?mode=all|selected|blank&bibs=…&offset=&limit=&order=&red=…
+ * GET /api/admin/tisk/cisla?mode=all|selected|blank&bibs=…&registration=…&offset=&limit=&order=&red=…
+ * `registration` = čísla všech běžců jedné přihlášky (ikonka tiskárny v seznamu přihlášek).
  * PDF startovních čísel, A5 na šířku, jedno číslo na stránku. Jen pořadatel / admin.
  */
 export async function GET(request: Request): Promise<Response> {

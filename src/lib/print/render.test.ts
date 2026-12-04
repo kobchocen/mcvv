@@ -17,6 +17,8 @@ import {
   type BuildBibOptions,
 } from "./bibs-core";
 import {
+  BIB_SAFE_SCALE,
+  bibSafeAreaMatrix,
   CUT_LINE_COLOR,
   fitSize,
   ITALIC_SKEW_DEG,
@@ -122,6 +124,36 @@ describe("renderBibsPdf", () => {
     );
     assert.equal(Buffer.from(pdf.subarray(0, 5)).toString("latin1"), "%PDF-");
     assert.equal(pages(pdf), 1);
+  });
+});
+
+describe("bib safe print margin", () => {
+  const ptPerMm = 72 / 25.4;
+  /** Bod karty v px (y dolů) → mm od okraje stránky po zmenšení na bezpečný okraj. */
+  const mapped = (xPx: number, yPx: number, offsetYMm = 0) => {
+    const pageH = 297; // A4 na výšku; A5 na šířku má 148 a výsledek je stejný
+    const m = bibSafeAreaMatrix(pageH, offsetYMm, BIB_SAFE_SCALE, ptPerMm);
+    const xPt = pxToMm(xPx) * ptPerMm;
+    const yPt = (pageH - (pxToMm(yPx) + offsetYMm)) * ptPerMm;
+    return {
+      x: (m.a * xPt + m.e) / ptPerMm,
+      y: pageH - (m.d * yPt + m.f) / ptPerMm - offsetYMm,
+    };
+  };
+
+  it("keeps at least 9 mm from every edge of the A5 sheet", () => {
+    // obsah v15: nahoře logo partnera od 32 px, dole jméno do 1700 px, po stranách 100 / 2380 px
+    assert.ok(mapped(100, 32).y >= 9 - 0.2, `top ${mapped(100, 32).y}`);
+    assert.ok(148 - mapped(100, 1700).y >= 9 - 0.2, `bottom ${148 - mapped(100, 1700).y}`);
+    assert.ok(mapped(100, 32).x >= 9);
+    assert.ok(210 - mapped(2380, 32).x >= 9);
+  });
+
+  it("does not move the card on the second A5 of the A4 preview", () => {
+    const first = mapped(1240, 866, 0);
+    const second = mapped(1240, 866, 148);
+    assert.ok(Math.abs(first.y - second.y) < 1e-6);
+    assert.ok(Math.abs(first.y - 74) < 0.05, `centre ${first.y}`);
   });
 });
 

@@ -1796,6 +1796,7 @@
     "regsDiff": "Difference",
     "regsStatus": "Status",
     "regsNoNewsletter": "No newsletter",
+    "regsPrintBibs": "Print the bibs of this registration",
     "regsPricesTitle": "Entry fees of this entry",
     "regsPricesHint": "Stored when the entry was created ({term}). Later changes of the period price do not affect it. Saving recalculates the runners’ fees (free entries stay free).",
     "regsPricesLegacy": "No fee is stored for this entry yet – the period price applies ({term}). Saving stores it with the entry.",

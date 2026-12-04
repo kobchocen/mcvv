@@ -1,9 +1,4 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import sharp from "sharp";
-
-import { RECEIPT_FONT_DIR } from "@/lib/receipts/fonts";
 
 import {
   BIB_CREAM,
@@ -15,6 +10,7 @@ import {
   type BibSeal,
 } from "./bibs-core";
 import { profilePoints, type CoursePoint } from "./course-profile";
+import sealLabelGlyphs from "../../assets/print/seal-label-glyphs.json";
 import sealNumberLayout from "../../assets/print/seal-number-layout.json";
 
 /** Velikost primární pečeti na A5 @ 300 dpi (v15). */
@@ -96,11 +92,37 @@ export function sealNumberPlacement(count: string): SealNumberLayout {
   return entry;
 }
 
-export function sealSvg(
-  seal: BibSeal,
-  profile: readonly CoursePoint[],
-  fontDataUri: string,
+type LabelGlyphs = {
+  unitsPerEm: number;
+  texts: Record<string, { advance: number; glyphs: { x: number; d: string }[] }>;
+};
+
+/**
+ * Drobný text pečeti jako křivky (Oswald Bold, vytvořeno z src/assets/fonts/Oswald-Bold.ttf).
+ * Sharp/librsvg nezná @font-face z data URI a bere jen fonty z operačního systému. V produkčním
+ * kontejneru (node:*-bookworm-slim) žádný font není, takže se `<text>` tiskl jako čtverečky.
+ * Křivky nepotřebují žádný font ani fontconfig, takže vypadají všude stejně.
+ */
+export function sealTextPaths(
+  text: string,
+  opts: { cx: number; baseline: number; size: number; spacing: number; fill: string },
 ): string {
+  const layout = (sealLabelGlyphs as LabelGlyphs).texts[text];
+  if (!layout) {
+    throw new Error(`Missing outlined seal text for ${text}`);
+  }
+  const scale = opts.size / (sealLabelGlyphs as LabelGlyphs).unitsPerEm;
+  const count = layout.glyphs.length;
+  const total = layout.advance * scale + (count - 1) * opts.spacing;
+  const start = opts.cx - total / 2;
+  const paths = layout.glyphs.map((glyph, index) => {
+    const x = start + glyph.x * scale + index * opts.spacing;
+    return `<path transform="translate(${x.toFixed(3)} ${opts.baseline}) scale(${scale.toFixed(5)})" d="${glyph.d}"/>`;
+  });
+  return `<g fill="${opts.fill}" role="img" aria-label="${escapeXml(text)}">${paths.join("")}</g>`;
+}
+
+export function sealSvg(seal: BibSeal, profile: readonly CoursePoint[]): string {
   const count = sealCountText(seal.count);
   const ring = BIB_CREAM;
   const fill = seal.fill;
@@ -116,10 +138,8 @@ export function sealSvg(
   const px0 = wave[0].x;
   const px1 = wave[wave.length - 1].x;
   const poly = `${line} ${px1.toFixed(2)},${placed.yb + 36} ${px0.toFixed(2)},${placed.yb + 36}`;
-  const label = escapeXml(seal.label);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${SEAL_VB}" height="${SEAL_VB}" viewBox="0 0 ${SEAL_VB} ${SEAL_VB}">
-  <style>@font-face{font-family:Oswald;src:url('${fontDataUri}');font-weight:600 700}</style>
   <defs>
     <clipPath id="${uid}"><polygon points="${poly}"/></clipPath>
     <clipPath id="${uid}-g"><path transform="${placed.transform}" d="${placed.d}"/></clipPath>
@@ -127,7 +147,7 @@ export function sealSvg(
   <circle cx="120" cy="120" r="120" fill="${fill}"/>
   <circle cx="120" cy="120" r="111" fill="none" stroke="${ring}" stroke-width="2.6"/>
   <circle cx="120" cy="120" r="104" fill="none" stroke="${ring}" stroke-width="1" opacity=".55"/>
-  <text x="120" y="50" text-anchor="middle" font-family="Oswald" font-weight="600" font-size="15" letter-spacing="4.5" fill="${ring}">MCVV</text>
+  ${sealTextPaths("MCVV", { cx: 120, baseline: 50, size: 15, spacing: 4.5, fill: ring })}
   <g transform="${placed.transform}"><path d="${placed.d}" fill="${fillTop}"/></g>
   <g clip-path="url(#${uid})">
     <g transform="${placed.transform}"><path d="${placed.d}" fill="${fillBot}"/></g>
@@ -135,7 +155,7 @@ export function sealSvg(
   <g clip-path="url(#${uid}-g)">
     <polyline fill="none" stroke="${fill}" stroke-width="${gap.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" points="${line}"/>
   </g>
-  <text x="120" y="204" text-anchor="middle" font-family="Oswald" font-weight="600" font-size="18" letter-spacing="3.2" fill="${ring}">${label}</text>
+  ${sealTextPaths(seal.label, { cx: 120, baseline: 204, size: 18, spacing: 3.2, fill: ring })}
 </svg>`;
 }
 
@@ -144,11 +164,7 @@ export async function renderBibSealPng(
   profile: readonly CoursePoint[],
   options?: { root?: string; sizePx?: number },
 ): Promise<{ data: Uint8Array; width: number; height: number }> {
-  const font = await readFile(
-    path.join(options?.root ?? process.cwd(), RECEIPT_FONT_DIR, "Oswald-Bold.ttf"),
-  );
-  const fontDataUri = `data:font/ttf;base64,${font.toString("base64")}`;
-  const svg = Buffer.from(sealSvg(seal, profile, fontDataUri));
+  const svg = Buffer.from(sealSvg(seal, profile));
   const sizePx =
     options?.sizePx ?? (seal.placement === "secondary" ? SEAL_SMALL_PX : SEAL_SIZE_PX) * 2;
   const { data, info } = await sharp(svg, { density: 300 })

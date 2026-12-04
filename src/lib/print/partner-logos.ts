@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -42,6 +43,36 @@ export async function rasterizeLogo(input: Buffer): Promise<BibLogo | null> {
   }
 }
 
+const RASTER_CACHE_MAX = 64;
+const rasterCache = new Map<string, Promise<BibLogo | null>>();
+
+/**
+ * Rastr loga s cache v paměti procesu, klíč je otisk bajtů (změna loga v adminu = nový klíč).
+ * Dřív se při každém tisku rastrovalo všech ~18 log znovu (sharp, density 600, trim), což na
+ * lokálním M4 zabralo ~1,3 s a v kontejneru s 1 vCPU několik sekund i pro jediné číslo.
+ */
+export function rasterizeLogoCached(input: Buffer): Promise<BibLogo | null> {
+  const key = createHash("sha1").update(input).digest("hex");
+  const hit = rasterCache.get(key);
+  if (hit) {
+    return hit;
+  }
+  const pending = rasterizeLogo(input).then((logo) => {
+    if (!logo) {
+      rasterCache.delete(key);
+    }
+    return logo;
+  });
+  if (rasterCache.size >= RASTER_CACHE_MAX) {
+    const oldest = rasterCache.keys().next().value;
+    if (oldest !== undefined) {
+      rasterCache.delete(oldest);
+    }
+  }
+  rasterCache.set(key, pending);
+  return pending;
+}
+
 /**
  * Aktivní partneři kategorie 1 a 2 ve stejném pořadí jako na webu (kategorie, pořadí, id).
  * Logo bere nahrané v adminu (včetně SVG), jinak statický soubor z public/partners.
@@ -52,13 +83,12 @@ export async function loadBibPartnerLogos(): Promise<{ name: string; logo: BibLo
     orderBy: [{ category: "asc" }, { order: "asc" }, { id: "asc" }],
     select: { id: true, name: true, image: true, logo: true, logoType: true },
   });
-  const result: { name: string; logo: BibLogo }[] = [];
-  for (const row of rows) {
-    const bytes = await logoBytes(row).catch(() => null);
-    const logo = bytes ? await rasterizeLogo(bytes) : null;
-    if (logo) {
-      result.push({ name: row.name?.trim() || `Partner ${row.id}`, logo });
-    }
-  }
-  return result;
+  const loaded = await Promise.all(
+    rows.map(async (row) => {
+      const bytes = await logoBytes(row).catch(() => null);
+      const logo = bytes ? await rasterizeLogoCached(bytes) : null;
+      return logo ? { name: row.name?.trim() || `Partner ${row.id}`, logo } : null;
+    }),
+  );
+  return loaded.filter((item): item is { name: string; logo: BibLogo } => item !== null);
 }

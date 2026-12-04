@@ -182,7 +182,52 @@ function drawSeals(doc: jsPDF, card: BibCard, assets: BibRenderAssets, offsetYMm
   }
 }
 
+/**
+ * Bezpečný okraj tisku. Obsah čísla (v15) sahal v A5 těsně k hraně: nahoře 2,7 mm
+ * (logo partnera), dole 4,1 mm (jméno), po stranách 8–8,5 mm. Tiskárny a řezačky
+ * ale potřebují volných ~9 mm. Celé číslo proto zmenšíme na 92 % kolem středu
+ * obsahu, který leží na řádku 866 px (obsah je shora 32 px, zdola 1700 px),
+ * a posuneme na střed stránky. Vzhled a poměry zůstávají, okraje jsou ~9 mm.
+ */
+export const BIB_SAFE_SCALE = 0.92;
+export const BIB_CONTENT_CENTER_X_PX = 1240;
+export const BIB_CONTENT_CENTER_Y_PX = 866;
+
+/** Matice zmenšení kolem středu obsahu pro nativní PDF prostor (body, y nahoru). */
+export function bibSafeAreaMatrix(
+  pageHeightMm: number,
+  offsetYMm = 0,
+  scale = BIB_SAFE_SCALE,
+  ptPerMm = 72 / 25.4,
+): { a: number; b: number; c: number; d: number; e: number; f: number } {
+  const cx = pxToMm(BIB_CONTENT_CENTER_X_PX);
+  const fromY = pxToMm(BIB_CONTENT_CENTER_Y_PX) + offsetYMm;
+  const toY = pxToMm(BIB_PAGE_H_PX_CENTER) + offsetYMm;
+  return {
+    a: scale,
+    b: 0,
+    c: 0,
+    d: scale,
+    e: (1 - scale) * cx * ptPerMm,
+    f: ptPerMm * (pageHeightMm - toY - scale * (pageHeightMm - fromY)),
+  };
+}
+const BIB_PAGE_H_PX_CENTER = BIB_PX_H / 2;
+
 function drawCard(doc: jsPDF, card: BibCard, assets: BibRenderAssets, offsetYMm = 0) {
+  const m = bibSafeAreaMatrix(
+    doc.internal.pageSize.getHeight(),
+    offsetYMm,
+    BIB_SAFE_SCALE,
+    doc.internal.scaleFactor,
+  );
+  doc.saveGraphicsState();
+  doc.setCurrentTransformationMatrix(doc.Matrix(m.a, m.b, m.c, m.d, m.e, m.f));
+  drawCardContent(doc, card, assets, offsetYMm);
+  doc.restoreGraphicsState();
+}
+
+function drawCardContent(doc: jsPDF, card: BibCard, assets: BibRenderAssets, offsetYMm = 0) {
   const year = assets.year;
   const ym = (px: number) => pxToMm(px) + offsetYMm;
   const margin = pxToMm(100);

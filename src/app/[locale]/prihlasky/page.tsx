@@ -13,6 +13,7 @@ import { McvvQuickAdd, type QuickAddCopy } from "@/components/organisms/mcvv-qui
 import {
   EntryHeading,
   LateBibCards,
+  StartInfoBadge,
   McvvLinkedRunnerEntry,
   McvvLockedEntry,
   McvvMyEntriesNav,
@@ -44,6 +45,7 @@ import { registrationFee, sumPayments } from "@/lib/entries/fee-total";
 import { allocatePayments, paidRunnerIdSet } from "@/lib/entries/line-payment";
 import { confirmCoverage } from "@/lib/entries/status";
 import { loadMyEntry } from "@/lib/entries/load";
+import { loadMyStartInfo } from "@/lib/entries/my-start";
 import { presentMyEntries } from "@/lib/entries/visible-my-entries";
 import { isNewbie } from "@/lib/entries/newbie";
 import { loadAccountPromotionOptOut } from "@/lib/entries/account-promotion";
@@ -353,6 +355,14 @@ async function EntryBody({
     })),
   ];
   const entriesNav = multi ? <McvvMyEntriesNav year={year} items={navItems} copy={copy} /> : null;
+  // Číslo a čas startu (stejný výpočet jako /startovka) u uzavřených a cizích přihlášek;
+  // bez zveřejněné startovky se nevrací nic.
+  const startInfo = await loadMyStartInfo(year, [
+    // Hlavní přihláška po uzávěrce (jen čtení) ukazuje start stejně jako uzavřené.
+    ...(registration && !editable ? registration.lines.map((line) => line.runnerId) : []),
+    ...locked.flatMap((row) => row.lines.map((line) => line.runnerId)),
+    ...linked.map((row) => row.line.runnerId),
+  ]);
   const lockedBibs = await Promise.all(
     locked.map((row) =>
       row.slot === "late" && row.submittedAt ? loadLateBibView(row, locale) : null,
@@ -366,10 +376,16 @@ async function EntryBody({
       locale={locale}
       copy={copy}
       bibs={lockedBibs[index]}
+      starts={startInfo}
     />
   ));
   const linkedSections = linked.map((row) => (
-    <McvvLinkedRunnerEntry key={`linked-${row.id}`} entry={row} copy={copy} />
+    <McvvLinkedRunnerEntry
+      key={`linked-${row.id}`}
+      entry={row}
+      copy={copy}
+      start={startInfo[row.line.runnerId] ?? null}
+    />
   ));
 
   if (!registration) {
@@ -534,6 +550,13 @@ async function EntryBody({
                           ? startsCopy("newbie")
                           : startsCopy("starts", { count: starts })}
                       </span>
+                      {editable || registrationBibs ? null : (
+                        <StartInfoBadge
+                          info={startInfo[line.runnerId]}
+                          copy={copy}
+                          className="mt-1.5 flex w-fit"
+                        />
+                      )}
                     </td>
                     <td className="col-span-2 flex items-center justify-between gap-3 border-t border-race-line/40 py-2 md:table-cell md:border-0 md:py-2.5 md:pr-3">
                       <span className="text-xs font-semibold uppercase tracking-wide text-race-dim md:hidden">

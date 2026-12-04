@@ -5,6 +5,7 @@ import { summarizeNavbarRunner } from "./navbar-runner";
 
 test("empty results yield no PB or last start, but keep a current-year bib", () => {
   const summary = summarizeNavbarRunner("19830001", [], {
+    year: 2026,
     bib: 42,
     startTime: "10:15:00",
   });
@@ -13,7 +14,7 @@ test("empty results yield no PB or last start, but keep a current-year bib", () 
     pb: null,
     startsCount: 0,
     lastStart: null,
-    currentYearStart: { bib: 42, startTime: "10:15:00" },
+    currentYearStart: { year: 2026, bib: 42, startTime: "10:15:00" },
   });
 });
 
@@ -40,7 +41,7 @@ test("a time of 0 counts as a start but is not used as a personal best", () => {
       { year: 2024, time: 0 },
       { year: 2025, time: 1250 },
     ],
-    { bib: 7, startTime: "10:16:30" },
+    { year: 2026, bib: 7, startTime: "10:16:30" },
   );
   assert.equal(summary.pb, 1250);
   assert.equal(summary.startsCount, 2);

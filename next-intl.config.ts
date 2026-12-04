@@ -13,6 +13,7 @@ export default defineRouting({
     "/navod": "/navod",
     "/pokyny": "/pokyny",
     "/startovka": "/startovka",
+    "/startovka/klub/[slug]": "/startovka/klub/[slug]",
     "/prihlaseni-zavodnici": "/prihlaseni-zavodnici",
     "/prihlaseni-zavodnici/klub/[slug]": "/prihlaseni-zavodnici/klub/[slug]",
     "/kontakt": "/kontakt",

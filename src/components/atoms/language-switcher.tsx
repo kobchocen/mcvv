@@ -53,6 +53,13 @@ export function LanguageSwitcher({ className, compact = false }: LanguageSwitche
       );
       return;
     }
+    if (pathname === "/startovka/klub/[slug]") {
+      router.replace(
+        { pathname: "/startovka/klub/[slug]", params: { slug: String(params.slug ?? "") } },
+        { locale: nextLocale },
+      );
+      return;
+    }
     if (pathname === "/prihlaseni-zavodnici/klub/[slug]") {
       router.replace(
         {

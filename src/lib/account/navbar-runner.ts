@@ -12,7 +12,7 @@ export type NavbarRunnerSummary = Readonly<{
   pb: number | null;
   startsCount: number;
   lastStart: { year: number; time: number } | null;
-  currentYearStart: { bib: number; startTime: string } | null;
+  currentYearStart: { year: number; bib: number; startTime: string } | null;
 }>;
 
 /**
@@ -22,7 +22,7 @@ export type NavbarRunnerSummary = Readonly<{
 export function summarizeNavbarRunner(
   runnerId: string,
   results: readonly NavbarRunnerResult[],
-  currentYearStart: { bib: number; startTime: string } | null,
+  currentYearStart: { year: number; bib: number; startTime: string } | null,
 ): NavbarRunnerSummary {
   const finite = results.filter((row) => Number.isFinite(row.time));
   const positive = finite.filter((row) => row.time > 0).map((row) => row.time);

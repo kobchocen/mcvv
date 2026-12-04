@@ -14,10 +14,11 @@ export type ClubLinkProps = {
   /** Link text instead of the name (e.g. "Profil" in the admin); without a club nothing renders. */
   children?: ReactNode;
   /**
-   * Where the club name leads. The public entry list uses "entrants" (#352); everywhere
-   * else stays on the club profile (#196).
+   * Where the club name leads. The public entry list uses "entrants" (#352), the public
+   * start list "startlist" (that club's runners); everywhere else stays on the club profile
+   * (#196).
    */
-  to?: "profile" | "entrants";
+  to?: "profile" | "entrants" | "startlist";
 };
 
 /**
@@ -30,7 +31,12 @@ export function ClubLink({ name, slug, id, className, children, to = "profile" }
   if (!target) {
     return children ? null : <>{label}</>;
   }
-  const pathname = to === "entrants" ? "/prihlaseni-zavodnici/klub/[slug]" : "/kluby/[slug]";
+  const pathname =
+    to === "entrants"
+      ? "/prihlaseni-zavodnici/klub/[slug]"
+      : to === "startlist"
+        ? "/startovka/klub/[slug]"
+        : "/kluby/[slug]";
   return (
     <Link
       href={{ pathname, params: { slug: target } } as never}

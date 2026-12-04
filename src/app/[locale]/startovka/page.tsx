@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { ClubLink, RunnerNameLink } from "@/components/molecules";
 import { loadNationalityMap } from "@/lib/runner/nationality-query";
-import { McvvPublicNavbar } from "@/components/organisms";
+import { McvvPublicNavbar, McvvStartListTable } from "@/components/organisms";
 import { McvvPlaceholderPage, type McvvHomepageContent } from "@/components/templates";
 import { Button } from "@/components/ui/button";
-import { shortBirthYear } from "@/lib/format/birth-year";
 import { formatWeekdayDateTime } from "@/lib/format/date";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
-import { formatClock, startSeriesForBib } from "@/lib/race/start-time";
+import { formatClock } from "@/lib/race/start-time";
+import { organizerStartNote } from "@/lib/race/startlist-club-core";
 import { loadPublicStartList, loadStartSettings } from "@/lib/race/startlist-load";
 import { getSiteSettings } from "@/lib/settings/site";
 import { startListEntryNotice } from "@/lib/slots/startlist-notice";
@@ -20,18 +19,6 @@ type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ kat?: string; q?: string }>;
 }>;
-
-/**
- * Same mobile pattern as the results tables: below sm the club and category columns become a
- * 2nd line under the name, start time / bib / birth year shrink to their content.
- */
-const cx = {
-  time: "w-[1%] whitespace-nowrap py-1.5 pl-2.5 pr-1.5 sm:w-auto sm:px-4 sm:py-2",
-  bib: "w-[1%] whitespace-nowrap px-1.5 py-1.5 text-right sm:w-auto sm:px-4 sm:py-2",
-  name: "px-1.5 py-1.5 leading-tight [overflow-wrap:anywhere] sm:px-4 sm:py-2 sm:leading-normal sm:[overflow-wrap:normal]",
-  birth: "w-[1%] whitespace-nowrap py-1.5 pl-1.5 pr-2.5 sm:w-auto sm:px-4 sm:py-2",
-  desktop: "hidden px-4 py-2 sm:table-cell",
-} as const;
 
 function normalize(value: string): string {
   return value
@@ -91,6 +78,7 @@ export default async function StartListPage({ params, searchParams }: PageProps)
         String(row.bib) === search),
   );
   const filtered = Boolean(category || search);
+  const organizerNote = organizerStartNote(model);
   const notice = startListEntryNotice(raceYear.slots, new Date(), {
     published: true,
     regDeadline: raceYear.deadline,
@@ -114,11 +102,12 @@ export default async function StartListPage({ params, searchParams }: PageProps)
           <p className="mt-4 text-base text-foreground dark:text-white">
             {copy("count", { count: rows.length })}
           </p>
-          <p className="mt-2 text-sm text-race-muted">
+          <p className="mt-2 text-sm text-race-muted" data-testid="startlist-intro">
             {copy("intro", {
               interval: model.intervalSeconds,
               zero: formatClock(model.zeroSeconds),
             })}
+            {organizerNote ? ` ${copy("introOrganizers", { organizer: organizerNote })}` : ""}
           </p>
 
           {notice?.kind === "late" ? (
@@ -200,60 +189,20 @@ export default async function StartListPage({ params, searchParams }: PageProps)
                 {rows.length === 0 ? copy("status") : copy("none")}
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm" data-testid="startlist-table">
-                  <thead>
-                    <tr className="border-b border-race-line/40 bg-race-forest/50 text-xs font-semibold uppercase tracking-wider text-race-dim">
-                      <th className={cx.time}>{copy("colTime")}</th>
-                      <th className={cx.bib}>{copy("colBib")}</th>
-                      <th className={cx.name}>{copy("colName")}</th>
-                      <th className={cx.birth}>
-                        <span className="hidden sm:inline">{copy("colBirth")}</span>
-                        <span className="sm:hidden">{copy("colBirthShort")}</span>
-                      </th>
-                      <th className={cx.desktop}>{copy("colClub")}</th>
-                      <th className={cx.desktop}>{copy("colCategory")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-race-line/30">
-                    {visible.map((row) => (
-                      <tr key={row.runnerId} className="hover:bg-race-forest/30">
-                        <td
-                          className={`${cx.time} font-display font-semibold tabular-nums text-foreground dark:text-white`}
-                        >
-                          {row.time}
-                        </td>
-                        <td
-                          className={`${cx.bib} font-mono text-xs font-semibold ${startSeriesForBib(model, row.bib) === 2 ? "text-foreground dark:text-white" : "text-race-dim"}`}
-                        >
-                          {row.bib}
-                        </td>
-                        <td className={`${cx.name} font-semibold`}>
-                          <RunnerNameLink
-                            id={row.runnerId}
-                            name={row.name}
-                            nationality={nationalities.get(row.runnerId)}
-                          />
-                          <span className="mt-px block text-xs leading-[1.3] font-normal text-race-muted sm:hidden">
-                            <ClubLink id={row.clubId} name={row.club} />
-                            {row.categoryName ? ` · ${row.categoryName}` : null}
-                          </span>
-                        </td>
-                        <td className={`${cx.birth} text-xs text-race-muted`}>
-                          <span className="hidden sm:inline">{row.birthYear}</span>
-                          <span className="sm:hidden">{shortBirthYear(row.birthYear)}</span>
-                        </td>
-                        <td className={`${cx.desktop} text-race-muted`}>
-                          <ClubLink id={row.clubId} name={row.club} />
-                        </td>
-                        <td className={`${cx.desktop} text-xs text-race-muted`}>
-                          {row.categoryName}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <McvvStartListTable
+                rows={visible}
+                model={model}
+                nationalities={nationalities}
+                copy={{
+                  colTime: copy("colTime"),
+                  colBib: copy("colBib"),
+                  colName: copy("colName"),
+                  colBirth: copy("colBirth"),
+                  colBirthShort: copy("colBirthShort"),
+                  colClub: copy("colClub"),
+                  colCategory: copy("colCategory"),
+                }}
+              />
             )}
           </div>
           {notice?.kind === "late" ? (

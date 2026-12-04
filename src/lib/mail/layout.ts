@@ -31,7 +31,10 @@ export const ORGANIZER_STRAVA_URL = "https://www.strava.com/clubs/mcvv";
 export const ORGANIZER_STRAVA_CLUB_NAME = "Malá cena Velké Verandy (MCVV)";
 
 /** Krátká zmínka o IG, X, Facebooku a Strava klubu v e-mailech pořadatele (MD-49 bod 28). */
-export function organizerSocialCopy(locale?: string): { html: string; text: string } {
+export function organizerSocialCopy(
+  locale?: string,
+  informal = false,
+): { html: string; text: string } {
   const lang = documentLocale(locale ?? "cs");
   const instagram = escapeHtml(ORGANIZER_INSTAGRAM_URL);
   const x = escapeHtml(ORGANIZER_X_URL);
@@ -42,6 +45,12 @@ export function organizerSocialCopy(locale?: string): { html: string; text: stri
     return {
       html: `Follow Velká Veranda on <a href="${instagram}" style="color:#5d6d63">Instagram</a>, <a href="${x}" style="color:#5d6d63">X</a>, <a href="${facebook}" style="color:#5d6d63">Facebook</a> and the <a href="${strava}" style="color:#5d6d63">Strava</a> club ${stravaClub}.`,
       text: `Follow Velká Veranda on Instagram (${ORGANIZER_INSTAGRAM_URL}), X (${ORGANIZER_X_URL}), Facebook (${ORGANIZER_FACEBOOK_URL}) and the Strava club ${ORGANIZER_STRAVA_CLUB_NAME} (${ORGANIZER_STRAVA_URL}).`,
+    };
+  }
+  if (informal) {
+    return {
+      html: `Sleduj Velkou Verandu na <a href="${instagram}" style="color:#5d6d63">Instagramu</a>, na síti <a href="${x}" style="color:#5d6d63">X</a>, na <a href="${facebook}" style="color:#5d6d63">Facebooku</a> a ve <a href="${strava}" style="color:#5d6d63">Strava</a> klubu ${stravaClub}.`,
+      text: `Sleduj Velkou Verandu na Instagramu (${ORGANIZER_INSTAGRAM_URL}), na síti X (${ORGANIZER_X_URL}), na Facebooku (${ORGANIZER_FACEBOOK_URL}) a ve Strava klubu ${ORGANIZER_STRAVA_CLUB_NAME} (${ORGANIZER_STRAVA_URL}).`,
     };
   }
   return {
@@ -134,6 +143,10 @@ export type BrandedEmailInput = {
   htmlBlocks: string[];
   text: string;
   footer?: string;
+  /** Text za odkazem mcvv.org v patičce (výchozí „.“). */
+  footerSuffix?: string;
+  /** Tykání v patičce (zmínka o sociálních sítích); výchozí vykání. */
+  informal?: boolean;
   /** Jazyk dokumentu (atribut lang), výchozí cs. */
   locale?: string;
 };
@@ -143,7 +156,7 @@ export function renderBrandedEmail(input: BrandedEmailInput): { html: string; te
   const site = escapeHtml(input.site);
   const footer =
     input.footer ?? "Tento e-mail jste dostali, protože jste se přihlásili na závod MCVV na";
-  const social = organizerSocialCopy(input.locale);
+  const social = organizerSocialCopy(input.locale, input.informal);
   const html = `<!doctype html>
 <html lang="${escapeHtml(input.locale ?? "cs")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.subject)}</title></head>
 <body style="margin:0;padding:0;background:#f2f6f1;font-family:Arial,Helvetica,sans-serif;color:#1d2a22">
@@ -154,7 +167,7 @@ ${renderBrandHeaderRow(input.site)}
 ${input.htmlBlocks.join("\n")}
 </td></tr>
 <tr><td style="padding:18px 28px;background:#f7f9f6;color:#5d6d63;font-size:12px;line-height:1.5">
-${escapeHtml(footer)} <a href="${site}" style="color:#5d6d63">mcvv.org</a>.<br>${social.html}
+${escapeHtml(footer)} <a href="${site}" style="color:#5d6d63">mcvv.org</a>${input.footerSuffix ? ` ${escapeHtml(input.footerSuffix)}` : "."}<br>${social.html}
 </td></tr>
 </table></td></tr></table></body></html>`;
   const text = `${input.text.trimEnd()}\n\n--\nMCVV · Malá cena Velké Verandy · ${input.site}\n${social.text}\n`;

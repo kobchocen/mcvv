@@ -478,17 +478,14 @@ ${p(escapeHtml(body))}
     "",
   );
 
-  htmlBlocks.push(`<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e9e2;font-size:13px;line-height:1.55;color:#5d6d63">
-Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
+  const footerHtml = `Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
 Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.
-</p>`);
-  textLines.push(
-    "--",
+Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerText = [
     "Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na mcvv.org.",
     `Nechcete už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
-  );
+  ].join("\n");
 
   const subjectBase = draft.yourResult
     ? `Tvůj výsledek na MCVV ${year}`
@@ -502,8 +499,8 @@ Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(s
       locale,
       htmlBlocks,
       text: textLines.join("\n"),
-      footer:
-        "Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na",
+      footerHtml,
+      footerText,
     }),
   };
 }

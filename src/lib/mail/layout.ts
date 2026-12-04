@@ -145,6 +145,13 @@ export type BrandedEmailInput = {
   footer?: string;
   /** Text za odkazem mcvv.org v patičce (výchozí „.“). */
   footerSuffix?: string;
+  /**
+   * Pokud je zadané, nahradí v šedé patičce výchozí větu s důvodem (už escapované HTML).
+   * Sociální sítě se připojí za to.
+   */
+  footerHtml?: string;
+  /** Text za „--“ a před značkou MCVV v textové patičce. */
+  footerText?: string;
   /** Tykání v patičce (zmínka o sociálních sítích); výchozí vykání. */
   informal?: boolean;
   /** Jazyk dokumentu (atribut lang), výchozí cs. */
@@ -157,6 +164,9 @@ export function renderBrandedEmail(input: BrandedEmailInput): { html: string; te
   const footer =
     input.footer ?? "Tento e-mail jste dostali, protože jste se přihlásili na závod MCVV na";
   const social = organizerSocialCopy(input.locale, input.informal);
+  const footerInner = input.footerHtml
+    ? `${input.footerHtml}<br>${social.html}`
+    : `${escapeHtml(footer)} <a href="${site}" style="color:#5d6d63">mcvv.org</a>${input.footerSuffix ? ` ${escapeHtml(input.footerSuffix)}` : "."}<br>${social.html}`;
   const html = `<!doctype html>
 <html lang="${escapeHtml(input.locale ?? "cs")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.subject)}</title></head>
 <body style="margin:0;padding:0;background:#f2f6f1;font-family:Arial,Helvetica,sans-serif;color:#1d2a22">
@@ -167,9 +177,10 @@ ${renderBrandHeaderRow(input.site)}
 ${input.htmlBlocks.join("\n")}
 </td></tr>
 <tr><td style="padding:18px 28px;background:#f7f9f6;color:#5d6d63;font-size:12px;line-height:1.5">
-${escapeHtml(footer)} <a href="${site}" style="color:#5d6d63">mcvv.org</a>${input.footerSuffix ? ` ${escapeHtml(input.footerSuffix)}` : "."}<br>${social.html}
+${footerInner}
 </td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${input.text.trimEnd()}\n\n--\nMCVV · Malá cena Velké Verandy · ${input.site}\n${social.text}\n`;
+  const footerText = input.footerText ? `${input.footerText}\n` : "";
+  const text = `${input.text.trimEnd()}\n\n--\n${footerText}MCVV · Malá cena Velké Verandy · ${input.site}\n${social.text}\n`;
   return { html, text };
 }

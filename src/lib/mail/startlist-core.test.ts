@@ -332,6 +332,18 @@ test("všechny varianty e-mailu zdraví jen „Ahoj,“ (bez názvu přihlášky
     assert.match(blob, /Nechceš už e-maily z mcvv\.org\?/);
     assert.match(blob, /spravuješ v sekci/);
     assert.match(blob, /Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/);
+    assert.equal(
+      (mail.html.match(/Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/g) ?? [])
+        .length,
+      1,
+    );
+    assert.equal(
+      (mail.text.match(/Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/g) ?? [])
+        .length,
+      1,
+    );
+    assert.match(mail.html, /Odhlásit e-maily jedním kliknutím/);
+    assert.match(mail.html, /Můj účet/);
     assert.match(blob, /Sleduj Velkou Verandu/);
   }
 });

@@ -518,24 +518,19 @@ ${p(escapeHtml(body))}
   textLines.push(strava, "", "Těšíme se na tebe!", SIGNATURE, "");
 
   const unsub = input.unsubscribeUrl;
-  const footerHtml = `<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e9e2;font-size:13px;line-height:1.55;color:#5d6d63">
-Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a> přihlášeného běžce.<br>
+  const footerHtml = `Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a> přihlášeného běžce.<br>
 Nechceš už e-maily z mcvv.org? <a href="${escapeHtml(unsub)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.
-</p>`;
-  htmlBlocks.push(footerHtml);
-  textLines.push(
-    "--",
+Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerText = [
     "Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na mcvv.org přihlášeného běžce.",
     `Nechceš už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${unsub}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
-  );
+  ].join("\n");
 
   const subjectBase = draft.yourStart
     ? `Tvůj start na MCVV ${year}`
     : `Startovní listina MCVV ${year}`;
   const subject = input.preview ? `[náhled] ${subjectBase}` : subjectBase;
-  const footer = "Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na";
   return {
     subject,
     ...renderBrandedEmail({
@@ -544,8 +539,8 @@ Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(s
       locale,
       htmlBlocks,
       text: textLines.join("\n"),
-      footer,
-      footerSuffix: "přihlášeného běžce.",
+      footerHtml,
+      footerText,
       informal: true,
     }),
   };

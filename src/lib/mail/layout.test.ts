@@ -63,3 +63,32 @@ test("branded organizer e-mail mentions Instagram, X, Facebook and the Strava cl
   assert.match(text, /strava\.com\/clubs\/mcvv/);
   assert.match(text, /Malá cena Velké Verandy \(MCVV\)/);
 });
+
+test("footerHtml and footerText go into a single footer block and do not repeat the default reason", () => {
+  const { html, text } = renderBrandedEmail({
+    subject: "Startovní listina",
+    site: "https://www.mcvv.org",
+    htmlBlocks: ["<p>Ahoj</p>"],
+    text: "Ahoj",
+    footerHtml:
+      'Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na <a href="https://www.mcvv.org" style="color:#5d6d63">mcvv.org</a> přihlášeného běžce.',
+    footerText:
+      "Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na mcvv.org přihlášeného běžce.",
+    informal: true,
+  });
+  assert.equal(
+    (html.match(/Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/g) ?? []).length,
+    1,
+  );
+  assert.equal(
+    (text.match(/Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/g) ?? []).length,
+    1,
+  );
+  assert.doesNotMatch(html, /jste se přihlásili na závod MCVV/);
+  assert.match(html, /background:#f7f9f6/);
+  assert.match(html, /Sleduj Velkou Verandu/);
+  assert.match(
+    text,
+    /--\nTento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na mcvv\.org přihlášeného běžce\.\nMCVV · Malá cena Velké Verandy/,
+  );
+});

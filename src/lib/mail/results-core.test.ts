@@ -14,6 +14,12 @@ import {
   resultsDedupeKey,
   resultsMailBlockReason,
   resultsMailDispatchBlocked,
+  resultsPreviewDedupeKey,
+  resultsSamplePreviewBlockReason,
+  RESULTS_SAMPLE_EMAIL,
+  RESULTS_SAMPLE_PREVIEW_NOTE,
+  isResultsPreviewScenario,
+  sampleResultsDraft,
   type ResultsMailAccount,
   type ResultsMailDraft,
   type ResultsMailRunner,
@@ -226,4 +232,66 @@ test("preview picker can target each of the three recipient variants", () => {
   assert.equal(pickResultsPreviewDraft(drafts, "entrant_paired")?.email, "rodina@example.com");
   assert.equal(pickResultsPreviewDraft(drafts, "entrant_unlinked")?.email, "klub@example.com");
   assert.equal(pickResultsPreviewDraft(drafts, "linked")?.email, "eva@example.com");
+});
+
+function sampleMail(scenario: "entrant_paired" | "entrant_unlinked" | "linked") {
+  return renderResultsMail({
+    year: 2026,
+    draft: sampleResultsDraft(scenario),
+    site: "https://www.mcvv.org",
+    unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
+    preview: true,
+    previewNote: RESULTS_SAMPLE_PREVIEW_NOTE,
+  });
+}
+
+test("sample results preview is marked as a test with fictitious data in all three variants", () => {
+  for (const scenario of ["entrant_paired", "entrant_unlinked", "linked"] as const) {
+    const mail = sampleMail(scenario);
+    assert.match(mail.subject, /^\[náhled\] /);
+    assert.match(mail.html, /ukázkovými \(fiktivními\) daty/);
+    assert.match(mail.text, /ukázkovými \(fiktivními\) daty/);
+    assert.ok(sampleResultsDraft(scenario).email.endsWith("@example.invalid"));
+    assert.equal(sampleResultsDraft(scenario).email, RESULTS_SAMPLE_EMAIL);
+  }
+});
+
+test("sample results preview shows the template variants: own result, others, pairing invitation, men and women separately", () => {
+  const paired = sampleMail("entrant_paired");
+  assert.match(paired.html, /Tvůj výsledek/);
+  assert.match(paired.text, /Pořadí mezi ženami: 2\. z 8/);
+  assert.match(paired.text, /Pořadí v kategorii D35: 1\. z 3/);
+  assert.match(paired.html, /M1: 5:12/);
+  assert.match(paired.text, /novému osobnímu rekordu/);
+  assert.match(paired.html, /Ostatní z tvé přihlášky/);
+  assert.match(paired.html, /Petr Ukázkový/);
+  assert.match(paired.html, /mezi muži/);
+  assert.doesNotMatch(paired.html, /Propoj účet s kartou běžce/);
+
+  const unlinked = sampleMail("entrant_unlinked");
+  assert.doesNotMatch(unlinked.html, /Tvůj výsledek/);
+  assert.match(unlinked.html, /Výsledky běžců z tvé přihlášky/);
+  assert.match(unlinked.html, /Propoj účet s kartou běžce/);
+
+  const linked = sampleMail("linked");
+  assert.match(linked.html, /Tvůj výsledek na MCVV/);
+  assert.doesNotMatch(linked.html, /Ostatní z tvé přihlášky/);
+});
+
+test("sample results preview is allowed in any year and test state except an active test context", () => {
+  assert.equal(resultsSamplePreviewBlockReason(false), null);
+  assert.equal(resultsSamplePreviewBlockReason(true), "test_mode");
+  // ostrá rozesílka zůstává blokovaná jako dřív
+  assert.equal(resultsMailDispatchBlocked(2026, true), true);
+  assert.equal(resultsMailDispatchBlocked(TEST_SHADOW_YEAR, false), true);
+  assert.equal(resultsMailBlockReason(TEST_SHADOW_YEAR), "test_year");
+});
+
+test("preview scenarios are validated and each preview gets a unique dedupe key", () => {
+  assert.ok(isResultsPreviewScenario("linked"));
+  assert.ok(!isResultsPreviewScenario("jana@example.com"));
+  const a = resultsPreviewDedupeKey(2026, "admin@example.com", "n1");
+  const b = resultsPreviewDedupeKey(2026, "admin@example.com", "n2");
+  assert.ok(a && b && a !== b);
+  assert.notEqual(a, resultsDedupeKey(2026, "admin@example.com"));
 });

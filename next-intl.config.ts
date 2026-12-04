@@ -102,6 +102,7 @@ export default defineRouting({
     // oficiální výsledky: kontrola rozhodčím a zveřejnění (#337)
     "/admin/den-zavodu/vysledky": "/admin/den-zavodu/vysledky",
     "/admin/den-zavodu/vysledky/emaily": "/admin/den-zavodu/vysledky/emaily",
+    "/admin/den-zavodu/vysledky/email-po-dobehu": "/admin/den-zavodu/vysledky/email-po-dobehu",
     // přehled trati pro šéfa trati (#316)
     "/admin/den-zavodu/trat": "/admin/den-zavodu/trat",
     // evidence startu (#203)

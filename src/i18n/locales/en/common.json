@@ -4557,6 +4557,7 @@
     "intro": "Results come from the finish times (net time from the start-list slot, late starts are not corrected). The chief referee checks and confirms the preview; publishing writes the year's results, recalculates records and closes the public live results.",
     "back": "Race day",
     "emailsLink": "Official results e-mails",
+    "finishEmailLink": "Finish e-mail (test)",
     "windowTitle": "Public live results",
     "windowIntro": "They open automatically at race zero and close when official results are published. Manual opening and emergency closing are audited.",
     "windowState": {

@@ -12,9 +12,13 @@ import { rankOfficialResults } from "@/lib/runner/ranks";
 import { currentTestContext } from "@/lib/testmode/context";
 
 import {
+  isResultsPreviewScenario,
   pickResultsPreviewDraft,
   planResultsMails,
   renderResultsMail,
+  resultsSamplePreviewBlockReason,
+  RESULTS_SAMPLE_PREVIEW_NOTE,
+  sampleResultsDraft,
   resultsDedupeKey,
   resultsMailBlockReason,
   resultsPreviewDedupeKey,
@@ -135,6 +139,50 @@ export async function enqueueResultsPreview(input: {
     dedupeKey: resultsPreviewDedupeKey(input.year, adminEmail, randomUUID()) ?? undefined,
   });
   return { ok: true, status, to: adminEmail, scenarioEmail: draft.email };
+}
+
+export type ResultsSamplePreviewResult =
+  | { ok: true; status: "sent" | "queued" | "failed"; to: string; scenario: ResultsPreviewScenario }
+  | { ok: false; reason: "test_mode" | "invalid_admin_email" | "invalid_scenario" };
+
+/**
+ * Zkušební výsledkový e-mail s ukázkovými daty, jen na adresu přihlášeného admina. Nečte
+ * výsledky ani příjemce, takže jde i bez zveřejněných oficiálních výsledků, a nic nezařazuje
+ * do ostré rozesílky. Ostrá rozesílka (`enqueueResultsMails`) zůstává blokovaná jako dřív.
+ */
+export async function sendResultsSamplePreview(input: {
+  year: number;
+  adminEmail: string;
+  scenario: string;
+}): Promise<ResultsSamplePreviewResult> {
+  if (
+    resultsSamplePreviewBlockReason(currentTestContext() != null) ||
+    mailBlockedInTest(RESULTS_MAIL_KIND)
+  ) {
+    return { ok: false, reason: "test_mode" };
+  }
+  const adminEmail = input.adminEmail.trim();
+  const dedupeKey = resultsPreviewDedupeKey(input.year, adminEmail, randomUUID());
+  if (!dedupeKey) return { ok: false, reason: "invalid_admin_email" };
+  if (!isResultsPreviewScenario(input.scenario)) return { ok: false, reason: "invalid_scenario" };
+  const site = await newsletterOrigin();
+  await ensureOptOutTokens([adminEmail]);
+  const token = await tokenFor(adminEmail);
+  const mail = renderResultsMail({
+    year: input.year,
+    draft: sampleResultsDraft(input.scenario),
+    site,
+    unsubscribeUrl: unsubscribeUrl(site, token),
+    preview: true,
+    previewNote: RESULTS_SAMPLE_PREVIEW_NOTE,
+  });
+  const status = await sendMail({
+    ...mail,
+    to: adminEmail,
+    kind: RESULTS_MAIL_KIND,
+    dedupeKey,
+  });
+  return { ok: true, status, to: adminEmail, scenario: input.scenario };
 }
 
 async function loadResultsMailInput(year: number) {

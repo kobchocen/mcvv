@@ -294,6 +294,87 @@ export function pickResultsPreviewDraft(
   return drafts.find(wanted) ?? drafts[0] ?? null;
 }
 
+export const RESULTS_SAMPLE_EMAIL = "ukazka@example.invalid";
+
+export const RESULTS_SAMPLE_PREVIEW_NOTE =
+  "Toto je náhled výsledkového e-mailu s ukázkovými (fiktivními) daty, ne skutečné výsledky.";
+
+export function isResultsPreviewScenario(value: string): value is ResultsPreviewScenario {
+  return value === "entrant_paired" || value === "entrant_unlinked" || value === "linked";
+}
+
+/**
+ * Zkušební výsledkový e-mail s ukázkovými daty smí odejít jen adminovi a jen mimo aktivní
+ * testovací kontext. Zveřejnění výsledků ani testovací ročník se nekontrolují, protože se
+ * nečtou žádná skutečná data (ostrá rozesílka zůstává blokovaná zvlášť).
+ */
+export function resultsSamplePreviewBlockReason(testContextActive: boolean): "test_mode" | null {
+  return testContextActive ? "test_mode" : null;
+}
+
+const SAMPLE_JANA: ResultsMailRunner = {
+  runnerId: "ukazka-jana",
+  name: "Jana Ukázková",
+  categoryName: "D35",
+  time: 890,
+  ranks: { sex: "F", sexRank: 2, sexCount: 8, categoryRank: 1, categoryCount: 3 },
+  splits: [
+    { code: "1", label: "M1", time: 312 },
+    { code: "3", label: "M2", time: 640 },
+  ],
+  previousBest: 910,
+};
+const SAMPLE_PETR: ResultsMailRunner = {
+  runnerId: "ukazka-petr",
+  name: "Petr Ukázkový",
+  categoryName: "H35",
+  time: 900,
+  ranks: { sex: "M", sexRank: 5, sexCount: 20, categoryRank: 2, categoryCount: 6 },
+  splits: [],
+  previousBest: 880,
+};
+const SAMPLE_EVA: ResultsMailRunner = {
+  runnerId: "ukazka-eva",
+  name: "Eva Ukázková",
+  categoryName: "D21",
+  time: 950,
+  ranks: { sex: "F", sexRank: 3, sexCount: 8, categoryRank: 1, categoryCount: 2 },
+  splits: [],
+  previousBest: null,
+};
+
+/** Fiktivní příjemce pro zkušební e-mail; stejné tři varianty jako u skutečných dat. */
+export function sampleResultsDraft(scenario: ResultsPreviewScenario): ResultsMailDraft {
+  if (scenario === "linked") {
+    return {
+      email: RESULTS_SAMPLE_EMAIL,
+      source: "linked",
+      yourResult: SAMPLE_JANA,
+      others: [],
+      showPairingCta: false,
+      registrationName: null,
+    };
+  }
+  if (scenario === "entrant_unlinked") {
+    return {
+      email: RESULTS_SAMPLE_EMAIL,
+      source: "entrant",
+      yourResult: null,
+      others: [SAMPLE_PETR, SAMPLE_EVA],
+      showPairingCta: true,
+      registrationName: "Jana Ukázková",
+    };
+  }
+  return {
+    email: RESULTS_SAMPLE_EMAIL,
+    source: "entrant",
+    yourResult: SAMPLE_JANA,
+    others: [SAMPLE_PETR, SAMPLE_EVA],
+    showPairingCta: false,
+    registrationName: "Jana Ukázková",
+  };
+}
+
 export function accountSettingsUrl(site: string, locale = "cs"): string {
   return `${site.replace(/\/$/, "")}/${locale}/ucet`;
 }
@@ -374,6 +455,8 @@ export type ResultsMailRenderInput = {
   locale?: string;
   preview?: boolean;
   previewFor?: string;
+  /** Vlastní text upozornění nahoře v náhledu (např. ukázková data). */
+  previewNote?: string;
 };
 
 export function renderResultsMail(input: ResultsMailRenderInput): {
@@ -396,7 +479,9 @@ export function renderResultsMail(input: ResultsMailRenderInput): {
   const textLines: string[] = [];
 
   if (input.preview) {
-    const note = `Toto je náhled výsledkového e-mailu${input.previewFor ? ` pro ${input.previewFor}` : ""}.`;
+    const note =
+      input.previewNote ??
+      `Toto je náhled výsledkového e-mailu${input.previewFor ? ` pro ${input.previewFor}` : ""}.`;
     htmlBlocks.push(
       `<p style="margin:0 0 16px;padding:10px 12px;background:#f7f9f6;font-size:13px;color:#5d6d63">${escapeHtml(note)}</p>`,
     );

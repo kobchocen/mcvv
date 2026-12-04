@@ -5,6 +5,8 @@
  * s `notBefore <= now`. Při zařazení se nastaví na teď + 2 minuty, aby měl rozhodčí
  * v cíli čas opravit překlep čísla, než e-mail odejde.
  */
+import { createHash } from "node:crypto";
+
 import { SIGNATURE } from "@/lib/entries/confirm-mail-render";
 import {
   escapeHtml,
@@ -61,6 +63,69 @@ export function finishMailDispatchBlocked(year: number, testContextActive: boole
 
 export function finishDedupeKey(year: number, runnerId: string): string {
   return `finish:${year}:${runnerId}`;
+}
+
+/** Klíč zkušebního e-mailu adminovi: vždy unikátní (nonce), nikdy se nekryje s ostrým `finish:`. */
+export function finishPreviewDedupeKey(
+  year: number,
+  adminEmail: string,
+  nonce: string,
+): string | null {
+  const normalized = normalizeEmail(adminEmail);
+  if (!normalized) return null;
+  const digest = createHash("sha256").update(`${normalized}:${nonce}`).digest("hex").slice(0, 40);
+  return `finish-preview:${year}:${digest}`;
+}
+
+export type FinishPreviewScenario = "new_pb" | "debut" | "tied" | "slower";
+
+export const FINISH_PREVIEW_SCENARIOS: readonly {
+  value: FinishPreviewScenario;
+  label: string;
+}[] = [
+  { value: "new_pb", label: "Nový osobní rekord (s mezičasy)" },
+  { value: "debut", label: "Premiéra na MCVV (bez PB)" },
+  { value: "slower", label: "Pomalejší než PB" },
+  { value: "tied", label: "Vyrovnaný PB" },
+];
+
+export function isFinishPreviewScenario(value: string): value is FinishPreviewScenario {
+  return FINISH_PREVIEW_SCENARIOS.some((row) => row.value === value);
+}
+
+/**
+ * Zkušební e-mail po doběhu s ukázkovými (fiktivními) daty. Nečte žádná skutečná data
+ * a jde jen adminovi, takže ho smí poslat i za běžícího testovacího režimu. Jediná pojistka
+ * je aktivní testovací kontext (v něm se pošta nezařazuje, viz `mailBlockedInTest`).
+ */
+export function finishPreviewBlockReason(testContextActive: boolean): "test_mode" | null {
+  return testContextActive ? "test_mode" : null;
+}
+
+const SAMPLE_FINISH_SPLITS: readonly FinishSplit[] = [
+  { code: "1", label: "1,3 km", time: 312 },
+  { code: "3", label: "2,7 km", time: 640 },
+];
+
+/** Ukázkový běžec pro zkušební e-mail; `runnerId` je záměrně neexistující. */
+export function sampleFinishMailInput(
+  scenario: FinishPreviewScenario,
+): Pick<FinishMailRenderInput, "runnerName" | "runnerId" | "time" | "splits" | "comparison"> {
+  const base = {
+    runnerName: "Jana Ukázková",
+    runnerId: "ukazka",
+    time: 910,
+  } as const;
+  switch (scenario) {
+    case "debut":
+      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, null) };
+    case "tied":
+      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, 910) };
+    case "slower":
+      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, 880) };
+    default:
+      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, 935) };
+  }
 }
 
 export function isVerifiedEmail(value: FinishMailAccount["emailVerified"]): boolean {
@@ -147,7 +212,14 @@ export type FinishMailRenderInput = {
   site: string;
   unsubscribeUrl: string;
   locale?: string;
+  /** Zkušební e-mail adminovi: v předmětu „[náhled]“ a nahoře v těle upozornění. */
+  preview?: boolean;
+  /** Text upozornění nahoře (výchozí: náhled s ukázkovými daty). */
+  previewNote?: string;
 };
+
+export const FINISH_PREVIEW_NOTE =
+  "Toto je náhled e-mailu po doběhu s ukázkovými (fiktivními) daty. Ostrý e-mail dostane běžec hned po spárování v cíli.";
 
 export function renderFinishMail(input: FinishMailRenderInput): {
   subject: string;
@@ -160,13 +232,23 @@ export function renderFinishMail(input: FinishMailRenderInput): {
   const resultsUrl = onlineResultsUrl(site, locale);
   const profileUrl = runnerProfileUrl(site, locale, input.runnerId);
   const clock = formatRaceTime(input.time);
-  const subject = `Tvůj předběžný čas na MCVV ${input.year}`;
+  const subjectBase = `Tvůj předběžný čas na MCVV ${input.year}`;
+  const subject = input.preview ? `[náhled] ${subjectBase}` : subjectBase;
   const greeting = `Dobrý den, ${input.runnerName},`;
   const intro = `v cíli MCVV ${input.year} máš předběžný (neoficiální) čas ${clock}. Oficiální výsledky se zveřejní později.`;
   const pb = pbCopy(input.comparison, input.time);
   const p = (value: string) => `<p style="margin:0 0 16px">${value}</p>`;
 
-  const htmlBlocks: string[] = [
+  const htmlBlocks: string[] = [];
+  const textLines: string[] = [];
+  if (input.preview) {
+    const note = input.previewNote ?? FINISH_PREVIEW_NOTE;
+    htmlBlocks.push(
+      `<p style="margin:0 0 16px;padding:10px 12px;background:#f7f9f6;font-size:13px;color:#5d6d63">${escapeHtml(note)}</p>`,
+    );
+    textLines.push(note, "");
+  }
+  htmlBlocks.push(
     p(escapeHtml(greeting)),
     p(escapeHtml(intro)),
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#fff6f2;border-left:4px solid #e2531c"><tr><td style="padding:16px 18px">
@@ -174,8 +256,8 @@ export function renderFinishMail(input: FinishMailRenderInput): {
 <p style="margin:0;font-size:28px;line-height:1.2;font-weight:bold;color:#0f2a1c">${escapeHtml(clock)}</p>
 <p style="margin:8px 0 0;font-size:13px;color:#5d6d63">Neoficiální čas z párování v cíli, ještě se může změnit.</p>
 </td></tr></table>`,
-  ];
-  const textLines: string[] = [greeting, "", intro, "", `Předběžný čas z cíle: ${clock}`, ""];
+  );
+  textLines.push(greeting, "", intro, "", `Předběžný čas z cíle: ${clock}`, "");
 
   if (input.splits.length > 0) {
     const th =

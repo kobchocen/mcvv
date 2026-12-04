@@ -10,6 +10,9 @@ import type { BibRange } from "@/lib/race/start-settings";
 import { editionForYear, loadStartSettings } from "@/lib/race/startlist-load";
 import type { StartModel } from "@/lib/race/start-time";
 
+import { loadReserve } from "./onsite-reserve";
+import { reserveForCategory } from "./onsite-reserve-core";
+
 import {
   freeOnsiteBibs,
   onsiteMinLeadMinutes,
@@ -41,6 +44,11 @@ export type OnsiteBibContext = {
   minLeadMinutes: number;
   /** Volná čísla pro kategorii v pořadí návrhu (první = návrh). */
   free: OnsiteBibSuggestion[];
+  /**
+   * Rezervní čísla kategorie (jen ostrý ročník s vygenerovanou rezervou; včetně už použitých).
+   * null = rezerva neexistuje, Pokladna nabízí jako dřív.
+   */
+  reserve: number[] | null;
 };
 
 async function takenBibs(desk: OnsiteDesk): Promise<Set<number>> {
@@ -71,11 +79,14 @@ export async function loadOnsiteBibContext(
   now = new Date(),
 ): Promise<OnsiteBibContext> {
   const year = desk.kind === "test" ? desk.configYear : desk.year;
-  const [settings, taken, edition] = await Promise.all([
+  const [settings, taken, edition, storedReserve] = await Promise.all([
     loadStartSettings(year),
     takenBibs(desk),
     editionForYear(year),
+    // Rezerva jen v ostrém ročníku; test (stínový ročník) ji nepoužívá.
+    desk.kind === "live" ? loadReserve(year) : Promise.resolve(null),
   ]);
+  const reserve = reserveForCategory(storedReserve, categoryId);
   const champions = [settings.champions.men, settings.champions.women];
   const raceDate = desk.kind === "live" ? settings.raceDate : null;
   const minLeadMinutes = onsiteMinLeadMinutes(edition?.onsiteMinLeadMin);
@@ -86,7 +97,9 @@ export async function loadOnsiteBibContext(
     taken: [...taken].sort((a, b) => a - b),
     raceDate: raceDate ? raceDate.toISOString() : null,
     minLeadMinutes,
+    reserve,
     free: freeOnsiteBibs({
+      reserve: reserve ? new Set(reserve) : null,
       model: settings.model,
       categoryId,
       ranges: settings.ranges,

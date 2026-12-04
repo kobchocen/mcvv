@@ -12,6 +12,8 @@ import { withTxRetry } from "@/lib/db/tx-retry";
 import { currentRaceYear } from "@/lib/entries/year";
 import { env } from "@/lib/env";
 import { sendMail } from "@/lib/mail/queue";
+import { loadReserve } from "@/lib/sales/onsite-reserve";
+import { allReserveBibs } from "@/lib/sales/onsite-reserve-core";
 import { publicOnsiteUntilS } from "@/lib/race/start-text";
 import { loadStartSettings } from "@/lib/race/startlist-load";
 import { getSiteSettings, startlistDrawConfirmed } from "@/lib/settings/site";
@@ -54,6 +56,8 @@ export async function assignLateBibs(year: number, id: number): Promise<LateBibR
   const site = await getSiteSettings();
   if (!startlistDrawConfirmed(site, year)) return { published: false, assigned: [], missing: [] };
   const settings = await loadStartSettings(year);
+  // Čísla rezervy pro dohlášky na místě (už vytištěná) pozdní přihlášky nedostanou.
+  const reserved = allReserveBibs(await loadReserve(year));
   const result = await withTxRetry(() =>
     prisma.$transaction(
       async (tx) => {
@@ -79,6 +83,7 @@ export async function assignLateBibs(year: number, id: number): Promise<LateBibR
             }),
           ]);
           const taken = new Set<number>([
+            ...reserved,
             ...lines.map((line) => line.bib!),
             ...[settings.champions.men, settings.champions.women].filter(
               (bib): bib is number => bib != null && bib > 0,

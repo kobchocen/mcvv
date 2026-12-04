@@ -85,6 +85,11 @@ export type OnsiteBibSuggestionInput = {
   raceDate?: Date | null;
   now?: Date;
   minLeadSeconds?: number;
+  /**
+   * Rezervní čísla kategorie (jen ostrý ročník). Je-li zadána (i prázdná), nabízí se výhradně
+   * z ní; null / undefined = rezerva neexistuje, platí dřívější chování.
+   */
+  reserve?: ReadonlySet<number> | null;
 };
 
 export type OnsiteBibSuggestion = { bib: number; series: 1 | 2; outsideCategory: boolean };
@@ -125,6 +130,15 @@ export function freeOnsiteBibs(
   };
   if (limit <= 0) return out;
 
+  if (input.reserve) {
+    // Jen nepoužitá čísla rezervy kategorie, vzestupně (= nejdřívější start první).
+    for (const bib of [...input.reserve].sort((a, b) => a - b)) {
+      const outside = !range || bib < range.bibFrom || bib > range.bibTo;
+      if (free(bib) && push(bib, outside)) return out;
+    }
+    return out;
+  }
+
   if (range) {
     for (let bib = range.bibFrom; bib <= range.bibTo; bib += 1) {
       if (free(bib) && push(bib, false)) return out;
@@ -155,7 +169,13 @@ export type OnsiteBibBlock = "bib_invalid" | "bib_taken" | "bib_champion";
 
 /** Varování – uložit jde jen po výslovném potvrzení pokladní. */
 export type OnsiteBibWarning =
-  "outside_category" | "other_category" | "other_series" | "too_soon" | "started";
+  | "outside_category"
+  | "other_category"
+  | "other_series"
+  | "too_soon"
+  | "started"
+  /** Číslo není v rezervě kategorie – uložit jen po dvojím potvrzení (zadní vrátka). */
+  | "not_reserved";
 
 export type OnsiteBibAssessment =
   | { ok: false; error: OnsiteBibBlock }
@@ -179,6 +199,8 @@ export type OnsiteBibAssessInput = {
   raceDate?: Date | null;
   now?: Date;
   minLeadSeconds?: number;
+  /** Rezerva kategorie (viz `OnsiteBibSuggestionInput.reserve`). */
+  reserve?: ReadonlySet<number> | null;
 };
 
 /**
@@ -211,6 +233,7 @@ export function assessOnsiteBib(bib: number, input: OnsiteBibAssessInput): Onsit
   }
   if (other) warnings.push("other_category");
   else if (range && !inOwn) warnings.push("outside_category");
+  if (input.reserve && !input.reserve.has(bib)) warnings.push("not_reserved");
   if (input.raceDate && input.now) {
     const at = startInstantForBib(model, input.raceDate, bib);
     const lead = (input.minLeadSeconds ?? ONSITE_MIN_LEAD_SECONDS) * 1000;

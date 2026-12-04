@@ -74,6 +74,7 @@ const ONSITE_FIELDS = [
   "bib",
   "bibAuto",
   "bibConfirm",
+  "bibReserveConfirm",
   "runnerId",
   "newRunner",
   "email",

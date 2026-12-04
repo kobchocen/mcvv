@@ -26,6 +26,7 @@ const JANA: StartlistRosterRunner = {
   startTime: "10:15:00",
   categoryName: "D35",
   personalBest: 910,
+  registrationId: 318,
 };
 const PETR: StartlistRosterRunner = {
   runnerId: "19800002",
@@ -34,6 +35,7 @@ const PETR: StartlistRosterRunner = {
   startTime: "10:15:15",
   categoryName: "H35",
   personalBest: null,
+  registrationId: 318,
 };
 const EVA: StartlistRosterRunner = {
   runnerId: "19905001",
@@ -42,6 +44,7 @@ const EVA: StartlistRosterRunner = {
   startTime: "10:17:15",
   categoryName: "D21",
   personalBest: 880,
+  registrationId: 401,
 };
 
 const VERIFIED = new Date("2026-01-01T00:00:00Z");
@@ -126,7 +129,10 @@ test("plans three recipient variants: paired family, unpaired club leader, linke
 test("merges a club leader's own start into the entrant e-mail when they were entered by someone else", () => {
   const plan = planStartlistMails(
     baseInput({
-      roster: [JANA, PETR],
+      roster: [
+        { ...JANA, registrationId: 200 },
+        { ...PETR, registrationId: 100 },
+      ],
       registrations: [
         { email: "klub@example.com", name: "SK Les", runnerIds: [PETR.runnerId] },
         { email: "wife@example.com", name: "Rodina", runnerIds: [JANA.runnerId] },
@@ -326,6 +332,18 @@ test("všechny varianty e-mailu zdraví jen „Ahoj,“ (bez názvu přihlášky
     assert.match(blob, /Nechceš už e-maily z mcvv\.org\?/);
     assert.match(blob, /spravuješ v sekci/);
     assert.match(blob, /Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/);
+    assert.equal(
+      (mail.html.match(/Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/g) ?? [])
+        .length,
+      1,
+    );
+    assert.equal(
+      (mail.text.match(/Tento e-mail ti posíláme, protože jsi na startovní listině MCVV/g) ?? [])
+        .length,
+      1,
+    );
+    assert.match(mail.html, /Odhlásit e-maily jedním kliknutím/);
+    assert.match(mail.html, /Můj účet/);
     assert.match(blob, /Sleduj Velkou Verandu/);
   }
 });
@@ -349,4 +367,88 @@ test("e-mail neobsahuje koridor / vlnu (blok Tvůj start ani tabulka ostatních,
     family.html,
     /<th [^>]*>Jméno<\/th><th [^>]*>Číslo<\/th><th [^>]*>Start<\/th><th [^>]*>Kategorie<\/th><th [^>]*>PB<\/th>/,
   );
+});
+
+test("e-mail výrazně uvádí vyzvednutí startovního čísla v závodní kanceláři pod číslem přihlášky", () => {
+  const plan = planStartlistMails(baseInput());
+
+  const family = renderStartlistMail({
+    year: 2026,
+    draft: plan.toSend.find((d) => d.email === "rodina@example.com")!,
+    site: "https://www.mcvv.org",
+    unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
+  });
+  const familyBlob = `${family.html}\n${family.text}`;
+  assert.match(
+    familyBlob,
+    /Startovní čísla si vyzvedni v závodní kanceláři pod číslem přihlášky 318/,
+  );
+  assert.match(family.html, /background:#fff6f2;border-left:4px solid #e2531c/);
+  assert.match(
+    family.html,
+    /<span style="color:#e2531c;font-weight:bold;font-size:20px;line-height:1.2">318<\/span>/,
+  );
+  assert.doesNotMatch(familyBlob, /přihlášky 401/);
+  // box je hned pod blokem Tvůj start, před tabulkou ostatních
+  const familyStart = family.html.indexOf("Tvůj start");
+  const familyPickup = family.html.indexOf("Startovní čísla si vyzvedni");
+  const familyOthers = family.html.indexOf("Ostatní z tvé přihlášky");
+  assert.ok(familyStart >= 0 && familyPickup > familyStart && familyOthers > familyPickup);
+
+  const club = renderStartlistMail({
+    year: 2026,
+    draft: plan.toSend.find((d) => d.email === "klub@example.com")!,
+    site: "https://www.mcvv.org",
+    unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
+  });
+  const clubBlob = `${club.html}\n${club.text}`;
+  assert.match(
+    clubBlob,
+    /Startovní číslo si vyzvedni v závodní kanceláři pod číslem přihlášky 401/,
+  );
+  const clubTable = club.html.indexOf("Starty běžců z tvé přihlášky");
+  const clubPickup = club.html.indexOf("Startovní číslo si vyzvedni");
+  assert.ok(clubTable >= 0 && clubPickup > clubTable);
+
+  const eva = renderStartlistMail({
+    year: 2026,
+    draft: plan.toSend.find((d) => d.email === "eva@example.com")!,
+    site: "https://www.mcvv.org",
+    unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
+  });
+  assert.match(
+    `${eva.html}\n${eva.text}`,
+    /Startovní číslo si vyzvedni v závodní kanceláři pod číslem přihlášky 401/,
+  );
+});
+
+test("když e-mail pokrývá běžce z více přihlášek, u každého je jeho číslo přihlášky", () => {
+  const plan = planStartlistMails(
+    baseInput({
+      roster: [
+        { ...JANA, registrationId: 200 },
+        { ...PETR, registrationId: 100 },
+      ],
+      registrations: [
+        { email: "klub@example.com", name: "SK Les", runnerIds: [PETR.runnerId] },
+        { email: "wife@example.com", name: "Rodina", runnerIds: [JANA.runnerId] },
+      ],
+      accounts: [account("klub@example.com", { runnerId: JANA.runnerId })],
+    }),
+  );
+  const club = plan.toSend.find((d) => d.email === "klub@example.com")!;
+  const mail = renderStartlistMail({
+    year: 2026,
+    draft: club,
+    site: "https://www.mcvv.org",
+    unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
+  });
+  const blob = `${mail.html}\n${mail.text}`;
+  assert.match(blob, /Startovní číslo si vyzvedni v závodní kanceláři pod číslem přihlášky:/);
+  assert.match(blob, /Jana Nováková — přihláška č\. 200/);
+  assert.match(blob, /Petr Svoboda — přihláška č\. 100/);
+  // pořadí jako ve schématu e-mailu: nejdřív Tvůj start, potom ostatní
+  const janaPos = mail.text.indexOf("Jana Nováková — přihláška č. 200");
+  const petrPos = mail.text.indexOf("Petr Svoboda — přihláška č. 100");
+  assert.ok(janaPos >= 0 && petrPos > janaPos);
 });

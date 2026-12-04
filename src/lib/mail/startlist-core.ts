@@ -29,6 +29,8 @@ export type StartlistRosterRunner = {
   startTime: string;
   categoryName: string;
   personalBest: number | null;
+  /** Číslo přihlášky z /prihlasky („Přihláška č. {id}“). */
+  registrationId: number;
 };
 
 export type StartlistMailRegistration = {
@@ -370,6 +372,54 @@ ${rows}
 </table>`;
 }
 
+function pickupRunners(draft: StartlistMailDraft): StartlistRosterRunner[] {
+  return [...(draft.yourStart ? [draft.yourStart] : []), ...draft.others].filter(
+    (runner) => runner.registrationId > 0,
+  );
+}
+
+function pickupNotice(
+  runners: readonly StartlistRosterRunner[],
+): { html: string; text: string } | null {
+  if (runners.length === 0) return null;
+  const ids = new Set(runners.map((runner) => runner.registrationId));
+  const accent = 'style="color:#e2531c;font-weight:bold;font-size:20px;line-height:1.2"';
+  let bodyHtml: string;
+  let bodyText: string;
+  if (ids.size === 1) {
+    const id = runners[0]!.registrationId;
+    const noun = runners.length === 1 ? "Startovní číslo" : "Startovní čísla";
+    bodyText = `${noun} si vyzvedni v závodní kanceláři pod číslem přihlášky ${id}.`;
+    bodyHtml = `<p style="margin:0;font-size:16px;line-height:1.55;color:#0f2a1c;font-weight:bold">${escapeHtml(noun)} si vyzvedni v závodní kanceláři pod číslem přihlášky <span ${accent}>${id}</span>.</p>`;
+  } else {
+    const intro = "Startovní číslo si vyzvedni v závodní kanceláři pod číslem přihlášky:";
+    const items = runners.map((runner) => `${runner.name} — přihláška č. ${runner.registrationId}`);
+    bodyText = [intro, ...items].join("\n");
+    const itemHtml = runners
+      .map(
+        (runner, index) =>
+          `<p style="margin:${index === 0 ? "8px" : "4px"} 0 0;font-size:16px;line-height:1.55;color:#0f2a1c">${escapeHtml(runner.name)} — přihláška č. <span ${accent}>${runner.registrationId}</span></p>`,
+      )
+      .join("");
+    bodyHtml = `<p style="margin:0;font-size:16px;line-height:1.55;color:#0f2a1c;font-weight:bold">${escapeHtml(intro)}</p>${itemHtml}`;
+  }
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#fff6f2;border-left:4px solid #e2531c"><tr><td style="padding:16px 18px">
+${bodyHtml}
+</td></tr></table>`;
+  return { html, text: bodyText };
+}
+
+function pushPickupNotice(
+  draft: StartlistMailDraft,
+  htmlBlocks: string[],
+  textLines: string[],
+): void {
+  const notice = pickupNotice(pickupRunners(draft));
+  if (!notice) return;
+  htmlBlocks.push(notice.html);
+  textLines.push(notice.text, "");
+}
+
 export type StartlistMailRenderInput = {
   year: number;
   draft: StartlistMailDraft;
@@ -422,6 +472,7 @@ export function renderStartlistMail(input: StartlistMailRenderInput): {
 </td></tr></table>`,
     );
     textLines.push(heading, ...runnerLines(draft.yourStart, site, locale), "");
+    pushPickupNotice(draft, htmlBlocks, textLines);
   }
 
   if (draft.others.length > 0) {
@@ -433,6 +484,9 @@ export function renderStartlistMail(input: StartlistMailRenderInput): {
     textLines.push(heading, "");
     for (const runner of draft.others) {
       textLines.push(...runnerLines(runner, site, locale), "");
+    }
+    if (!draft.yourStart) {
+      pushPickupNotice(draft, htmlBlocks, textLines);
     }
   }
 
@@ -464,24 +518,19 @@ ${p(escapeHtml(body))}
   textLines.push(strava, "", "Těšíme se na tebe!", SIGNATURE, "");
 
   const unsub = input.unsubscribeUrl;
-  const footerHtml = `<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e9e2;font-size:13px;line-height:1.55;color:#5d6d63">
-Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a> přihlášeného běžce.<br>
+  const footerHtml = `Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a> přihlášeného běžce.<br>
 Nechceš už e-maily z mcvv.org? <a href="${escapeHtml(unsub)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.
-</p>`;
-  htmlBlocks.push(footerHtml);
-  textLines.push(
-    "--",
+Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerText = [
     "Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na mcvv.org přihlášeného běžce.",
     `Nechceš už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${unsub}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
-  );
+  ].join("\n");
 
   const subjectBase = draft.yourStart
     ? `Tvůj start na MCVV ${year}`
     : `Startovní listina MCVV ${year}`;
   const subject = input.preview ? `[náhled] ${subjectBase}` : subjectBase;
-  const footer = "Tento e-mail ti posíláme, protože jsi na startovní listině MCVV nebo máš na";
   return {
     subject,
     ...renderBrandedEmail({
@@ -490,8 +539,8 @@ Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(s
       locale,
       htmlBlocks,
       text: textLines.join("\n"),
-      footer,
-      footerSuffix: "přihlášeného běžce.",
+      footerHtml,
+      footerText,
       informal: true,
     }),
   };

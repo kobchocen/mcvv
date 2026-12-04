@@ -104,6 +104,16 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
             >
               {t("emailsLink")}
             </Link>
+            <Link
+              href={{
+                pathname: "/admin/den-zavodu/vysledky/email-po-dobehu",
+                query: { rok: String(state.year) },
+              }}
+              className="ml-3 inline-flex h-10 items-center border border-race-line px-4 font-display text-sm font-semibold text-foreground hover:border-race-accent hover:text-race-accent"
+              data-testid="official-finish-email"
+            >
+              {t("finishEmailLink")}
+            </Link>
           </p>
           {state.testRunId != null ? (
             <p

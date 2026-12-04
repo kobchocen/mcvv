@@ -14,6 +14,12 @@ import {
   resultsDedupeKey,
   resultsMailBlockReason,
   resultsMailDispatchBlocked,
+  resultsPreviewDedupeKey,
+  resultsSamplePreviewBlockReason,
+  RESULTS_SAMPLE_EMAIL,
+  RESULTS_SAMPLE_PREVIEW_NOTE,
+  isResultsPreviewScenario,
+  sampleResultsDraft,
   type ResultsMailAccount,
   type ResultsMailDraft,
   type ResultsMailRunner,
@@ -44,7 +50,7 @@ function runner(
     categoryName,
     time,
     ranks: ranks.get(id)!,
-    splits: id === JANA_ID ? [{ code: "1", label: "M1", time: 430 }] : [],
+    splits: [],
     previousBest,
   };
 }
@@ -165,8 +171,10 @@ test("men and women keep separate rankings; a faster woman is first among women,
   assert.equal(PETR.ranks.sexCount, 2);
   const drafted = plan().toSend.find((row) => row.email === "rodina@example.com")!;
   const rendered = mail(drafted);
-  assert.match(rendered.html, /Pořadí mezi ženami: 1\. z 2/);
-  assert.match(rendered.html, /1\. mezi muži/);
+  const blob = `${rendered.html}\n${rendered.text}`;
+  assert.match(blob, /Pořadí v kategorii D35: 1\. z /);
+  assert.doesNotMatch(blob, /Pořadí mezi ženami|Pořadí mezi muži|mezi muži|mezi ženami/);
+  assert.doesNotMatch(blob, /Mezičas|\bM1\b|\bM2\b/);
   assert.doesNotMatch(rendered.html, /celkově/);
   assert.doesNotMatch(rendered.text, /celkové pořadí/);
   // Jana was faster than Petr, but both are 1st in their sex — never "1. overall".
@@ -209,6 +217,7 @@ test("test year 9026 and an active test context hard-block the results mailing",
 test("footer has one-click unsubscribe, account settings and the Strava club", () => {
   const drafted = plan().toSend[0]!;
   const rendered = mail(drafted);
+  const blob = `${rendered.html}\n${rendered.text}`;
   assert.match(rendered.html, /newsletter\/odhlasit\?t=token/);
   assert.match(rendered.html, /Odhlásit e-maily jedním kliknutím/);
   assert.ok(rendered.html.includes(accountSettingsUrl("https://mcvv.org")));
@@ -217,6 +226,17 @@ test("footer has one-click unsubscribe, account settings and the Strava club", (
   assert.ok(rendered.html.includes(ORGANIZER_STRAVA_CLUB_NAME));
   assert.ok(rendered.text.includes(ORGANIZER_STRAVA_URL));
   assert.ok(rendered.html.includes(officialResultsUrl("https://mcvv.org", 2026)));
+  assert.match(blob, /^Ahoj,$/m);
+  assert.match(blob, /Tento e-mail ti posíláme/);
+  assert.match(blob, /Nechceš už e-maily/);
+  assert.match(blob, /spravuješ v sekci/);
+  assert.match(blob, /Sleduj Velkou Verandu/);
+  assert.doesNotMatch(
+    blob,
+    /Dobrý den|Nechcete|jste dostali|jste na oficiálních|jste přihlásili|spravujete|Sledujte/,
+  );
+  assert.equal(rendered.html.split("Tento e-mail ti posíláme").length - 1, 1);
+  assert.equal(rendered.text.split("Tento e-mail ti posíláme").length - 1, 1);
   const previewed = mail(drafted, true);
   assert.match(previewed.subject, /^\[náhled\] /);
 });
@@ -226,4 +246,69 @@ test("preview picker can target each of the three recipient variants", () => {
   assert.equal(pickResultsPreviewDraft(drafts, "entrant_paired")?.email, "rodina@example.com");
   assert.equal(pickResultsPreviewDraft(drafts, "entrant_unlinked")?.email, "klub@example.com");
   assert.equal(pickResultsPreviewDraft(drafts, "linked")?.email, "eva@example.com");
+});
+
+function sampleMail(scenario: "entrant_paired" | "entrant_unlinked" | "linked") {
+  return renderResultsMail({
+    year: 2026,
+    draft: sampleResultsDraft(scenario),
+    site: "https://www.mcvv.org",
+    unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
+    preview: true,
+    previewNote: RESULTS_SAMPLE_PREVIEW_NOTE,
+  });
+}
+
+test("sample results preview is marked as a test with fictitious data in all three variants", () => {
+  for (const scenario of ["entrant_paired", "entrant_unlinked", "linked"] as const) {
+    const mail = sampleMail(scenario);
+    assert.match(mail.subject, /^\[náhled\] /);
+    assert.match(mail.html, /ukázkovými \(fiktivními\) daty/);
+    assert.match(mail.text, /ukázkovými \(fiktivními\) daty/);
+    assert.ok(sampleResultsDraft(scenario).email.endsWith("@example.invalid"));
+    assert.equal(sampleResultsDraft(scenario).email, RESULTS_SAMPLE_EMAIL);
+  }
+});
+
+test("sample results preview shows the template variants: own result, others, pairing invitation, men and women separately", () => {
+  const paired = sampleMail("entrant_paired");
+  const blob = `${paired.html}\n${paired.text}`;
+  assert.match(paired.html, /Tvůj výsledek/);
+  assert.match(blob, /^Ahoj,$/m);
+  assert.doesNotMatch(blob, /Dobrý den, Jana Ukázková/);
+  assert.match(paired.text, /Pořadí v kategorii D35: 1\. z 3/);
+  assert.doesNotMatch(blob, /Pořadí mezi ženami|Pořadí mezi muži|mezi muži|mezi ženami/);
+  assert.doesNotMatch(blob, /Mezičas|\bM1\b|\bM2\b/);
+  assert.match(paired.text, /novému osobnímu rekordu/);
+  assert.match(paired.html, /Ostatní z tvé přihlášky/);
+  assert.match(paired.html, /Petr Ukázkový/);
+  assert.match(paired.html, /2\. H35/);
+  assert.doesNotMatch(paired.html, /Propoj účet s kartou běžce/);
+
+  const unlinked = sampleMail("entrant_unlinked");
+  assert.doesNotMatch(unlinked.html, /Tvůj výsledek/);
+  assert.match(unlinked.html, /Výsledky běžců z tvé přihlášky/);
+  assert.match(unlinked.html, /Propoj účet s kartou běžce/);
+
+  const linked = sampleMail("linked");
+  assert.match(linked.html, /Tvůj výsledek na MCVV/);
+  assert.doesNotMatch(linked.html, /Ostatní z tvé přihlášky/);
+});
+
+test("sample results preview is allowed in any year and test state except an active test context", () => {
+  assert.equal(resultsSamplePreviewBlockReason(false), null);
+  assert.equal(resultsSamplePreviewBlockReason(true), "test_mode");
+  // ostrá rozesílka zůstává blokovaná jako dřív
+  assert.equal(resultsMailDispatchBlocked(2026, true), true);
+  assert.equal(resultsMailDispatchBlocked(TEST_SHADOW_YEAR, false), true);
+  assert.equal(resultsMailBlockReason(TEST_SHADOW_YEAR), "test_year");
+});
+
+test("preview scenarios are validated and each preview gets a unique dedupe key", () => {
+  assert.ok(isResultsPreviewScenario("linked"));
+  assert.ok(!isResultsPreviewScenario("jana@example.com"));
+  const a = resultsPreviewDedupeKey(2026, "admin@example.com", "n1");
+  const b = resultsPreviewDedupeKey(2026, "admin@example.com", "n2");
+  assert.ok(a && b && a !== b);
+  assert.notEqual(a, resultsDedupeKey(2026, "admin@example.com"));
 });

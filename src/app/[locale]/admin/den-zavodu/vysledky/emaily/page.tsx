@@ -33,6 +33,7 @@ const ERRORS: Record<string, string> = {
   unpublished: "Oficiální výsledky ještě nejsou zveřejněné.",
   no_sample: "Není k dispozici žádný vzorový příjemce pro náhled.",
   invalid_admin_email: "Váš účet nemá platnou e-mailovou adresu pro náhled.",
+  invalid_scenario: "Neznámá varianta náhledu.",
   year: "Neplatný ročník.",
 };
 
@@ -97,6 +98,19 @@ export default async function AdminResultsMailsPage({ params, searchParams }: Pa
             {ERRORS[query.chyba]}
           </p>
         ) : null}
+
+        <p className="mt-4 text-sm">
+          <Link
+            href={{
+              pathname: "/admin/den-zavodu/vysledky/email-po-dobehu",
+              query: { rok: String(year) },
+            }}
+            className="text-race-accent hover:underline"
+            data-testid="results-mail-finish-link"
+          >
+            Zkušební e-mail po doběhu (s cílovým časem) →
+          </Link>
+        </p>
 
         <dl className="mt-8 grid gap-4 sm:grid-cols-2" data-testid="results-mail-counts">
           <CountCard label="Celkem k odeslání" value={preview.totals.toSend} emphasize />
@@ -166,6 +180,16 @@ function flashMessage(query: SearchParams): string | null {
     const created = query.n ?? "0";
     const skipped = query.preskoceno ?? "0";
     return `Do fronty bylo zařazeno ${created} oficiálních výsledkových e-mailů (přeskočeno ${skipped}).`;
+  }
+  if (query.ok === "sample") {
+    const status =
+      query.stav === "sent"
+        ? "odeslán"
+        : query.stav === "failed"
+          ? "se nepodařilo odeslat"
+          : "zařazen do fronty";
+    const to = query.komu ? ` na ${query.komu}` : "";
+    return `Zkušební výsledkový e-mail s ukázkovými daty byl ${status}${to}.`;
   }
   if (query.ok === "preview") {
     const status =

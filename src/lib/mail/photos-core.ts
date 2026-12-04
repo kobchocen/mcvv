@@ -222,7 +222,7 @@ export function renderPhotosMail(input: PhotosMailRenderInput): {
   const runnerUrl = galleryUrl(site, locale, galleryRunnerPath(year, draft.runner.runnerId));
   const resultsUrl = officialResultsUrl(site, year, locale);
   const hasPhotos = draft.runner.photoCount > 0;
-  const greeting = "Dobrý den,";
+  const greeting = "Ahoj,";
   const intro = hasPhotos
     ? `fotogalerie MCVV ${year} je hotová a máme v ní ${photoCountLabel(draft.runner.photoCount)} s tebou.`
     : `fotogalerie MCVV ${year} je hotová. Prohlédni si snímky ze závodu.`;
@@ -280,17 +280,14 @@ export function renderPhotosMail(input: PhotosMailRenderInput): {
   );
 
   const unsub = input.unsubscribeUrl;
-  htmlBlocks.push(`<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e9e2;font-size:13px;line-height:1.55;color:#5d6d63">
-Tento e-mail jste dostali, protože máte účet propojený s kartou běžce na závodě MCVV na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
-Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(unsub)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.
-</p>`);
-  textLines.push(
-    "--",
-    "Tento e-mail jste dostali, protože máte účet propojený s kartou běžce na závodě MCVV na mcvv.org.",
-    `Nechcete už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${unsub}`,
+  const footerHtml = `Tento e-mail ti posíláme, protože máš účet propojený s kartou běžce na závodě MCVV na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
+Nechceš už e-maily z mcvv.org? <a href="${escapeHtml(unsub)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
+Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerText = [
+    "Tento e-mail ti posíláme, protože máš účet propojený s kartou běžce na závodě MCVV na mcvv.org.",
+    `Nechceš už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${unsub}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
-  );
+  ].join("\n");
 
   const subjectBase = hasPhotos
     ? `Tvoje fotky z MCVV ${year}`
@@ -304,8 +301,9 @@ Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(s
       locale,
       htmlBlocks,
       text: textLines.join("\n"),
-      footer:
-        "Tento e-mail jste dostali, protože máte účet propojený s kartou běžce na závodě MCVV na",
+      footerHtml,
+      footerText,
+      informal: true,
     }),
   };
 }

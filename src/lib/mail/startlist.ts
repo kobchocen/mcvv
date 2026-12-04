@@ -181,6 +181,7 @@ async function loadStartlistMailInput(year: number, startlistPublished: boolean)
     startTime: startTimeForBib(settings.model, row.bib),
     categoryName: categoryName.get(row.categoryId) ?? row.categoryId,
     personalBest: bestById.get(row.runnerId) ?? null,
+    registrationId: row.registrationId,
   }));
 
   const activeRegs = registrations.filter((row) => row.status !== ENTRY_STATUS.cancelled);

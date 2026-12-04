@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   enqueueResultsMailsAction,
   enqueueResultsPreviewAction,
+  sendResultsSamplePreviewAction,
 } from "@/lib/admin/results-mail-actions";
 
 export type ResultsMailActionsProps = {
@@ -51,15 +52,53 @@ export function McvvResultsMailActions({
         <p className="text-sm text-race-muted">Nemáte oprávnění zařazovat e-maily do fronty.</p>
       ) : null}
 
+      <form action={sendResultsSamplePreviewAction} className="space-y-3">
+        <input type="hidden" name="year" value={year} />
+        <div>
+          <label htmlFor="results-mail-sample-scenario" className="block text-sm font-medium">
+            Zkušební e-mail s ukázkovými daty na {adminEmail}
+          </label>
+          <p className="mt-1 text-sm text-race-muted">
+            Odešle jeden e-mail jen na vaši adresu s vymyšlenými běžci (Jana, Petr a Eva Ukázkoví).
+            Funguje i dnes, před zveřejněním výsledků, a i při testovacím režimu. Není to ostrá
+            rozesílka a nikdo jiný nic nedostane.
+          </p>
+          <select
+            id="results-mail-sample-scenario"
+            name="scenario"
+            disabled={!canWrite}
+            className="mt-2 h-10 max-w-lg border border-race-line bg-background px-3 text-sm"
+            defaultValue="entrant_paired"
+          >
+            <option value="entrant_paired">
+              Spárovaný přihlašovatel (blok „Tvůj výsledek“ + ostatní z přihlášky)
+            </option>
+            <option value="entrant_unlinked">
+              Nespárovaný přihlašovatel (výsledky z přihlášky + výzva ke spárování)
+            </option>
+            <option value="linked">Spárovaný běžec z cizí přihlášky</option>
+          </select>
+        </div>
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={!canWrite}
+          className="font-display font-semibold"
+          data-testid="results-mail-sample-preview"
+        >
+          Poslat zkušební e-mail (ukázková data)
+        </Button>
+      </form>
+
       <form action={enqueueResultsPreviewAction} className="space-y-3">
         <input type="hidden" name="year" value={year} />
         <div>
           <label htmlFor="results-mail-scenario" className="block text-sm font-medium">
-            Testovací náhled na {adminEmail}
+            Náhled se skutečnými výsledky na {adminEmail}
           </label>
           <p className="mt-1 text-sm text-race-muted">
-            Odešle jeden e-mail na vaši adresu, abyste si ho prohlédli v mailovém klientu. Není to
-            ostrá rozesílka.
+            Odešle jeden e-mail na vaši adresu se skutečnými výsledky vzorového příjemce. Funguje až
+            po zveřejnění oficiálních výsledků. Není to ostrá rozesílka.
           </p>
           <select
             id="results-mail-scenario"
@@ -92,7 +131,7 @@ export function McvvResultsMailActions({
           className="font-display font-semibold"
           data-testid="results-mail-preview"
         >
-          Poslat testovací náhled
+          Poslat náhled se skutečnými výsledky
         </Button>
       </form>
 

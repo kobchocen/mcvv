@@ -114,4 +114,13 @@ test("photo-gallery mail footer has unsubscribe, account settings and the Strava
   assert.ok(rendered.html.includes(ORGANIZER_STRAVA_URL));
   assert.ok(rendered.html.includes(ORGANIZER_STRAVA_CLUB_NAME));
   assert.doesNotMatch(rendered.html, /Propoj účet/);
+  const blob = `${rendered.html}\n${rendered.text}`;
+  assert.match(blob, /^Ahoj,$/m);
+  assert.match(blob, /Tento e-mail ti posíláme/);
+  assert.match(blob, /Nechceš už e-maily/);
+  assert.match(blob, /spravuješ v sekci/);
+  assert.match(blob, /Sleduj Velkou Verandu/);
+  assert.doesNotMatch(blob, /Dobrý den|Nechcete|jste dostali|máte účet|spravujete|Sledujte/);
+  assert.equal(rendered.html.split("Tento e-mail ti posíláme").length - 1, 1);
+  assert.equal(rendered.text.split("Tento e-mail ti posíláme").length - 1, 1);
 });

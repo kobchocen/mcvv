@@ -4557,6 +4557,7 @@
     "intro": "Výsledky se berou z cílových časů (čistý čas od startu podle startovky, pozdní start se neopravuje). Hlavní rozhodčí zkontroluje náhled a potvrdí ho; zveřejnění zapíše výsledky ročníku, přepočítá rekordy a zavře veřejné živé výsledky.",
     "back": "Den závodu",
     "emailsLink": "E-maily oficiálních výsledků",
+    "finishEmailLink": "E-mail po doběhu (zkouška)",
     "windowTitle": "Veřejné živé výsledky",
     "windowIntro": "Automaticky se otevřou v nule závodu a zavřou zveřejněním oficiálních výsledků. Ruční otevření a nouzové zavření se zapisují do auditu.",
     "windowState": {

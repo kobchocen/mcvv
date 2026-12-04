@@ -5,7 +5,11 @@ import { getLocale } from "next-intl/server";
 
 import { requireSection } from "@/lib/admin/access";
 import { writeAudit } from "@/lib/audit/log";
-import { enqueueResultsMails, enqueueResultsPreview } from "@/lib/mail/results";
+import {
+  enqueueResultsMails,
+  enqueueResultsPreview,
+  sendResultsSamplePreview,
+} from "@/lib/mail/results";
 import type { ResultsPreviewScenario } from "@/lib/mail/results-core";
 import { redirect } from "@/i18n/routing";
 
@@ -74,4 +78,21 @@ export async function enqueueResultsPreviewAction(formData: FormData): Promise<v
     komu: result.to,
     vzor: result.scenarioEmail,
   });
+}
+
+/** Zkušební e-mail s ukázkovými daty: funguje i bez zveřejněných výsledků, jde jen adminovi. */
+export async function sendResultsSamplePreviewAction(formData: FormData): Promise<void> {
+  const actor = await requireSection("raceControl.official", "write");
+  const year = yearFrom(formData);
+  if (year == null) return finish(null, { chyba: "year" });
+  const scenario = String(formData.get("scenario") ?? "entrant_paired").trim();
+  const result = await sendResultsSamplePreview({ year, adminEmail: actor.email, scenario });
+  if (!result.ok) return finish(year, { chyba: result.reason });
+  await writeAudit({
+    actor,
+    action: "results.email_sample_previewed",
+    target: `results:${year}`,
+    detail: { to: result.to, scenario: result.scenario, status: result.status },
+  });
+  return finish(year, { ok: "sample", stav: result.status, komu: result.to });
 }

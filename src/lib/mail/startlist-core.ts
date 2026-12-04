@@ -29,6 +29,8 @@ export type StartlistRosterRunner = {
   startTime: string;
   categoryName: string;
   personalBest: number | null;
+  /** Číslo přihlášky z /prihlasky („Přihláška č. {id}“). */
+  registrationId: number;
 };
 
 export type StartlistMailRegistration = {
@@ -370,6 +372,54 @@ ${rows}
 </table>`;
 }
 
+function pickupRunners(draft: StartlistMailDraft): StartlistRosterRunner[] {
+  return [...(draft.yourStart ? [draft.yourStart] : []), ...draft.others].filter(
+    (runner) => runner.registrationId > 0,
+  );
+}
+
+function pickupNotice(
+  runners: readonly StartlistRosterRunner[],
+): { html: string; text: string } | null {
+  if (runners.length === 0) return null;
+  const ids = new Set(runners.map((runner) => runner.registrationId));
+  const accent = 'style="color:#e2531c;font-weight:bold;font-size:20px;line-height:1.2"';
+  let bodyHtml: string;
+  let bodyText: string;
+  if (ids.size === 1) {
+    const id = runners[0]!.registrationId;
+    const noun = runners.length === 1 ? "Startovní číslo" : "Startovní čísla";
+    bodyText = `${noun} si vyzvedni v závodní kanceláři pod číslem přihlášky ${id}.`;
+    bodyHtml = `<p style="margin:0;font-size:16px;line-height:1.55;color:#0f2a1c;font-weight:bold">${escapeHtml(noun)} si vyzvedni v závodní kanceláři pod číslem přihlášky <span ${accent}>${id}</span>.</p>`;
+  } else {
+    const intro = "Startovní číslo si vyzvedni v závodní kanceláři pod číslem přihlášky:";
+    const items = runners.map((runner) => `${runner.name} — přihláška č. ${runner.registrationId}`);
+    bodyText = [intro, ...items].join("\n");
+    const itemHtml = runners
+      .map(
+        (runner, index) =>
+          `<p style="margin:${index === 0 ? "8px" : "4px"} 0 0;font-size:16px;line-height:1.55;color:#0f2a1c">${escapeHtml(runner.name)} — přihláška č. <span ${accent}>${runner.registrationId}</span></p>`,
+      )
+      .join("");
+    bodyHtml = `<p style="margin:0;font-size:16px;line-height:1.55;color:#0f2a1c;font-weight:bold">${escapeHtml(intro)}</p>${itemHtml}`;
+  }
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#fff6f2;border-left:4px solid #e2531c"><tr><td style="padding:16px 18px">
+${bodyHtml}
+</td></tr></table>`;
+  return { html, text: bodyText };
+}
+
+function pushPickupNotice(
+  draft: StartlistMailDraft,
+  htmlBlocks: string[],
+  textLines: string[],
+): void {
+  const notice = pickupNotice(pickupRunners(draft));
+  if (!notice) return;
+  htmlBlocks.push(notice.html);
+  textLines.push(notice.text, "");
+}
+
 export type StartlistMailRenderInput = {
   year: number;
   draft: StartlistMailDraft;
@@ -422,6 +472,7 @@ export function renderStartlistMail(input: StartlistMailRenderInput): {
 </td></tr></table>`,
     );
     textLines.push(heading, ...runnerLines(draft.yourStart, site, locale), "");
+    pushPickupNotice(draft, htmlBlocks, textLines);
   }
 
   if (draft.others.length > 0) {
@@ -433,6 +484,9 @@ export function renderStartlistMail(input: StartlistMailRenderInput): {
     textLines.push(heading, "");
     for (const runner of draft.others) {
       textLines.push(...runnerLines(runner, site, locale), "");
+    }
+    if (!draft.yourStart) {
+      pushPickupNotice(draft, htmlBlocks, textLines);
     }
   }
 

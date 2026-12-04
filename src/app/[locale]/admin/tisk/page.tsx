@@ -5,10 +5,13 @@ import { Button } from "@/components/ui/button";
 import { requireSection } from "@/lib/admin/access";
 import { prisma } from "@/lib/db/client";
 import { type Locale } from "@/i18n/routing";
+import { currentRaceYear } from "@/lib/entries/year";
 import { championBibList } from "@/lib/print/bib-start";
 import { BIB_PARTNER_CATEGORIES, DEFAULT_BATCH } from "@/lib/print/bibs-core";
 import { loadPrintStartList } from "@/lib/print/load-bibs";
-import { formatClock } from "@/lib/race/start-time";
+import { formatClock, startTimeForBib } from "@/lib/race/start-time";
+import { McvvAdminReserveForm } from "@/components/organisms/mcvv-admin-reserve-form";
+import { categoryRunnerCounts, liveTakenBibs, loadReserve } from "@/lib/sales/onsite-reserve";
 
 type PageProps = Readonly<{ params: Promise<{ locale: string }> }>;
 
@@ -38,18 +41,25 @@ export default async function AdminPrintBibsPage({ params }: PageProps) {
   const { locale } = await params;
   setRequestLocale(locale as Locale);
   await requireSection("startlist.print", "read");
-  const [startList, partners] = await Promise.all([
+  const { year: raceYear } = await currentRaceYear();
+  const [startList, partners, reserve, counts, takenBibs] = await Promise.all([
     loadPrintStartList(),
     prisma.sponsor.findMany({
       where: { active: true, category: { in: [...BIB_PARTNER_CATEGORIES] } },
       orderBy: [{ category: "asc" }, { order: "asc" }, { id: "asc" }],
       select: { id: true, name: true },
     }),
+    loadReserve(raceYear),
+    categoryRunnerCounts(raceYear),
+    liveTakenBibs(raceYear),
   ]);
   const { year, settings } = startList;
   const { model } = settings;
   const numbered = startList.rows.length;
   const champions = championBibList(settings.champions).join(", ");
+  const categoryName = new Map(settings.categories.map((category) => [category.id, category.name]));
+  const reserveTotalCount = Object.values(reserve?.bibs ?? {}).flat().length;
+  const countOf = new Map(counts.map((row) => [row.id, row.runners]));
   const batches = Array.from({ length: Math.ceil(numbered / DEFAULT_BATCH) }, (_, index) => ({
     offset: index * DEFAULT_BATCH,
     to: Math.min(numbered, (index + 1) * DEFAULT_BATCH),
@@ -154,6 +164,63 @@ export default async function AdminPrintBibsPage({ params }: PageProps) {
             <ChampionField value={champions} />
             <Button type="submit">Stáhnout PDF</Button>
           </form>
+        </section>
+
+        <section className={`mt-6 ${card}`} data-testid="reserve-section">
+          <h2 className="font-display text-xl font-semibold">Rezervní čísla pro dohlášky</h2>
+          <p className="mt-1 text-sm text-race-muted">
+            Zadejte jen celkový počet. Rozdělí se mezi kategorie úměrně počtu přihlášených (každá
+            kategorie aspoň 1) a čísla se vyberou z volných mezer ve startovce v bloku kategorie
+            nebo vedle něj. Pokladna dohláškám nabízí jen nepoužitá čísla z rezervy své kategorie.
+            Číslo mimo rezervu jde zadat jen dvojím potvrzením. Při změně počtu zůstávají použitá
+            čísla.
+          </p>
+          <McvvAdminReserveForm
+            existingTotal={reserve ? reserve.total : null}
+            defaultTotal={reserve ? reserve.total : 28}
+          />
+          {reserve && reserveTotalCount > 0 ? (
+            <>
+              <table className="mt-4 w-full max-w-2xl text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wide text-race-dim">
+                    <th className="py-1">Kategorie</th>
+                    <th className="py-1">Přihlášených</th>
+                    <th className="py-1">Rezervní čísla (start)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(reserve.bibs)
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([id, bibs]) => (
+                      <tr key={id} className="border-t border-race-line/40">
+                        <td className="py-1">{categoryName.get(id) ?? id}</td>
+                        <td className="py-1 tabular-nums">{countOf.get(id) ?? 0}</td>
+                        <td className="py-1">
+                          {bibs.map((bib) => (
+                            <span key={bib} className="mr-3 tabular-nums">
+                              <strong>{bib}</strong>{" "}
+                              <span className="text-race-dim">
+                                ({startTimeForBib(model, bib)}
+                                {takenBibs.has(bib) ? ", použité" : ""})
+                              </span>
+                            </span>
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              <p className="mt-4">
+                <a
+                  href={`${ACTION}?mode=blank&reserve=1`}
+                  className="font-medium text-race-accent underline-offset-2 hover:underline"
+                >
+                  Stáhnout PDF rezervních čísel ({reserveTotalCount})
+                </a>
+              </p>
+            </>
+          ) : null}
         </section>
 
         <section className={`mt-6 ${card}`}>

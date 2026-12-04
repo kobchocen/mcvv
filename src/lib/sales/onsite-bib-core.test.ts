@@ -342,3 +342,45 @@ describe("A5: assessOnsiteBib (UI and server)", () => {
     }
   });
 });
+
+describe("rezerva čísel v Pokladně", () => {
+  const reserve = new Set([303, 305]);
+  const ctx = { ...base, categoryId: "A", reserve };
+
+  it("nabízí jen nepoužitá čísla rezervy své kategorie", () => {
+    const free = freeOnsiteBibs({ ...ctx, taken: new Set([301, 303]) }, 8);
+    assert.deepEqual(
+      free.map((row) => row.bib),
+      [305],
+    );
+    assert.deepEqual(suggestOnsiteBib({ ...ctx, taken: new Set() }), {
+      bib: 303,
+      series: 1,
+      outsideCategory: false,
+    });
+  });
+
+  it("vyčerpaná rezerva = žádný návrh (ne číslo mimo rezervu)", () => {
+    assert.equal(suggestOnsiteBib({ ...ctx, taken: new Set([303, 305]) }), null);
+    assert.equal(suggestOnsiteBib({ ...ctx, reserve: new Set(), taken: new Set() }), null);
+  });
+
+  it("číslo mimo rezervu má varování not_reserved, číslo z rezervy ne", () => {
+    const outside = assessOnsiteBib(302, { ...ctx, taken: new Set() });
+    assert.ok(outside.ok && outside.warnings.includes("not_reserved"));
+    const inside = assessOnsiteBib(303, { ...ctx, taken: new Set() });
+    assert.ok(inside.ok && !inside.warnings.includes("not_reserved"));
+  });
+
+  it("obsazené číslo z rezervy je pořád tvrdá chyba", () => {
+    const taken = assessOnsiteBib(303, { ...ctx, taken: new Set([303]) });
+    assert.deepEqual(taken, { ok: false, error: "bib_taken" });
+  });
+
+  it("bez rezervy (null / test) se chová jako dřív, bez not_reserved", () => {
+    const none = assessOnsiteBib(302, { ...base, categoryId: "A", taken: new Set() });
+    assert.ok(none.ok && !none.warnings.includes("not_reserved"));
+    const s = suggestOnsiteBib({ ...base, categoryId: "A", taken: new Set([301]), reserve: null });
+    assert.equal(s?.bib, 302);
+  });
+});

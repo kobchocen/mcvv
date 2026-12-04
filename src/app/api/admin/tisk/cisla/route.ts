@@ -31,6 +31,12 @@ export async function GET(request: Request): Promise<Response> {
     loadCourseProfileData(),
   ]);
   const { year, cards } = await loadBibCards(params, logos.length);
+  if (params.reserve && cards.length === 0) {
+    return new Response("Rezerva čísel zatím není vygenerovaná", {
+      status: 404,
+      headers: NO_STORE,
+    });
+  }
   const [yearBadge, artwork] = await Promise.all([
     loadYearBadge(year),
     prepareBibArtwork(cards, year, profile),

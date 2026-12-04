@@ -156,6 +156,8 @@ export type AuditAction =
   // `<bezec>.bib` / `.locked`). Skupiny startu nahradil spec. start „spolu s“ (Q225) – starší
   // záznamy `startlist.group_created` / `group_deleted` v logu zůstávají jen pro historii.
   | "startlist.bib_set"
+  // Rezervní čísla pro dohlášky na místě (vygenerování / změna počtu), cíl `startlist:<rok>`.
+  | "startlist.reserve_set"
   | "startlist.bibs_swapped"
   | "startlist.lock_changed"
   | "startlist.proposal_applied"

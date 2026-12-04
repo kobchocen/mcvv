@@ -308,3 +308,17 @@ describe("parseBibList / parseBibPrintParams", () => {
     assert.equal(parseBibPrintParams(new URLSearchParams("limit=0")), null);
   });
 });
+
+describe("parseBibPrintParams – rezerva pro dohlášky", () => {
+  it("mode=blank&reserve=1 je platný bez seznamu čísel, čísla doplní server", () => {
+    const req = parseBibPrintParams(new URLSearchParams("mode=blank&reserve=1"));
+    assert.equal(req?.mode, "blank");
+    assert.equal(req?.reserve, true);
+    assert.deepEqual(req?.bibs, []);
+  });
+
+  it("reserve=1 mimo mode=blank se ignoruje a prázdný výběr zůstává neplatný", () => {
+    assert.equal(parseBibPrintParams(new URLSearchParams("mode=selected&reserve=1")), null);
+    assert.equal(parseBibPrintParams(new URLSearchParams("mode=blank")), null);
+  });
+});

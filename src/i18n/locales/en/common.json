@@ -4361,7 +4361,7 @@
     "punch": "FINISH",
     "watchHint": "Tap the moment a runner crosses the finish line (Space or Enter work too). Two runners = two taps. Delete an extra tap in the list.",
     "bibOk": "Record bib",
-    "bibsHint": "Enter bibs exactly in finishing order. Click a bib in the queue or use the ✎ button to correct it (other times stay in place). Use – for an unreadable bib.",
+    "bibsHint": "Enter bibs exactly in finishing order. Click a bib in the queue or use the ✎ button to correct it (other times stay in place). Use + for an unreadable bib.",
     "bibSaved": "Bib {bib} recorded",
     "recent": "Latest entries",
     "delete": "Delete",

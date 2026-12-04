@@ -62,10 +62,13 @@ import {
 import { stationCode } from "@/lib/live/finish-layout";
 import type { FinishSummary } from "@/lib/live/finish-summary";
 import {
+  appendFinishBibScan,
   DELETE_LAST_ARM_MS,
   FINISH_BIB_INPUT_ID,
+  FINISH_SCAN_IDLE_MS,
   finishBibKeyAction,
   isFinishBlankBibKey,
+  parseFinishBibQr,
   shouldRefocusBibInput,
   formatFinishClock,
   sanitizeFinishBibInput,
@@ -179,6 +182,8 @@ export function McvvFinishClient({
   /** PC (≥ 1024 px, myš/trackpad): široké rozložení, pole čísla a fyzická klávesnice. */
   const desktop = useFinishDesktopLayout();
   const inputRef = useRef<HTMLInputElement>(null);
+  const scanRef = useRef("");
+  const scanTimerRef = useRef<number | undefined>(undefined);
   /** Fronta časů ze Stopek (párování pořadím ze serveru) pro stanici Čísla. */
   const [pairing, setPairing] = useState<PairingRow[] | null>(null);
   const pairingRef = useRef<PairingRow[] | null>(null);
@@ -485,9 +490,27 @@ export function McvvFinishClient({
       (r) => r.kind === "bib" && r.bib === bib && r.state !== "deleted" && r.state !== "rejected",
     ) || (pairingRef.current ?? []).some((row) => row.bib === bib);
 
+  const noteScanKey = (key: string) => {
+    if (key === "Escape") {
+      scanRef.current = "";
+      if (scanTimerRef.current !== undefined) window.clearTimeout(scanTimerRef.current);
+      return;
+    }
+    const next = appendFinishBibScan(scanRef.current, key);
+    if (next === scanRef.current) return;
+    scanRef.current = next;
+    if (scanTimerRef.current !== undefined) window.clearTimeout(scanTimerRef.current);
+    scanTimerRef.current = window.setTimeout(() => {
+      scanRef.current = "";
+    }, FINISH_SCAN_IDLE_MS);
+  };
+
   const submitBib = (value?: number | null) => {
     const at = stampNow(offsetRef.current);
-    const bib = value !== undefined ? value : Number(input);
+    const scanned = value === undefined ? parseFinishBibQr(scanRef.current) : null;
+    scanRef.current = "";
+    if (scanTimerRef.current !== undefined) window.clearTimeout(scanTimerRef.current);
+    const bib = value !== undefined ? value : scanned !== null ? Number(scanned) : Number(input);
     setInput("");
     inputRef.current?.focus();
     if (bib !== null && (!Number.isInteger(bib) || bib < 1 || bib > 999)) return;
@@ -627,6 +650,7 @@ export function McvvFinishClient({
   useEffect(() => {
     if (kind !== "bibs") return;
     const onKey = (event: KeyboardEvent) => {
+      noteScanKey(event.key);
       const action = finishBibKeyAction(event);
       if (action === "ignore") return;
       event.preventDefault();
@@ -994,10 +1018,20 @@ export function McvvFinishClient({
                 spellCheck={false}
                 autoFocus
                 value={input}
-                onChange={(event) => setInput(typedFinishBib(event.target.value))}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  const fromQr = parseFinishBibQr(raw);
+                  if (fromQr) {
+                    scanRef.current = raw;
+                    setInput(fromQr);
+                    return;
+                  }
+                  setInput(typedFinishBib(raw));
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
                     event.preventDefault();
+                    scanRef.current = "";
                     setInput("");
                   } else if (event.key === "Delete" && input === "") {
                     event.preventDefault();
@@ -1028,7 +1062,7 @@ export function McvvFinishClient({
                   onClick={() => submitBib(null)}
                   className="h-16 rounded-lg border border-race-line/60 bg-race-surface font-display text-xl font-semibold text-foreground hover:bg-race-accent/10 dark:text-white"
                 >
-                  {t("blankBib")} <span className="text-sm text-race-muted">–</span>
+                  {t("blankBib")} <span className="text-sm text-race-muted">+</span>
                 </button>
                 <button
                   type="submit"
@@ -1044,7 +1078,7 @@ export function McvvFinishClient({
             <p className="text-sm text-race-muted" data-testid="finish-shortcuts">
               <Kbd>0–9</Kbd> {t("shortcutDigits")} · <Kbd>Enter</Kbd> {t("shortcutSubmit")} ·{" "}
               <Kbd>Backspace</Kbd> {t("shortcutBackspace")} · <Kbd>Esc</Kbd> {t("shortcutClear")} ·{" "}
-              <Kbd>–</Kbd> {t("shortcutBlank")} · <Kbd>Delete</Kbd> 2× {t("shortcutDeleteLast")}
+              <Kbd>+</Kbd> {t("shortcutBlank")} · <Kbd>Delete</Kbd> 2× {t("shortcutDeleteLast")}
             </p>
             <p className="text-sm text-race-muted">{t("bibsHint")}</p>
           </section>

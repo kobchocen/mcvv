@@ -4361,7 +4361,7 @@
     "punch": "CÍL",
     "watchHint": "Klikněte v okamžiku, kdy běžec protne cílovou čáru (i mezerník nebo Enter). Dva běžci = dva kliky. Přebytečný klik smažte v seznamu.",
     "bibOk": "Zapsat číslo",
-    "bibsHint": "Opisujte čísla přesně v pořadí doběhu. Číslo ve frontě opravíte kliknutím nebo tlačítkem ✎ (časy ostatních se neposunou). Nečitelné číslo zapište klávesou –.",
+    "bibsHint": "Opisujte čísla přesně v pořadí doběhu. Číslo ve frontě opravíte kliknutím nebo tlačítkem ✎ (časy ostatních se neposunou). Nečitelné číslo zapište klávesou +.",
     "bibSaved": "Číslo {bib} zapsáno",
     "recent": "Poslední zápisy",
     "delete": "Smazat",

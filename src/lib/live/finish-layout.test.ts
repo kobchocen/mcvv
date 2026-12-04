@@ -10,6 +10,8 @@ import {
   finishBibKeyAction,
   isFinishBlankBibKey,
   formatFinishClock,
+  parseFinishBibQr,
+  appendFinishBibScan,
   sanitizeFinishBibInput,
   typedFinishBib,
 } from "./finish-layout";
@@ -43,19 +45,23 @@ describe("finish stations on a PC keyboard", () => {
     assert.equal(finishBibKeyAction({ key: "5", target: { tagName: "BUTTON" } }), "edit");
   });
 
-  it("minus / numpad subtract records a blank bib, but not while an input is focused", () => {
+  it("plus on the main keyboard and numpad records a blank bib, but not while an input is focused", () => {
     const body = { tagName: "BODY" };
-    assert.equal(isFinishBlankBibKey({ key: "-" }), true);
-    assert.equal(isFinishBlankBibKey({ key: "Subtract", code: "NumpadSubtract" }), true);
-    assert.equal(isFinishBlankBibKey({ key: "-", code: "Minus" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "+" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "+", code: "NumpadAdd" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "+", code: "Equal" }), true);
+    assert.equal(isFinishBlankBibKey({ key: "-" }), false);
+    assert.equal(isFinishBlankBibKey({ key: "Subtract", code: "NumpadSubtract" }), false);
+    assert.equal(isFinishBlankBibKey({ key: "-", code: "Minus" }), false);
     assert.equal(isFinishBlankBibKey({ key: "0" }), false);
-    assert.equal(finishBibKeyAction({ key: "-", target: body }), "blank");
-    assert.equal(finishBibKeyAction({ key: "-", code: "NumpadSubtract", target: body }), "blank");
+    assert.equal(finishBibKeyAction({ key: "+", target: body }), "blank");
+    assert.equal(finishBibKeyAction({ key: "+", code: "NumpadAdd", target: body }), "blank");
+    assert.equal(finishBibKeyAction({ key: "-", target: body }), "ignore");
     assert.equal(
-      finishBibKeyAction({ key: "-", target: { id: FINISH_BIB_INPUT_ID, tagName: "INPUT" } }),
+      finishBibKeyAction({ key: "+", target: { id: FINISH_BIB_INPUT_ID, tagName: "INPUT" } }),
       "ignore",
     );
-    assert.equal(finishBibKeyAction({ key: "-", target: { tagName: "INPUT" } }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "+", target: { tagName: "INPUT" } }), "ignore");
     assert.equal(finishBibKeyAction({ key: "Delete", target: { tagName: "INPUT" } }), "ignore");
     assert.equal(
       finishBibKeyAction({ key: "Backspace", target: { tagName: "TEXTAREA" } }),
@@ -65,6 +71,8 @@ describe("finish stations on a PC keyboard", () => {
 
   it("shows both new shortcuts and inline queue editing in the Čísla UI", () => {
     assert.match(source, /shortcutBlank/);
+    assert.match(source, /<Kbd>\+<\/Kbd> \{t\("shortcutBlank"\)\}/);
+    assert.doesNotMatch(source, /<Kbd>–<\/Kbd> \{t\("shortcutBlank"\)\}/);
     assert.match(source, /Delete<\/Kbd> 2× \{t\("shortcutDeleteLast"\)\}/);
     assert.match(source, /EditableFinishBib/);
     assert.match(source, /submitBib\(null\)/);
@@ -80,6 +88,27 @@ describe("finish stations on a PC keyboard", () => {
     assert.equal(typedFinishBib("0a1234"), "123");
     assert.equal(typedFinishBib("9876"), "987");
     assert.equal(typedFinishBib("007"), "7");
+  });
+
+  it("QR payload MCVV2026-173 yields bib 173 and hyphen does not add a blank bib", () => {
+    const body = { tagName: "BODY" };
+    assert.equal(parseFinishBibQr("MCVV2026-173"), "173");
+    assert.equal(parseFinishBibQr("mcvv2026-1"), "1");
+    assert.equal(parseFinishBibQr("MCVV2026-173\n"), "173");
+    assert.equal(parseFinishBibQr("MCVV2026-007"), "7");
+    assert.equal(parseFinishBibQr("173"), null);
+    assert.equal(parseFinishBibQr("MCVV2026-"), null);
+    assert.equal(typedFinishBib("MCVV2026-173"), "173");
+    assert.equal(typedFinishBib("MCVV2026-007"), "7");
+    assert.equal(finishBibKeyAction({ key: "-", target: body }), "ignore");
+    assert.equal(finishBibKeyAction({ key: "Enter", target: body }), "submit");
+    const scanned = "MCVV2026-173"
+      .split("")
+      .reduce((buf, key) => appendFinishBibScan(buf, key), "");
+    assert.equal(scanned, "MCVV2026-173");
+    assert.equal(parseFinishBibQr(scanned), "173");
+    assert.equal(appendFinishBibScan("MCVV2026-173", "+"), "MCVV2026-173");
+    assert.equal(appendFinishBibScan("MCVV2026-173", "Enter"), "MCVV2026-173");
   });
 
   it("PC layout: autofocused big bib field next to one reversed queue (no recent list)", () => {
@@ -112,7 +141,7 @@ describe("finish stations on a PC keyboard", () => {
     assert.match(source, /data-testid="finish-bib-display"[\s\S]{0,220}h-12/);
     assert.match(source, /data-testid="finish-keypad"[\s\S]{0,400}h-11/);
     assert.match(source, /data-testid="finish-bib-blank"[\s\S]{0,220}h-11/);
-    assert.match(source, /data-testid="finish-bib-input"[\s\S]{0,1200}h-28/);
+    assert.match(source, /data-testid="finish-bib-input"[\s\S]{0,1800}h-28/);
     assert.match(source, /data-testid="finish-bib-clear"[\s\S]{0,260}h-16/);
   });
 

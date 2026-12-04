@@ -28,8 +28,8 @@ export function McvvFinishMailActions({
             Zkušební e-mail po doběhu na {adminEmail}
           </label>
           <p className="mt-1 text-sm text-race-muted">
-            Odešle jeden e-mail jen na vaši adresu. Běžec Jana Ukázková, předběžný čas 15:10 a
-            mezičasy 1,3 km a 2,7 km. Vyberte, jaké srovnání s osobním rekordem v e-mailu má být.
+            Odešle jeden e-mail jen na vaši adresu s ukázkovým předběžným časem 15:10. Vyberte, jaké
+            srovnání s osobním rekordem v e-mailu má být.
           </p>
           <select
             id="finish-mail-scenario"

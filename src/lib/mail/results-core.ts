@@ -15,7 +15,6 @@ import type { MailKind } from "@/lib/mail/queue-core";
 import { normalizeEmail } from "@/lib/newsletter/core";
 import {
   comparePersonalBest,
-  sexRankLabel,
   type PersonalBestComparison,
   type ResultRanks,
 } from "@/lib/runner/ranks";
@@ -318,10 +317,7 @@ const SAMPLE_JANA: ResultsMailRunner = {
   categoryName: "D35",
   time: 890,
   ranks: { sex: "F", sexRank: 2, sexCount: 8, categoryRank: 1, categoryCount: 3 },
-  splits: [
-    { code: "1", label: "M1", time: 312 },
-    { code: "3", label: "M2", time: 640 },
-  ],
+  splits: [],
   previousBest: 910,
 };
 const SAMPLE_PETR: ResultsMailRunner = {
@@ -405,7 +401,6 @@ function resultFacts(runner: ResultsMailRunner): string[] {
   const { ranks } = runner;
   return [
     `Oficiální čas: ${formatRaceTime(runner.time)}`,
-    `Pořadí ${sexRankLabel(ranks.sex)}: ${ranks.sexRank}. z ${ranks.sexCount}`,
     `Pořadí v kategorii ${runner.categoryName}: ${ranks.categoryRank}. z ${ranks.categoryCount}`,
   ];
 }
@@ -415,14 +410,8 @@ function resultHtml(runner: ResultsMailRunner, site: string, locale: string): st
   const facts = resultFacts(runner)
     .map((line) => `<p style="margin:0 0 4px;font-size:15px;color:#0f2a1c">${escapeHtml(line)}</p>`)
     .join("");
-  const splits =
-    runner.splits.length > 0
-      ? `<p style="margin:8px 0 0;font-size:14px;color:#5d6d63">${escapeHtml(
-          runner.splits.map((split) => `${split.label}: ${formatRaceTime(split.time)}`).join(" · "),
-        )}</p>`
-      : "";
   const comparison = comparePersonalBest(runner.time, runner.previousBest);
-  return `${facts}${splits}<p style="margin:10px 0 0;font-size:14px">${escapeHtml(pbCopy(comparison, runner.time))}</p>
+  return `${facts}<p style="margin:10px 0 0;font-size:14px">${escapeHtml(pbCopy(comparison, runner.time))}</p>
 <p style="margin:10px 0 0;font-size:14px"><a href="${profile}" style="color:#e2531c;font-weight:bold">Profil běžce</a></p>`;
 }
 
@@ -436,13 +425,12 @@ function othersTable(runners: readonly ResultsMailRunner[], site: string, locale
       return `<tr>
 <td ${td}><a href="${href}" style="color:#0f2a1c;font-weight:bold;text-decoration:none">${escapeHtml(runner.name)}</a></td>
 <td ${td}>${escapeHtml(formatRaceTime(runner.time))}</td>
-<td ${td}>${runner.ranks.sexRank}. ${escapeHtml(sexRankLabel(runner.ranks.sex))}</td>
 <td ${td}>${runner.ranks.categoryRank}. ${escapeHtml(runner.categoryName)}</td>
 </tr>`;
     })
     .join("");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">
-<tr><th ${th}>Jméno</th><th ${th}>Čas</th><th ${th}>Pořadí</th><th ${th}>Kategorie</th></tr>
+<tr><th ${th}>Jméno</th><th ${th}>Čas</th><th ${th}>Kategorie</th></tr>
 ${rows}
 </table>`;
 }
@@ -469,8 +457,7 @@ export function renderResultsMail(input: ResultsMailRenderInput): {
   const settingsUrl = accountSettingsUrl(site, locale);
   const resultsUrl = officialResultsUrl(site, input.year, locale);
   const { draft, year } = input;
-  const greetingName = draft.registrationName?.trim() || null;
-  const greeting = greetingName ? `Dobrý den, ${greetingName},` : "Dobrý den,";
+  const greeting = "Ahoj,";
   const intro = draft.yourResult
     ? `posíláme ti oficiální výsledky MCVV ${year} – tvůj výsledek a další podrobnosti.`
     : `posíláme ti oficiální výsledky běžců z tvé přihlášky na MCVV ${year}.`;
@@ -563,12 +550,12 @@ ${p(escapeHtml(body))}
     "",
   );
 
-  const footerHtml = `Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
-Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerHtml = `Tento e-mail ti posíláme, protože jsi na oficiálních výsledcích MCVV nebo máš na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a> přihlášeného běžce.<br>
+Nechceš už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
+Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
   const footerText = [
-    "Tento e-mail jste dostali, protože jste na oficiálních výsledcích MCVV nebo jste přihlásili běžce na mcvv.org.",
-    `Nechcete už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
+    "Tento e-mail ti posíláme, protože jsi na oficiálních výsledcích MCVV nebo máš na mcvv.org přihlášeného běžce.",
+    `Nechceš už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
   ].join("\n");
 
@@ -586,6 +573,7 @@ Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(s
       text: textLines.join("\n"),
       footerHtml,
       footerText,
+      informal: true,
     }),
   };
 }

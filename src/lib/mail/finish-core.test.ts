@@ -49,10 +49,6 @@ function sampleMail(
     runnerName: "Jana Nováková",
     runnerId: "19800001",
     time: 910,
-    splits: [
-      { code: "1", label: "1,3 km", time: 312 },
-      { code: "3", label: "2,7 km", time: 640 },
-    ],
     comparison: { kind: "new_pb", previous: 920 },
     site: "https://www.mcvv.org",
     unsubscribeUrl: "https://www.mcvv.org/cs/newsletter/odhlasit?token=abc",
@@ -128,19 +124,27 @@ test("personal-best comparison covers a new PB, a slower time and a debut", () =
   assert.deepEqual(comparePersonalBest(920, 920), { kind: "tied", previous: 920 });
 });
 
-test("rendered e-mail includes the preliminary time, splits, PB, unsubscribe and Strava club", () => {
+test("rendered e-mail includes the preliminary time, PB, informal greeting and footer, unsubscribe and Strava club", () => {
   const mail = sampleMail();
   const blob = `${mail.subject}\n${mail.html}\n${mail.text}`;
   assert.equal(mail.subject, "Tvůj předběžný čas na MCVV 2026");
+  assert.match(blob, /^Ahoj,$/m);
+  assert.doesNotMatch(blob, /Dobrý den|Jana Nováková/);
   assert.match(blob, /předběžný \(neoficiální\) čas 15:10/);
-  assert.match(blob, /1,3 km/);
-  assert.match(blob, /5:12/);
+  assert.doesNotMatch(blob, /Mezičasy|1,3 km|2,7 km/);
   assert.match(blob, /novému osobnímu rekordu/);
   assert.match(blob, /15:20/);
   assert.match(blob, /\/cs\/vysledky\/online/);
   assert.match(blob, /\/cs\/bezec\/19800001/);
   assert.match(blob, /newsletter\/odhlasit\?token=abc/);
   assert.match(blob, /\/cs\/ucet/);
+  assert.match(blob, /Tento e-mail ti posíláme/);
+  assert.match(blob, /Nechceš už e-maily/);
+  assert.match(blob, /spravuješ v sekci/);
+  assert.match(blob, /Sleduj Velkou Verandu/);
+  assert.doesNotMatch(blob, /Nechcete|jste dostali|máte na mcvv|váš předběžný|spravujete|Sledujte/);
+  assert.equal(mail.html.split("Tento e-mail ti posíláme").length - 1, 1);
+  assert.equal(mail.text.split("Tento e-mail ti posíláme").length - 1, 1);
   assert.ok(blob.includes(ORGANIZER_STRAVA_URL));
   assert.match(
     blob,
@@ -155,9 +159,8 @@ test("slower and debut copy appear only for the matching comparison", () => {
   assert.match(`${slower.html}\n${slower.text}`, /o 0:10 pomalejší/);
   assert.doesNotMatch(`${slower.html}\n${slower.text}`, /premiéra/);
 
-  const debut = sampleMail({ comparison: { kind: "debut" }, splits: [] });
+  const debut = sampleMail({ comparison: { kind: "debut" } });
   assert.match(`${debut.html}\n${debut.text}`, /premiéra na MCVV/);
-  assert.doesNotMatch(`${debut.html}\n${debut.text}`, /Mezičasy/);
   assert.doesNotMatch(`${debut.html}\n${debut.text}`, /osobnímu rekordu/);
 });
 
@@ -194,10 +197,9 @@ test("finish preview covers every personal-best scenario of the template", () =>
   assert.match(blobs.slower, /pomalejší/);
   assert.match(blobs.tied, /Vyrovnal jsi/);
   for (const blob of Object.values(blobs)) {
-    assert.match(blob, /Jana Ukázková/);
+    assert.match(blob, /^Ahoj,$/m);
     assert.match(blob, /15:10/);
-    assert.match(blob, /1,3 km/);
-    assert.match(blob, /2,7 km/);
+    assert.doesNotMatch(blob, /Jana Ukázková|Mezičasy|1,3 km|2,7 km/);
   }
   assert.ok(isFinishPreviewScenario("debut"));
   assert.ok(!isFinishPreviewScenario("entrant_paired"));

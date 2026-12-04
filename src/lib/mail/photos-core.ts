@@ -222,7 +222,7 @@ export function renderPhotosMail(input: PhotosMailRenderInput): {
   const runnerUrl = galleryUrl(site, locale, galleryRunnerPath(year, draft.runner.runnerId));
   const resultsUrl = officialResultsUrl(site, year, locale);
   const hasPhotos = draft.runner.photoCount > 0;
-  const greeting = "Dobrý den,";
+  const greeting = "Ahoj,";
   const intro = hasPhotos
     ? `fotogalerie MCVV ${year} je hotová a máme v ní ${photoCountLabel(draft.runner.photoCount)} s tebou.`
     : `fotogalerie MCVV ${year} je hotová. Prohlédni si snímky ze závodu.`;
@@ -280,12 +280,12 @@ export function renderPhotosMail(input: PhotosMailRenderInput): {
   );
 
   const unsub = input.unsubscribeUrl;
-  const footerHtml = `Tento e-mail jste dostali, protože máte účet propojený s kartou běžce na závodě MCVV na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
-Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(unsub)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerHtml = `Tento e-mail ti posíláme, protože máš účet propojený s kartou běžce na závodě MCVV na <a href="${escapeHtml(site)}" style="color:#5d6d63">mcvv.org</a>.<br>
+Nechceš už e-maily z mcvv.org? <a href="${escapeHtml(unsub)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
+Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
   const footerText = [
-    "Tento e-mail jste dostali, protože máte účet propojený s kartou běžce na závodě MCVV na mcvv.org.",
-    `Nechcete už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${unsub}`,
+    "Tento e-mail ti posíláme, protože máš účet propojený s kartou běžce na závodě MCVV na mcvv.org.",
+    `Nechceš už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${unsub}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
   ].join("\n");
 
@@ -303,6 +303,7 @@ Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(s
       text: textLines.join("\n"),
       footerHtml,
       footerText,
+      informal: true,
     }),
   };
 }

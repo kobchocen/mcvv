@@ -50,7 +50,7 @@ function runner(
     categoryName,
     time,
     ranks: ranks.get(id)!,
-    splits: id === JANA_ID ? [{ code: "1", label: "M1", time: 430 }] : [],
+    splits: [],
     previousBest,
   };
 }
@@ -171,8 +171,10 @@ test("men and women keep separate rankings; a faster woman is first among women,
   assert.equal(PETR.ranks.sexCount, 2);
   const drafted = plan().toSend.find((row) => row.email === "rodina@example.com")!;
   const rendered = mail(drafted);
-  assert.match(rendered.html, /Pořadí mezi ženami: 1\. z 2/);
-  assert.match(rendered.html, /1\. mezi muži/);
+  const blob = `${rendered.html}\n${rendered.text}`;
+  assert.match(blob, /Pořadí v kategorii D35: 1\. z /);
+  assert.doesNotMatch(blob, /Pořadí mezi ženami|Pořadí mezi muži|mezi muži|mezi ženami/);
+  assert.doesNotMatch(blob, /Mezičas|\bM1\b|\bM2\b/);
   assert.doesNotMatch(rendered.html, /celkově/);
   assert.doesNotMatch(rendered.text, /celkové pořadí/);
   // Jana was faster than Petr, but both are 1st in their sex — never "1. overall".
@@ -215,6 +217,7 @@ test("test year 9026 and an active test context hard-block the results mailing",
 test("footer has one-click unsubscribe, account settings and the Strava club", () => {
   const drafted = plan().toSend[0]!;
   const rendered = mail(drafted);
+  const blob = `${rendered.html}\n${rendered.text}`;
   assert.match(rendered.html, /newsletter\/odhlasit\?t=token/);
   assert.match(rendered.html, /Odhlásit e-maily jedním kliknutím/);
   assert.ok(rendered.html.includes(accountSettingsUrl("https://mcvv.org")));
@@ -223,6 +226,17 @@ test("footer has one-click unsubscribe, account settings and the Strava club", (
   assert.ok(rendered.html.includes(ORGANIZER_STRAVA_CLUB_NAME));
   assert.ok(rendered.text.includes(ORGANIZER_STRAVA_URL));
   assert.ok(rendered.html.includes(officialResultsUrl("https://mcvv.org", 2026)));
+  assert.match(blob, /^Ahoj,$/m);
+  assert.match(blob, /Tento e-mail ti posíláme/);
+  assert.match(blob, /Nechceš už e-maily/);
+  assert.match(blob, /spravuješ v sekci/);
+  assert.match(blob, /Sleduj Velkou Verandu/);
+  assert.doesNotMatch(
+    blob,
+    /Dobrý den|Nechcete|jste dostali|jste na oficiálních|jste přihlásili|spravujete|Sledujte/,
+  );
+  assert.equal(rendered.html.split("Tento e-mail ti posíláme").length - 1, 1);
+  assert.equal(rendered.text.split("Tento e-mail ti posíláme").length - 1, 1);
   const previewed = mail(drafted, true);
   assert.match(previewed.subject, /^\[náhled\] /);
 });
@@ -258,14 +272,17 @@ test("sample results preview is marked as a test with fictitious data in all thr
 
 test("sample results preview shows the template variants: own result, others, pairing invitation, men and women separately", () => {
   const paired = sampleMail("entrant_paired");
+  const blob = `${paired.html}\n${paired.text}`;
   assert.match(paired.html, /Tvůj výsledek/);
-  assert.match(paired.text, /Pořadí mezi ženami: 2\. z 8/);
+  assert.match(blob, /^Ahoj,$/m);
+  assert.doesNotMatch(blob, /Dobrý den, Jana Ukázková/);
   assert.match(paired.text, /Pořadí v kategorii D35: 1\. z 3/);
-  assert.match(paired.html, /M1: 5:12/);
+  assert.doesNotMatch(blob, /Pořadí mezi ženami|Pořadí mezi muži|mezi muži|mezi ženami/);
+  assert.doesNotMatch(blob, /Mezičas|\bM1\b|\bM2\b/);
   assert.match(paired.text, /novému osobnímu rekordu/);
   assert.match(paired.html, /Ostatní z tvé přihlášky/);
   assert.match(paired.html, /Petr Ukázkový/);
-  assert.match(paired.html, /mezi muži/);
+  assert.match(paired.html, /2\. H35/);
   assert.doesNotMatch(paired.html, /Propoj účet s kartou běžce/);
 
   const unlinked = sampleMail("entrant_unlinked");

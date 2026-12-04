@@ -83,7 +83,7 @@ export const FINISH_PREVIEW_SCENARIOS: readonly {
   value: FinishPreviewScenario;
   label: string;
 }[] = [
-  { value: "new_pb", label: "Nový osobní rekord (s mezičasy)" },
+  { value: "new_pb", label: "Nový osobní rekord" },
   { value: "debut", label: "Premiéra na MCVV (bez PB)" },
   { value: "slower", label: "Pomalejší než PB" },
   { value: "tied", label: "Vyrovnaný PB" },
@@ -102,15 +102,10 @@ export function finishPreviewBlockReason(testContextActive: boolean): "test_mode
   return testContextActive ? "test_mode" : null;
 }
 
-const SAMPLE_FINISH_SPLITS: readonly FinishSplit[] = [
-  { code: "1", label: "1,3 km", time: 312 },
-  { code: "3", label: "2,7 km", time: 640 },
-];
-
 /** Ukázkový běžec pro zkušební e-mail; `runnerId` je záměrně neexistující. */
 export function sampleFinishMailInput(
   scenario: FinishPreviewScenario,
-): Pick<FinishMailRenderInput, "runnerName" | "runnerId" | "time" | "splits" | "comparison"> {
+): Pick<FinishMailRenderInput, "runnerName" | "runnerId" | "time" | "comparison"> {
   const base = {
     runnerName: "Jana Ukázková",
     runnerId: "ukazka",
@@ -118,13 +113,13 @@ export function sampleFinishMailInput(
   } as const;
   switch (scenario) {
     case "debut":
-      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, null) };
+      return { ...base, comparison: comparePersonalBest(910, null) };
     case "tied":
-      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, 910) };
+      return { ...base, comparison: comparePersonalBest(910, 910) };
     case "slower":
-      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, 880) };
+      return { ...base, comparison: comparePersonalBest(910, 880) };
     default:
-      return { ...base, splits: SAMPLE_FINISH_SPLITS, comparison: comparePersonalBest(910, 935) };
+      return { ...base, comparison: comparePersonalBest(910, 935) };
   }
 }
 
@@ -207,7 +202,6 @@ export type FinishMailRenderInput = {
   runnerName: string;
   runnerId: string;
   time: number;
-  splits: readonly FinishSplit[];
   comparison: PersonalBestComparison;
   site: string;
   unsubscribeUrl: string;
@@ -234,7 +228,7 @@ export function renderFinishMail(input: FinishMailRenderInput): {
   const clock = formatRaceTime(input.time);
   const subjectBase = `Tvůj předběžný čas na MCVV ${input.year}`;
   const subject = input.preview ? `[náhled] ${subjectBase}` : subjectBase;
-  const greeting = `Dobrý den, ${input.runnerName},`;
+  const greeting = "Ahoj,";
   const intro = `v cíli MCVV ${input.year} máš předběžný (neoficiální) čas ${clock}. Oficiální výsledky se zveřejní později.`;
   const pb = pbCopy(input.comparison, input.time);
   const p = (value: string) => `<p style="margin:0 0 16px">${value}</p>`;
@@ -259,27 +253,6 @@ export function renderFinishMail(input: FinishMailRenderInput): {
   );
   textLines.push(greeting, "", intro, "", `Předběžný čas z cíle: ${clock}`, "");
 
-  if (input.splits.length > 0) {
-    const th =
-      'style="text-align:left;padding:6px 8px;border-bottom:2px solid #e2531c;font-size:13px;color:#5d6d63"';
-    const td = 'style="padding:6px 8px;border-bottom:1px solid #e3e9e2;font-size:14px"';
-    const rows = input.splits
-      .map(
-        (split) =>
-          `<tr><td ${td}>${escapeHtml(split.label)}</td><td ${td}>${escapeHtml(formatRaceTime(split.time))}</td></tr>`,
-      )
-      .join("");
-    htmlBlocks.push(`<h2 style="margin:8px 0 8px;font-size:17px;color:#0f2a1c">Mezičasy</h2>`);
-    htmlBlocks.push(
-      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px"><tr><th ${th}>Stanoviště</th><th ${th}>Čas</th></tr>${rows}</table>`,
-    );
-    textLines.push("Mezičasy:");
-    for (const split of input.splits) {
-      textLines.push(`- ${split.label}: ${formatRaceTime(split.time)}`);
-    }
-    textLines.push("");
-  }
-
   htmlBlocks.push(p(escapeHtml(pb)));
   textLines.push(pb, "");
   htmlBlocks.push(
@@ -296,12 +269,12 @@ export function renderFinishMail(input: FinishMailRenderInput): {
   htmlBlocks.push(p(`Těšíme se na další start!<br>${escapeHtml(SIGNATURE)}`));
   textLines.push(strava, "", "Těšíme se na další start!", SIGNATURE, "");
 
-  const footerHtml = `Tento e-mail jste dostali, protože máte na mcvv.org účet propojený s kartou běžce a v cíli MCVV byl zapsán váš předběžný čas.<br>
-Nechcete už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
-Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
+  const footerHtml = `Tento e-mail ti posíláme, protože máš na mcvv.org účet propojený s kartou běžce a v cíli MCVV byl zapsán tvůj předběžný čas.<br>
+Nechceš už e-maily z mcvv.org? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#e2531c">Odhlásit e-maily jedním kliknutím</a>.<br>
+Nastavení účtu a souhlas s e-maily spravuješ v sekci <a href="${escapeHtml(settingsUrl)}" style="color:#e2531c">Můj účet</a>.`;
   const footerText = [
-    "Tento e-mail jste dostali, protože máte na mcvv.org účet propojený s kartou běžce a v cíli MCVV byl zapsán váš předběžný čas.",
-    `Nechcete už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
+    "Tento e-mail ti posíláme, protože máš na mcvv.org účet propojený s kartou běžce a v cíli MCVV byl zapsán tvůj předběžný čas.",
+    `Nechceš už e-maily z mcvv.org? Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
     `Nastavení účtu a souhlas s e-maily: ${settingsUrl}`,
   ].join("\n");
   return {
@@ -314,6 +287,7 @@ Nastavení účtu a souhlas s e-maily spravujete v sekci <a href="${escapeHtml(s
       text: textLines.join("\n"),
       footerHtml,
       footerText,
+      informal: true,
     }),
   };
 }

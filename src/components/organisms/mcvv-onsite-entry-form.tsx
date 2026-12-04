@@ -148,6 +148,7 @@ export function McvvOnsiteEntryForm({
           raceDate: context.raceDate ? new Date(context.raceDate) : null,
           now: new Date(now),
           minLeadSeconds: leadMinutes * 60,
+          reserve: context.reserve ? new Set(context.reserve) : null,
         })
       : null;
   const bibFormatOk = /^\d{1,4}$/.test(bib) && Number(bib) >= 1;
@@ -159,6 +160,9 @@ export function McvvOnsiteEntryForm({
   const warnings: OnsiteBibWarning[] =
     assessment && assessment.ok && !bibAuto ? assessment.warnings : (serverWarnings ?? []);
   const needsConfirm = warnings.length > 0 && !bibAuto;
+  // Číslo mimo rezervu se potvrzuje dvěma po sobě jdoucími dialogy při odeslání (ne zaškrtnutím).
+  const outsideReserve = warnings.includes("not_reserved") && !bibAuto;
+  const needsCheckbox = needsConfirm && warnings.some((warning) => warning !== "not_reserved");
 
   // --- Lidé z evidence (A6) ---
   const changeIdentity = () => {
@@ -224,7 +228,7 @@ export function McvvOnsiteEntryForm({
     !pending &&
     !!selected &&
     !bibBlock &&
-    (!needsConfirm || bibConfirm) &&
+    (!needsCheckbox || bibConfirm) &&
     !runnerBlocked &&
     emailValid;
 
@@ -252,6 +256,13 @@ export function McvvOnsiteEntryForm({
     setAdded(null);
     setEmailTouched(true);
     if (!canSubmit) return;
+    if (outsideReserve) {
+      // Zadní vrátka: číslo mimo rezervu – dvě výslovná potvrzení za sebou.
+      // eslint-disable-next-line no-alert -- výslovně požadované potvrzovací dialogy
+      if (!window.confirm(t("onsiteReserveConfirm1", { bib }))) return;
+      // eslint-disable-next-line no-alert -- výslovně požadované potvrzovací dialogy
+      if (!window.confirm(t("onsiteReserveConfirm2", { bib }))) return;
+    }
     startTransition(async () => {
       const result = await addOnsiteRunnerAction(
         {
@@ -264,7 +275,8 @@ export function McvvOnsiteEntryForm({
           nationality: country || HOME_COUNTRY,
           bib,
           bibAuto: bibAuto ? "1" : "0",
-          bibConfirm: bibConfirm ? "1" : "0",
+          bibConfirm: bibConfirm || outsideReserve ? "1" : "0",
+          bibReserveConfirm: outsideReserve ? "1" : "0",
           runnerId,
           newRunner: newRunner ? "1" : "0",
           email,
@@ -617,7 +629,9 @@ export function McvvOnsiteEntryForm({
             ) : bib === "" ? (
               <span className="font-semibold text-red-600 dark:text-red-400">
                 {context && context.free.length === 0
-                  ? t("onsiteBibNoneLead", { minutes: leadMinutes })
+                  ? context.reserve
+                    ? t("onsiteBibNoneReserve")
+                    : t("onsiteBibNoneLead", { minutes: leadMinutes })
                   : t("onsiteBibEmpty")}
               </span>
             ) : bibBlock ? (
@@ -655,16 +669,18 @@ export function McvvOnsiteEntryForm({
                   <li key={warning}>{warningText(warning)}</li>
                 ))}
               </ul>
-              <label className="flex items-center gap-2 font-semibold">
-                <input
-                  type="checkbox"
-                  checked={bibConfirm}
-                  onChange={(event) => setBibConfirm(event.target.checked)}
-                  className="h-5 w-5"
-                  data-testid="onsite-bib-confirm"
-                />
-                {t("onsiteBibConfirm")}
-              </label>
+              {needsCheckbox ? (
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={bibConfirm}
+                    onChange={(event) => setBibConfirm(event.target.checked)}
+                    className="h-5 w-5"
+                    data-testid="onsite-bib-confirm"
+                  />
+                  {t("onsiteBibConfirm")}
+                </label>
+              ) : null}
             </div>
           ) : null}
         </div>

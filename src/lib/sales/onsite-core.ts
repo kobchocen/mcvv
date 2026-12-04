@@ -63,6 +63,8 @@ export const onsiteEntrySchema = z.object({
    * speciálního startu…, A5). Bez potvrzení server číslo s varováním odmítne.
    */
   bibConfirm: flag,
+  /** "1" = druhé potvrzení čísla mimo rezervu kategorie (dvojí potvrzení, zadní vrátka). */
+  bibReserveConfirm: flag.optional(),
   /**
    * Vybraný běžec z evidence (našeptávač, A6); prázdné = párování podle jména a roku
    * (`resolveRunner`, jako u běžných přihlášek).
@@ -105,6 +107,7 @@ const FIELD_OF: Record<string, OnsiteEntryField> = {
   bib: "bib",
   bibAuto: "bib",
   bibConfirm: "bib",
+  bibReserveConfirm: "bib",
   runnerId: "name",
   newRunner: "name",
   email: "email",

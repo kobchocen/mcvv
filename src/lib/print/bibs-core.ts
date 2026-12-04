@@ -333,6 +333,8 @@ export type BibPrintRequest = {
   limit: number;
   /** Červená čísla obhájců; null = parametr `red` chybí → čísla obhájců z ročníku. */
   championBibs: number[] | null;
+  /** Prázdná čísla = uložená rezerva pro dohlášky na místě (`reserve=1`); čísla doplní server. */
+  reserve?: true;
 };
 
 export const DEFAULT_BATCH = 100;
@@ -362,6 +364,7 @@ export function parseBibPrintParams(params: URLSearchParams): BibPrintRequest | 
   const registrationId = params.has("registration")
     ? intParam(params.get("registration"), 0, 1, 65535)
     : null;
+  const reserve = params.get("reserve") === "1" && mode === "blank";
   const red = params.has("red");
   const champions = red ? parseBibList(params.get("red")) : null;
   if (
@@ -378,7 +381,7 @@ export function parseBibPrintParams(params: URLSearchParams): BibPrintRequest | 
     return null;
   }
   const effectiveMode: BibPrintMode = registrationId !== null ? "selected" : mode;
-  if (effectiveMode !== "all" && registrationId === null && bibs.length === 0) {
+  if (!reserve && effectiveMode !== "all" && registrationId === null && bibs.length === 0) {
     return null;
   }
   return {
@@ -389,5 +392,6 @@ export function parseBibPrintParams(params: URLSearchParams): BibPrintRequest | 
     bibs: effectiveMode === "all" ? [] : bibs,
     registrationId,
     championBibs: champions,
+    ...(reserve ? { reserve: true as const } : {}),
   };
 }

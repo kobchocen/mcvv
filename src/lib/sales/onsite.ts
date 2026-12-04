@@ -25,6 +25,8 @@ import {
 import { normalizeEmail } from "@/lib/newsletter/core";
 import { editionForYear, loadStartSettings } from "@/lib/race/startlist-load";
 import { slotFee, slotOf } from "@/lib/slots/core";
+import { loadReserve } from "./onsite-reserve";
+import { reserveForCategory } from "./onsite-reserve-core";
 import { BIB_LOCK } from "@/lib/slots/late-paid";
 import { categoryFeeGroup, loadSlots } from "@/lib/slots/load";
 
@@ -67,6 +69,8 @@ export type OnsiteEntryError =
   /** Vybraný běžec z evidence nesedí na zadané jméno / rok / pohlaví (A6). */
   | "runner_mismatch"
   | "no_bib"
+  /** Rezerva čísel kategorie je vyčerpaná (nepoužité číslo už není). */
+  | "reserve_empty"
   | "full"
   | "busy"
   /** Košík mezitím někdo uzavřel k platbě, zaplatil nebo stornoval. */
@@ -176,6 +180,9 @@ export async function addOnsiteRunnerToCart(
     editionForYear(year),
   ]);
   const champions = [settings.champions.men, settings.champions.women];
+  // Rezerva čísel kategorie (null = nevygenerována → dřívější chování).
+  const reserveList = reserveForCategory(await loadReserve(year), category.id);
+  const reserve = reserveList ? new Set(reserveList) : null;
   const minLeadSeconds = onsiteMinLeadSecondsFromMin(edition?.onsiteMinLeadMin);
   // Automatický režim: prázdné číslo, nebo pokladní nechal návrh beze změny – číslo se
   // vybere znovu pod zámkem (souběžná pokladna mohla návrh mezitím obsadit).
@@ -225,6 +232,8 @@ export async function addOnsiteRunnerToCart(
                   bib: input.bib ?? null,
                   auto,
                   bibConfirm: input.bibConfirm,
+                  bibReserveConfirm: input.bibReserveConfirm === true,
+                  reserve,
                   assess: (bib, taken) =>
                     assessOnsiteBib(bib, {
                       model: settings.model,
@@ -235,6 +244,7 @@ export async function addOnsiteRunnerToCart(
                       raceDate: settings.raceDate,
                       now: new Date(),
                       minLeadSeconds,
+                      reserve,
                     }),
                   suggest: (taken) =>
                     suggestOnsiteBib({
@@ -246,6 +256,7 @@ export async function addOnsiteRunnerToCart(
                       raceDate: settings.raceDate,
                       now: new Date(),
                       minLeadSeconds,
+                      reserve,
                     }),
                 });
               } finally {
@@ -286,6 +297,10 @@ async function addRunnerInTx(
     bib: number | null;
     auto: boolean;
     bibConfirm: boolean;
+    /** Druhé potvrzení čísla mimo rezervu (zadní vrátka, dvojí potvrzení). */
+    bibReserveConfirm: boolean;
+    /** Rezerva kategorie, null = žádná. */
+    reserve: ReadonlySet<number> | null;
     suggest: (taken: ReadonlySet<number>) => OnsiteBibSuggestion | null;
     assess: (bib: number, taken: ReadonlySet<number>) => ReturnType<typeof assessOnsiteBib>;
   },
@@ -340,7 +355,7 @@ async function addRunnerInTx(
   let bib: number;
   if (ctx.auto) {
     const suggestion = ctx.suggest(taken);
-    if (!suggestion) return { ok: false, error: "no_bib" };
+    if (!suggestion) return { ok: false, error: ctx.reserve ? "reserve_empty" : "no_bib" };
     bib = suggestion.bib;
   } else if (ctx.bib == null) {
     return { ok: false, error: "no_bib" };
@@ -350,6 +365,11 @@ async function addRunnerInTx(
   const check = ctx.assess(bib, taken);
   if (!check.ok) return { ok: false, error: check.error };
   if (!ctx.auto && check.warnings.length > 0 && !ctx.bibConfirm) {
+    return { ok: false, error: "bib_warning", warnings: check.warnings };
+  }
+  // Číslo mimo rezervu: server vyžaduje i druhé potvrzení (první = `bibConfirm`).
+  const outsideReserve = !ctx.auto && check.warnings.includes("not_reserved");
+  if (outsideReserve && !ctx.bibReserveConfirm) {
     return { ok: false, error: "bib_warning", warnings: check.warnings };
   }
 
@@ -529,6 +549,7 @@ async function addRunnerInTx(
     category: ctx.category.name,
     bib,
     outsideCategory: check.outsideCategory,
+    ...(outsideReserve ? { outsideReserve: true } : {}),
   };
   await writeAudit(
     {
@@ -558,6 +579,7 @@ async function addRunnerInTx(
         registrationId: id,
         saleId: cart.id,
         outsideCategory: check.outsideCategory,
+        ...(outsideReserve ? { outsideReserve: true, doubleConfirmed: true } : {}),
       },
     },
     tx,

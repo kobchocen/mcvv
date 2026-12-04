@@ -6,6 +6,9 @@ import {
   type StartSettings,
 } from "@/lib/race/startlist-load";
 
+import { loadReserve } from "@/lib/sales/onsite-reserve";
+import { allReserveBibs } from "@/lib/sales/onsite-reserve-core";
+
 import { absoluteWinnerCountsFrom } from "./bib-winners";
 import { bibRowsFromStartList, championBibList } from "./bib-start";
 import {
@@ -81,10 +84,11 @@ export async function loadBibCards(
   };
 
   if (request.mode === "blank") {
+    const bibs = request.reserve ? allReserveBibs(await loadReserve(year)) : request.bibs;
     return {
       year,
-      cards: request.bibs.map((bib) => buildBlankBibCard(bib, options)),
-      total: request.bibs.length,
+      cards: bibs.map((bib) => buildBlankBibCard(bib, options)),
+      total: bibs.length,
     };
   }
 

@@ -287,8 +287,18 @@ describe("parseBibList / parseBibPrintParams", () => {
       offset: 100,
       limit: 100,
       bibs: [],
+      registrationId: null,
       championBibs: null,
     });
+    // Ikonka tiskárny u přihlášky: čísla běžců přihlášky dohledá server, mode=selected se doplní.
+    const byRegistration = parseBibPrintParams(new URLSearchParams("registration=243"));
+    assert.equal(byRegistration?.mode, "selected");
+    assert.equal(byRegistration?.registrationId, 243);
+    assert.deepEqual(byRegistration?.bibs, []);
+    assert.equal(parseBibPrintParams(new URLSearchParams("registration=abc")), null);
+    assert.equal(parseBibPrintParams(new URLSearchParams("registration=0")), null);
+    assert.equal(parseBibPrintParams(new URLSearchParams("registration=")), null);
+    assert.equal(parseBibPrintParams(new URLSearchParams("mode=blank&registration=5")), null);
     assert.deepEqual(
       parseBibPrintParams(new URLSearchParams("mode=selected&bibs=5&red="))?.championBibs,
       [],

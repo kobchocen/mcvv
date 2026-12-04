@@ -325,6 +325,8 @@ export type BibPrintRequest = {
   mode: BibPrintMode;
   /** Vybraná / prázdná čísla. */
   bibs: number[];
+  /** Jen čísla běžců jedné přihlášky (ikonka tiskárny v seznamu přihlášek); null = bez filtru. */
+  registrationId: number | null;
   order: BibOrder;
   /** Dávka celé startovky: přeskočit `offset`, vzít `limit`. */
   offset: number;
@@ -357,13 +359,35 @@ export function parseBibPrintParams(params: URLSearchParams): BibPrintRequest | 
   const offset = intParam(params.get("offset"), 0, 0, MAX_BIB);
   const limit = intParam(params.get("limit"), DEFAULT_BATCH, 1, MAX_BIBS_PER_PDF);
   const bibs = parseBibList(params.get("bibs"));
+  const registrationId = params.has("registration")
+    ? intParam(params.get("registration"), 0, 1, 65535)
+    : null;
   const red = params.has("red");
   const champions = red ? parseBibList(params.get("red")) : null;
-  if (offset === null || limit === null || bibs === null || (red && champions === null)) {
+  if (
+    offset === null ||
+    limit === null ||
+    bibs === null ||
+    (params.has("registration") && (registrationId === null || registrationId === 0)) ||
+    (red && champions === null)
+  ) {
     return null;
   }
-  if (mode !== "all" && bibs.length === 0) {
+  // `registration` je výběr podle přihlášky (mode=selected), čísla z ní se dohledají na serveru.
+  if (registrationId !== null && mode === "blank") {
     return null;
   }
-  return { mode, order, offset, limit, bibs: mode === "all" ? [] : bibs, championBibs: champions };
+  const effectiveMode: BibPrintMode = registrationId !== null ? "selected" : mode;
+  if (effectiveMode !== "all" && registrationId === null && bibs.length === 0) {
+    return null;
+  }
+  return {
+    mode: effectiveMode,
+    order,
+    offset,
+    limit,
+    bibs: effectiveMode === "all" ? [] : bibs,
+    registrationId,
+    championBibs: champions,
+  };
 }

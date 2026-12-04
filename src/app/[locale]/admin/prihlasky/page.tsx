@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { Check, MailX, Zap } from "lucide-react";
+import { Check, MailX, Printer, Zap } from "lucide-react";
 
 import { paymentRegistrationId } from "@/lib/admin/parse";
 import {
@@ -187,7 +187,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
   const [allRegistrations, payments, autoConfirmed, timeline, metaRows] = await Promise.all([
     prisma.registration.findMany({
       where: { year: selectedYear, AND: [statusClause, emptyWhere, specialWhere] },
-      include: { lines: { select: { entryFee: true } } },
+      include: { lines: { select: { entryFee: true, bib: true } } },
       orderBy: { id: "asc" },
     }),
     prisma.payment.findMany({
@@ -649,6 +649,21 @@ export default async function AdminRegistrationsPage({ params, searchParams }: P
                                 }
                               />
                             </Link>
+                          ) : null}
+                          {selectedYear === race.year &&
+                          !cancelled &&
+                          row.lines.some((line) => (line.bib ?? 0) > 0) ? (
+                            <a
+                              href={`/api/admin/tisk/cisla?registration=${row.id}`}
+                              target="_blank"
+                              rel="noopener"
+                              className="relative z-10 shrink-0 text-race-muted hover:text-race-accent focus-visible:text-race-accent"
+                              title={copy("regsPrintBibs")}
+                              data-testid={`regs-print-bibs-${row.id}`}
+                            >
+                              <Printer className="size-3.5" aria-hidden="true" />
+                              <span className="sr-only">{copy("regsPrintBibs")}</span>
+                            </a>
                           ) : null}
                           {isPromotionOptOut(row.promotion) ? (
                             <span

@@ -89,8 +89,12 @@ export async function loadBibCards(
   }
 
   const selected = new Set(request.bibs);
+  const pick = (row: BibEntryRow) =>
+    request.registrationId !== null
+      ? row.registrationId === request.registrationId
+      : selected.has(row.bib);
   const rows = sortBibRows(
-    request.mode === "selected" ? startRows.filter((row) => selected.has(row.bib)) : startRows,
+    request.mode === "selected" ? startRows.filter(pick) : startRows,
     request.order,
   );
   const batch =

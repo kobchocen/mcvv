@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 
+import { isLandscapeMeta } from "@/lib/photos/gallery";
+import { cn } from "@/lib/utils";
+
 import { PhotoTile } from "./photo-tile";
 import { PhotoLightbox, type PhotoLightboxShare } from "./photo-lightbox";
 
@@ -9,6 +12,8 @@ export type PhotoGalleryItem = {
   id: number;
   caption: string;
   alt: string;
+  width?: number | null;
+  height?: number | null;
 };
 
 export type PhotoGalleryShare = {
@@ -88,24 +93,34 @@ export function PhotoGalleryGrid({
 
   return (
     <>
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {shown.map((photo, index) => (
-          <button
-            key={photo.id}
-            type="button"
-            title={photo.caption}
-            onClick={() => open(index)}
-            className="relative aspect-[3/4] cursor-zoom-in overflow-hidden border border-race-line/60 bg-race-forest text-left"
-          >
-            <PhotoTile
-              src={`/api/fotka?id=${photo.id}`}
-              alt={photo.alt}
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-              priority={index < 4}
-              className="object-cover"
-            />
-          </button>
-        ))}
+      <div className="mt-6 grid grid-cols-2 grid-flow-dense gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {shown.map((photo, index) => {
+          const wide = isLandscapeMeta(photo);
+          return (
+            <button
+              key={photo.id}
+              type="button"
+              title={photo.caption}
+              onClick={() => open(index)}
+              className={cn(
+                "relative cursor-zoom-in overflow-hidden border border-race-line/60 bg-race-forest text-left",
+                wide ? "col-span-2 aspect-[3/2]" : "aspect-[3/4]",
+              )}
+            >
+              <PhotoTile
+                src={`/api/fotka?id=${photo.id}`}
+                alt={photo.alt}
+                sizes={
+                  wide
+                    ? "(max-width: 640px) 100vw, (max-width: 1024px) 66vw, 50vw"
+                    : "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                }
+                priority={index < 4}
+                className="object-cover"
+              />
+            </button>
+          );
+        })}
       </div>
       {visible < photos.length ? (
         <button

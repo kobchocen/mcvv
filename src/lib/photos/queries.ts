@@ -50,6 +50,8 @@ export const getGalleryPhotos = unstable_cache(
         id: true,
         year: true,
         debugText: true,
+        width: true,
+        height: true,
         location: { select: { desc: true } },
         runners: {
           select: { runnerId: true, runner: { select: { name: true } } },
@@ -58,7 +60,7 @@ export const getGalleryPhotos = unstable_cache(
       },
       orderBy: { id: "asc" },
     }),
-  ["gallery-photos-v2"],
+  ["gallery-photos-v3"],
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
 );
 

@@ -48,6 +48,8 @@ export async function PhotoGalleryView({
       id: photo.id,
       caption,
       alt: caption || copy("photoAlt", { year: selectedYear ?? "" }),
+      width: photo.width,
+      height: photo.height,
     };
   });
 

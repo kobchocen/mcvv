@@ -8,7 +8,13 @@ import {
   McvvResultsGroup,
   type McvvResultsTableLabels,
 } from "@/components/organisms/mcvv-results-table";
-import { pickSplits, yearHasSplits } from "@/lib/results/table";
+import { loadSplitDefsForYear } from "@/lib/results/split-defs";
+import {
+  pickSplitTimes,
+  yearHasSplits,
+  visibleSplitDefs,
+  type SplitColumn,
+} from "@/lib/results/table";
 import { type McvvHomepageContent, withFooterYear } from "@/components/templates";
 import { getClubIndex } from "@/lib/clubs/cached";
 import { createClubResolver } from "@/lib/clubs/core";
@@ -127,11 +133,16 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const startEntries = await yearStartEntries(defaultYear);
   const bibByRunner = new Map(startEntries.map((s) => [s.runnerId, s.bib]));
 
-  const splitsRaw = await prisma.split.findMany({
-    where: { year: defaultYear },
-    select: { bib: true, split: true, time: true },
-  });
-  const hasSplits = yearHasSplits(splitsRaw.length);
+  const [splitsRaw, allSplitDefs] = await Promise.all([
+    prisma.split.findMany({
+      where: { year: defaultYear },
+      select: { bib: true, split: true, time: true },
+    }),
+    loadSplitDefsForYear(defaultYear),
+  ]);
+  // Columns of the edition: its public splits that have at least one time (2020: none)
+  const splitDefs = visibleSplitDefs(allSplitDefs, new Set(splitsRaw.map((s) => s.split)));
+  const hasSplits = yearHasSplits(splitDefs.length);
   const teamYear = await getYearTeamCompetition(defaultYear);
   const teamWinners = teamYear ? winnersOf(teamYear.competition, defaultYear) : [];
   const showSplits = splitsRequested && hasSplits;
@@ -240,6 +251,17 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
     fullResults.map((r) => r.runnerId),
     { foreignOnly: true },
   );
+  const onlineT = await getTranslations({ locale, namespace: "OnlineResults" });
+  const splitColumns: SplitColumn[] = splitDefs.map((def, i) => {
+    const km = def.position != null ? onlineT("kmAt", { km: def.position / 10 }) : null;
+    // legacy columns keep the translated "Mezičas 1/2" headers; stations use their own name
+    if (def.label === null) {
+      return i === 0
+        ? { header: labels.split1, short: labels.split1Short, km }
+        : { header: labels.split2, short: labels.split2Short, km };
+    }
+    return { header: def.label, short: def.label, km };
+  });
   const toRow = (r: ResultRow, rank: number | undefined, withCategory: boolean) => ({
     key: r.runnerId,
     runnerId: r.runnerId,
@@ -250,7 +272,7 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
     club: clubs.display(r.clubId, r.year, r.club?.name || r.clubName),
     clubSlug: clubs.resolve(r.clubId, r.year, r.club?.name || r.clubName)?.slug ?? null,
     category: withCategory ? `${r.category?.name || r.categoryId} (${r._catRank}.)` : undefined,
-    ...pickSplits(r._splits || []),
+    splits: pickSplitTimes(r._splits || [], splitDefs),
     time: r.time,
   });
   const dateLocale = intlTag(locale);
@@ -493,6 +515,7 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
                     labels={labels}
                     showCategory
                     showSplits={showSplits}
+                    splitColumns={splitColumns}
                   />
                 ))
               ) : // By categories
@@ -510,6 +533,7 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
                       rows={group.map((r) => toRow(r, r._catRank, false))}
                       labels={labels}
                       showSplits={showSplits}
+                      splitColumns={splitColumns}
                     />
                   );
                 })

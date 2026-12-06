@@ -1,9 +1,9 @@
 import { ClubLink, RunnerNameLink } from "@/components/molecules";
 import { shortBirthYear } from "@/lib/format/birth-year";
-import { splitsLine, type SplitTimes } from "@/lib/results/table";
+import { splitTimesLine, type SplitColumn, type SplitTimes } from "@/lib/results/table";
 import { formatRaceTime } from "@/lib/utils";
 
-export type McvvResultsTableRow = SplitTimes & {
+export type McvvResultsTableRow = Partial<SplitTimes> & {
   key: string;
   runnerId: string;
   runnerName: string | null;
@@ -17,6 +17,8 @@ export type McvvResultsTableRow = SplitTimes & {
   clubSlug?: string | null;
   /** Overall view only: category with rank, e.g. "M40 (3.)". */
   category?: string;
+  /** Times of the split columns (`splitColumns` order); null = no time. Archive only. */
+  splits?: (number | null)[];
   time: number;
   /** Traťový rekord v tomto ročníku (Q165): popisek odznaku TR, jinak bez odznaku. */
   record?: string | null;
@@ -64,6 +66,7 @@ export function McvvResultsGroup({
   labels,
   showCategory = false,
   showSplits = false,
+  splitColumns,
   anchorRows = false,
   desktopLeading = "inherit",
   className = "mb-4 last:mb-0",
@@ -74,6 +77,11 @@ export function McvvResultsGroup({
   labels: McvvResultsTableLabels;
   showCategory?: boolean;
   showSplits?: boolean;
+  /**
+   * Split columns of the edition (0–3, #MD-152). Without it the two legacy columns from
+   * `labels` are used (/results/[year] never shows splits).
+   */
+  splitColumns?: readonly SplitColumn[];
   /** Give rows an id (runner id) so /results/[year]#id can highlight a runner. */
   anchorRows?: boolean;
   /** Line height of the name cell on sm+: archive inherits text-sm, /results/[year] uses 1.5. */
@@ -81,8 +89,15 @@ export function McvvResultsGroup({
   className?: string;
 }) {
   const nameClass = `${cx.name} ${desktopLeading === "normal" ? "sm:leading-normal" : "sm:leading-[inherit]"}`;
-  const columns = 5 + (showCategory ? 1 : 0) + (showSplits ? 2 : 0);
-  const splitLabels = { split1: labels.split1Short, split2: labels.split2Short };
+  const splitCols: readonly SplitColumn[] = !showSplits
+    ? []
+    : (splitColumns ?? [
+        { header: labels.split1, short: labels.split1Short, km: null },
+        { header: labels.split2, short: labels.split2Short, km: null },
+      ]);
+  const columns = 5 + (showCategory ? 1 : 0) + splitCols.length;
+  const splitTimesOf = (r: McvvResultsTableRow) =>
+    r.splits ?? (splitColumns ? [] : [r.split1 ?? null, r.split2 ?? null]);
   return (
     <div id={id} className={[id ? "scroll-mt-28" : null, className].filter(Boolean).join(" ")}>
       <div className={barClass}>{title}</div>
@@ -98,12 +113,16 @@ export function McvvResultsGroup({
               </th>
               <th className={cx.desktop}>{labels.club}</th>
               {showCategory ? <th className={cx.desktop}>{labels.category}</th> : null}
-              {showSplits ? (
-                <>
-                  <th className={`${cx.desktop} text-xs`}>{labels.split1}</th>
-                  <th className={`${cx.desktop} text-xs`}>{labels.split2}</th>
-                </>
-              ) : null}
+              {splitCols.map((col, i) => (
+                <th key={i} className={`${cx.desktop} text-xs`} data-testid="results-split-head">
+                  <span className={col.km ? "normal-case" : undefined}>{col.header}</span>
+                  {col.km ? (
+                    <small className="block text-[10px] font-normal normal-case tracking-normal">
+                      {col.km}
+                    </small>
+                  ) : null}
+                </th>
+              ))}
               <th className={`${cx.time} text-right`}>{labels.time}</th>
             </tr>
           </thead>
@@ -116,7 +135,8 @@ export function McvvResultsGroup({
               </tr>
             ) : (
               rows.map((r) => {
-                const splits = showSplits ? splitsLine(r, splitLabels) : "";
+                const times = splitTimesOf(r);
+                const splits = splitCols.length ? splitTimesLine(times, splitCols) : "";
                 return (
                   <tr
                     key={r.key}
@@ -163,16 +183,11 @@ export function McvvResultsGroup({
                     {showCategory ? (
                       <td className={`${cx.desktop} text-race-muted text-xs`}>{r.category}</td>
                     ) : null}
-                    {showSplits ? (
-                      <>
-                        <td className={`${cx.desktop} text-xs text-race-muted`}>
-                          {r.split1 != null ? formatRaceTime(r.split1) : "—"}
-                        </td>
-                        <td className={`${cx.desktop} text-xs text-race-muted`}>
-                          {r.split2 != null ? formatRaceTime(r.split2) : "—"}
-                        </td>
-                      </>
-                    ) : null}
+                    {splitCols.map((_, i) => (
+                      <td key={i} className={`${cx.desktop} text-xs text-race-muted`}>
+                        {times[i] != null ? formatRaceTime(times[i] as number) : "—"}
+                      </td>
+                    ))}
                     <td
                       className={`${cx.time} text-right font-display text-base font-semibold text-race-accent`}
                     >

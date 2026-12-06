@@ -9,7 +9,13 @@ import { HOME_COUNTS_TAG } from "@/lib/home/summary-core";
 import { onlineResultsCache } from "@/lib/live/online-results";
 import { STATS_CACHE_TAG } from "@/lib/stats/overview-query";
 
-import { markOfficialChecked, publishOfficialResults, setLiveWindowMode } from "./official";
+import { republishConfirmation } from "./official-core";
+import {
+  markOfficialChecked,
+  publishOfficialResults,
+  republishOfficialResults,
+  setLiveWindowMode,
+} from "./official";
 
 const PAGE = "/admin/den-zavodu/vysledky" as const;
 
@@ -46,6 +52,28 @@ export async function officialPublishAction(formData: FormData): Promise<void> {
   if (!result.ok) return back({ error: result.error });
   invalidatePublic();
   return back({ saved: "published" });
+}
+
+/**
+ * Znovuzveřejnění oficiálních výsledků (MD-153, oprávnění `raceControl.official`): silné
+ * potvrzení opsáním ročníku a povinný důvod. Maily s výsledky se znovu neposílají.
+ */
+export async function officialRepublishAction(formData: FormData): Promise<void> {
+  const session = await requireSection("raceControl.official", "write");
+  const year = Number(formData.get("year"));
+  const confirmed = republishConfirmation(
+    year,
+    String(formData.get("confirmYear") ?? "").slice(0, 8),
+    String(formData.get("reason") ?? "").slice(0, 1000),
+  );
+  if (!confirmed.ok) return back({ error: `republish_${confirmed.error}` });
+  const result = await republishOfficialResults(session, hashOf(formData), confirmed.reason, year);
+  if (!result.ok) return back({ error: `republish_${result.error}` });
+  invalidatePublic();
+  // Výsledky ročníku, archiv a profily běžců hned (jinak až po vypršení cache).
+  revalidatePath("/[locale]/results", "layout");
+  revalidatePath("/[locale]/bezec/[id]", "page");
+  return back({ saved: "republished" });
 }
 
 /** Ruční otevření / nouzové zavření / automatika okna živých výsledků (audit). */

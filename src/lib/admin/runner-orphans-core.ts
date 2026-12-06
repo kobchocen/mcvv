@@ -16,6 +16,7 @@ export const RUNNER_LINK_KINDS = [
   "registrationLines",
   "startEntries",
   "results",
+  "dnfResults",
   "startLines",
   "specialStarts",
   "specialPartners",
@@ -29,6 +30,8 @@ export const RUNNER_LINK_TABLES: Record<RunnerLinkKind, { table: string; column:
   registrationLines: { table: "mcvv_prihlaska_radek", column: "bezec_id" },
   startEntries: { table: "mcvv_start", column: "bezec_id" },
   results: { table: "mcvv_time", column: "bezec_id" },
+  // DNF ročníku (#538): běžec s DNF má historii, nesmí se smazat jako sirotek.
+  dnfResults: { table: "mcvv_time_dnf", column: "bezec_id" },
   startLines: { table: "mcvv_start_radek", column: "bezec_id" },
   specialStarts: { table: "mcvv_spec_start", column: "bezec_id" },
   specialPartners: { table: "mcvv_spec_start", column: "partner_bezec_id" },

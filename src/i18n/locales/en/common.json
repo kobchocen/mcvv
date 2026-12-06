@@ -1104,7 +1104,8 @@
     "deleteLocked": "The runner cannot be deleted while data is linked. Merge a duplicate runner with data into the correct one (Runner merge tab).",
     "deleteError_potvrzeni": "Deletion has to be confirmed in the dialog.",
     "deleteError_vazby": "The runner could not be deleted: data was linked in the meantime (or the runner no longer exists). Nothing was deleted.",
-    "deleteDone": "Runner {id} was deleted. The record is in the change history (audit runner.deleted)."
+    "deleteDone": "Runner {id} was deleted. The record is in the change history (audit runner.deleted).",
+    "link_dnfResults": "DNF in results"
   },
   "Nationality": {
     "label": "Nationality",
@@ -2594,7 +2595,10 @@
       "unknownBib": "The bib is not in the start list – tick “save anyway”.",
       "changed": "The time changed meanwhile – check the current value and try again.",
       "reason-required": "Enter a reason when overwriting or deleting.",
-      "missing": "The time no longer exists."
+      "missing": "The time no longer exists.",
+      "dnf-reason": "Enter a DNF reason (at least 3 characters).",
+      "dnf-unknown": "The bib is not on the start list – cannot mark DNF.",
+      "dnf-missing": "The bib is not marked DNF."
     },
     "clearDone": "Deleted: {splits} splits, {entries} journal entries, {finish} finish station records.",
     "clearTitle": "Clear edition splits",
@@ -2621,7 +2625,10 @@
       "create": "Time added.",
       "correct": "Time overwritten.",
       "unchanged": "No change – the time is already stored.",
-      "delete": "Time deleted."
+      "delete": "Time deleted.",
+      "dnf-set": "Marked DNF.",
+      "dnf-updated": "DNF reason updated.",
+      "dnf-cleared": "DNF removed."
     },
     "editTitle": "Bib {bib}",
     "unknownBib": "The bib is not in this edition's start list. Saving requires “save anyway”.",
@@ -2654,7 +2661,14 @@
     "notInStart": "not in start list",
     "editLink": "Edit",
     "deleteTitle": "Delete split?",
-    "deleteConfirm": "The split of bib {bib} at {split} will be deleted (the reason is kept in the journal)."
+    "deleteConfirm": "The split of bib {bib} at {split} will be deleted (the reason is kept in the journal).",
+    "dnfTitle": "DNF",
+    "dnfNone": "not marked",
+    "dnfSet": "Mark DNF",
+    "dnfClear": "Remove DNF",
+    "dnfListTitle": "DNF – did not finish ({count})",
+    "dnfIntro": "The runner started but did not finish. Live results show DNF immediately; official results get it after the check and (re)publishing – below the classified runners, without rank or time, outside all statistics. Marking and removing require a reason and are audited. Possible after race day too.",
+    "dnfBib": "Bib"
   },
   "TestRun": {
     "title": "Test run",
@@ -2919,7 +2933,8 @@
     "onsite_bib_invalid": "Invalid bib (whole number 1–9999, at most 999th place in the start).",
     "onsite_bib_warning": "The bib has a warning – confirm it with the tick box or choose another.",
     "onsite_runner_mismatch": "The selected runner does not match the entered details – select them again.",
-    "receiptRegistration": "Entry {year}-{id}"
+    "receiptRegistration": "Entry {year}-{id}",
+    "deskAfterRace": "Cash desk after race day (admin only, up to 14 days): correction of the live year {year}. Every on-site entry is audited; then re-check and republish the results."
   },
   "AdminUsers": {
     "title": "Users and roles",
@@ -3782,7 +3797,9 @@
     "beforeText": "Live results will appear here when the race starts.",
     "closedTitle": "Online results are unavailable right now",
     "closedText": "Live results are temporarily switched off. Official results will be published after the referee's check.",
-    "closedLink": "Start list"
+    "closedLink": "Start list",
+    "divDnf": "did not finish (DNF)",
+    "stDnf": "DNF – did not finish"
   },
   "Leader": {
     "m1": "S1",
@@ -4591,7 +4608,9 @@
       "too-fast": "Bib {bib} ({name}): suspiciously fast time {time}",
       "too-long": "Bib {bib} ({name}): suspiciously long time {time}",
       "not-on-roster": "Bib {bib}: finish time {time} but not on the start list – not included",
-      "started-no-finish": "Bib {bib}: started but has no finish time"
+      "started-no-finish": "Bib {bib}: started but has no finish time",
+      "dnf-with-finish": "Bib {bib} ({name}): marked DNF but has a finish time {time} – shown as DNF until the mark is removed",
+      "dnf-not-on-roster": "Bib {bib}: marked DNF but not on the start list – nothing goes to the results"
     },
     "toFinish": "Fix in finish pairing →",
     "rowsToggle": "Show all {count} results",
@@ -4621,15 +4640,36 @@
       "no_check": "The chief referee must check before publishing.",
       "stale_check": "The chief referee check expired (times changed).",
       "test_running": "A test run is active – end it first.",
-      "invalid": "Invalid request."
+      "invalid": "Invalid request.",
+      "republish_confirm": "Retype the year correctly to republish.",
+      "republish_reason": "Enter a reason for republishing (at least 5 characters).",
+      "republish_changed": "Times changed in the meantime – check the preview again.",
+      "republish_not_published": "The year is not published yet.",
+      "republish_legacy": "Older years (before 2026) cannot be republished.",
+      "republish_test_running": "A test run is active – finish it first.",
+      "republish_empty": "The preview is empty.",
+      "republish_no_check": "Results changed since publishing. A new check by the head referee is needed first (Check section).",
+      "republish_stale_check": "The head referee check expired (times changed).",
+      "republish_unchanged": "The preview matches the published results – nothing to republish."
     },
     "saved": {
       "checked": "Check confirmed.",
       "published": "Official results published.",
       "window-auto": "Live results window: automatic.",
       "window-open": "Live results opened manually.",
-      "window-closed": "Live results closed manually."
-    }
+      "window-closed": "Live results closed manually.",
+      "republished": "Official results republished."
+    },
+    "dnf": "DNF",
+    "republishTitle": "Re-check and republish",
+    "republishIntro": "After a correction (DNF, swapped bibs, late entry, manual time), republishing replaces the year's results with the current preview: first a new check by the head referee, then retype the year and give a reason. The original results are saved to the audit log, records are recalculated, names edited for the year are kept. Results e-mails are not sent again.",
+    "republishedInfo": "Republished {count}× (first published {first}). Last reason: {reason}",
+    "diffAdded": "Added",
+    "diffRemoved": "Removed",
+    "diffChanged": "Changed",
+    "republishReason": "Reason for republishing (required, goes to the audit log)",
+    "republishConfirmYear": "To confirm, retype the year {year}",
+    "republishSubmit": "Republish official results"
   },
   "CourseAdmin": {
     "title": "Course overview",

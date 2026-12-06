@@ -7,6 +7,7 @@ import { McvvFooter, McvvPublicNavbar } from "@/components/organisms";
 import {
   McvvResultsGroup,
   type McvvResultsTableLabels,
+  type McvvResultsTableRow,
 } from "@/components/organisms/mcvv-results-table";
 import { loadSplitDefsForYear } from "@/lib/results/split-defs";
 import {
@@ -22,6 +23,7 @@ import { getResultYearCounts } from "@/lib/results/cached";
 import { runnerNameFor } from "@/lib/format/runner-name";
 import { prisma } from "@/lib/db/client";
 import { yearStartEntries } from "@/lib/race/roster";
+import { loadDnfRows } from "@/lib/results/dnf";
 import { formatRaceTime } from "@/lib/utils";
 import type { Locale } from "@/i18n/routing";
 import type { Prisma } from "@prisma/client";
@@ -117,6 +119,8 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   })) as ResultRow[];
 
   const total = countMap[defaultYear] || fullResults.length;
+  // DNF (#538): pod klasifikovanými, bez pořadí a času; do počtu účastníků se nepočítá.
+  const dnfRows = await loadDnfRows({ year: defaultYear });
 
   // Edition info for the selected year (date + weather)
   const editionInfo = await prisma.edition.findFirst({
@@ -160,7 +164,9 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   });
 
   // Fetch categories for this year ordered by their defined sort order (not name)
-  const usedCatIds = Array.from(new Set(fullResults.map((r) => r.categoryId)));
+  const usedCatIds = Array.from(
+    new Set([...fullResults.map((r) => r.categoryId), ...dnfRows.map((r) => r.categoryId)]),
+  );
   const orderedCategories = await prisma.category.findMany({
     where: { id: { in: usedCatIds } },
     orderBy: { sort: "asc" },
@@ -248,7 +254,7 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const clubs = createClubResolver(await getClubIndex());
   // Státní příslušnost (#200): vlaječka u zahraničních běžců.
   const nationalities = await loadNationalityMap(
-    fullResults.map((r) => r.runnerId),
+    [...fullResults.map((r) => r.runnerId), ...dnfRows.map((r) => r.runnerId)],
     { foreignOnly: true },
   );
   const onlineT = await getTranslations({ locale, namespace: "OnlineResults" });
@@ -275,6 +281,24 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
     splits: pickSplitTimes(r._splits || [], splitDefs),
     time: r.time,
   });
+  const catInfo = new Map(orderedCategories.map((c) => [c.id, c]));
+  const dnfToRow = (r: (typeof dnfRows)[number], withCategory: boolean): McvvResultsTableRow => ({
+    key: `${r.runnerId}-dnf`,
+    runnerId: r.runnerId,
+    runnerName: runnerNameFor("results", r.runnerName, r.currentName),
+    nationality: nationalities.get(r.runnerId) ?? null,
+    rank: undefined,
+    birthYear: r.runnerId.substring(0, 4),
+    club: clubs.display(r.clubId, r.year, r.clubName ?? ""),
+    clubSlug: clubs.resolve(r.clubId, r.year, r.clubName ?? "")?.slug ?? null,
+    category: withCategory ? (catInfo.get(r.categoryId)?.name ?? r.categoryId) : undefined,
+    // veřejné mezičasy DNF podle čísla (cíl nemá)
+    splits: pickSplitTimes(splitsByBib.get(r.bib) ?? [], splitDefs),
+    time: null,
+    dnf: true,
+  });
+  const dnfOfSex = (sex: string) =>
+    dnfRows.filter((r) => catInfo.get(r.categoryId)?.sex === sex).map((r) => dnfToRow(r, true));
   const dateLocale = intlTag(locale);
   const brand = home.raw("brand") as McvvHomepageContent["brand"];
   const nav = home.raw("nav") as McvvHomepageContent["nav"];
@@ -505,13 +529,13 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
               {view === "absolute" ? (
                 // Absolute by sex - use precomputed to avoid disappearing results
                 [
-                  { label: t("menGroup"), items: absMen },
-                  { label: t("womenGroup"), items: absWomen },
-                ].map(({ label, items }) => (
+                  { label: t("menGroup"), items: absMen, dnf: dnfOfSex("M") },
+                  { label: t("womenGroup"), items: absWomen, dnf: dnfOfSex("F") },
+                ].map(({ label, items, dnf }) => (
                   <McvvResultsGroup
                     key={label}
                     title={`${label} (${items.length})`}
-                    rows={items.map((r) => toRow(r, r._absRank, true))}
+                    rows={[...items.map((r) => toRow(r, r._absRank, true)), ...dnf]}
                     labels={labels}
                     showCategory
                     showSplits={showSplits}
@@ -524,13 +548,17 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
               ) : (
                 orderedCategories.map((cat) => {
                   const group = catGroupsArch[cat.id] || [];
-                  if (group.length === 0) return null;
+                  const dnfGroup = dnfRows.filter((r) => r.categoryId === cat.id);
+                  if (group.length === 0 && dnfGroup.length === 0) return null;
                   return (
                     <McvvResultsGroup
                       id={`cat-${cat.id}`}
                       key={cat.id}
                       title={`${cat.name} (${group.length})`}
-                      rows={group.map((r) => toRow(r, r._catRank, false))}
+                      rows={[
+                        ...group.map((r) => toRow(r, r._catRank, false)),
+                        ...dnfGroup.map((r) => dnfToRow(r, false)),
+                      ]}
                       labels={labels}
                       showSplits={showSplits}
                       splitColumns={splitColumns}

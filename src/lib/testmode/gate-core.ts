@@ -34,6 +34,8 @@ export const SHADOW_YEAR_MODELS = new Set([
   "StartCheckEntry",
   "FinishPunch",
   "FinishBib",
+  // DNF (#538) v testu jen stínového ročníku.
+  "DnfMark",
   // Pokladna v testu (A1): testovací prodejky stínového ročníku.
   "Sale",
 ]);

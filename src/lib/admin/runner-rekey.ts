@@ -26,7 +26,7 @@ export const RUNNER_REKEYED_MODELS = [
  * History that must never change: a runner with any result (mcvv_time) cannot change sex,
  * so these models are only read (guard), never written.
  */
-export const RUNNER_HISTORY_MODELS = ["Result"] as const;
+export const RUNNER_HISTORY_MODELS = ["Result", "ResultDnf"] as const;
 
 /**
  * Every model that references cis_bezec.id (checked against the Prisma schema in
@@ -60,7 +60,11 @@ type Tx = Prisma.TransactionClient;
 
 /** Newcomers only: any result of the runner means history, which must never be rewritten. */
 async function assertNoResults(tx: Tx, runnerId: string): Promise<void> {
-  if ((await tx.result.count({ where: { runnerId } })) > 0) {
+  const [results, dnf] = await Promise.all([
+    tx.result.count({ where: { runnerId } }),
+    tx.resultDnf.count({ where: { runnerId } }),
+  ]);
+  if (results + dnf > 0) {
     throw new SexChangeError("has_results");
   }
 }

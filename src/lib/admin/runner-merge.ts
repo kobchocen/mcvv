@@ -22,7 +22,7 @@ const RUNNER_ID = /^\d{8}$/;
 
 /** Všechny řádky odkazující na běžce (bez blobů obrázků). */
 async function loadReferences(db: Db, runnerId: string) {
-  const [lines, starts, results, startLines, specials, partners, photos, images] =
+  const [lines, starts, results, startLines, specials, partners, photos, images, dnfResults] =
     await Promise.all([
       db.registrationLine.findMany({ where: { runnerId }, orderBy: { year: "asc" } }),
       db.startEntry.findMany({ where: { runnerId }, orderBy: { year: "asc" } }),
@@ -36,8 +36,9 @@ async function loadReferences(db: Db, runnerId: string) {
         select: { id: true, typeId: true, runnerId: true, desc: true, year: true },
         orderBy: { id: "asc" },
       }),
+      db.resultDnf.findMany({ where: { runnerId }, orderBy: { year: "asc" } }),
     ]);
-  return { lines, starts, results, startLines, specials, partners, photos, images };
+  return { lines, starts, results, startLines, specials, partners, photos, images, dnfResults };
 }
 
 type References = Awaited<ReturnType<typeof loadReferences>>;
@@ -52,7 +53,8 @@ function referenceRows(refs: References): RunnerMergeRow[] {
       key: String(row.registrationId),
     })),
     ...byYear("mcvv_start", refs.starts),
-    ...byYear("mcvv_time", refs.results),
+    // DNF ročníku (#538) sdílí s výsledky klíč (ročník, běžec): stejný ročník u obou = konflikt.
+    ...byYear("mcvv_time", [...refs.results, ...refs.dnfResults]),
     ...byYear("mcvv_start_radek", refs.startLines),
     ...byYear("mcvv_spec_start", refs.specials),
     ...byYear("mcvv_spec_start_partner", refs.partners),
@@ -141,6 +143,7 @@ export async function applyRunnerMerge(
     await tx.registrationLine.updateMany({ where: from, data: to });
     await tx.startEntry.updateMany({ where: from, data: to });
     await tx.result.updateMany({ where: from, data: to });
+    await tx.resultDnf.updateMany({ where: from, data: to });
     await tx.startLineMeta.updateMany({ where: from, data: to });
     await tx.specialStart.updateMany({ where: from, data: to });
     await tx.specialStart.updateMany({
@@ -177,6 +180,7 @@ export async function applyRunnerMerge(
             registrationLines: json(other.refs.lines),
             startEntries: json(other.refs.starts),
             results: json(other.refs.results),
+            dnfResults: json(other.refs.dnfResults),
             startLineMetas: json(other.refs.startLines),
             specialStarts: json(other.refs.specials),
             specialPartners: json(other.refs.partners),

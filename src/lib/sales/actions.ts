@@ -21,6 +21,7 @@ import {
   type CheckoutResult,
 } from "./cart";
 import { isCartLineOp } from "./cart-core";
+import { writeAudit } from "@/lib/audit/log";
 import { getDeskMode, runForSaleYear, runInDesk, type DeskMode } from "./desk-mode";
 import { addOnsiteRunnerToCart, type CreateOnsiteEntryResult } from "./onsite";
 import { addTestRunnerToCart } from "./onsite-test";
@@ -121,6 +122,21 @@ export async function addOnsiteRunnerAction(
   if (result.ok) {
     revalidate();
     if (mode.kind === "live") revalidateEntries();
+    // Dohláška adminem po dni závodu (MD-153, případ 2) – zvlášť do auditu.
+    if (mode.kind === "live" && mode.afterRace) {
+      await writeAudit({
+        actor: session,
+        action: "raceday.onsite_after_race",
+        target: `year:${mode.year}`,
+        detail: {
+          year: mode.year,
+          bib: raw.bib ?? null,
+          name: `${raw.firstName ?? ""} ${raw.lastName ?? ""}`.trim(),
+          runnerId: raw.runnerId ?? null,
+        },
+        meta: { year: mode.year, entity: "sale" },
+      });
+    }
   }
   return result;
 }

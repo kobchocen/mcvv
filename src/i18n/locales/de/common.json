@@ -1808,7 +1808,9 @@
     "beforeText": "Die Live-Ergebnisse erscheinen hier mit dem Start des Rennens.",
     "closedTitle": "Online-Ergebnisse sind gerade nicht verfügbar",
     "closedText": "Die Live-Ergebnisse sind vorübergehend abgeschaltet. Die offiziellen Ergebnisse veröffentlichen wir nach der Prüfung durch das Schiedsgericht.",
-    "closedLink": "Startliste"
+    "closedLink": "Startliste",
+    "divDnf": "aufgegeben (DNF)",
+    "stDnf": "DNF – aufgegeben"
   },
   "Leader": {
     "m1": "Z1",

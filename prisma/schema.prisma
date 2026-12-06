@@ -55,6 +55,7 @@ model Runner {
   registrationLines RegistrationLine[]
   startEntries      StartEntry[]
   results           Result[]
+  dnfResults        ResultDnf[]
   startLineMetas    StartLineMeta[]
   specialStarts     SpecialStart[]     @relation("SpecialStartRunner")
   specialPartners   SpecialStart[]     @relation("SpecialStartPartner")
@@ -352,6 +353,38 @@ model Result {
   @@map("mcvv_time")
 }
 
+/// Oficiální DNF ročníku (#538, varianta B): běžec odstartoval, do cíle nedoběhl. Zapisuje jen
+/// zveřejnění / znovuzveřejnění oficiálních výsledků z označení `mcvv_dnf`. Úmyslně samostatná
+/// tabulka bez času (bez vazby na klub a kategorii) – statistiky, rekordy, PB ani počty účastí čtou jen `mcvv_time`, takže DNF
+/// nikdy nezapočítají. Zobrazuje se jen ve výsledcích ročníku a v historii na profilu běžce.
+model ResultDnf {
+  runnerId   String  @map("bezec_id") @db.Char(8)
+  year       Int     @map("rok") @db.SmallInt
+  clubId     String  @map("klub_id") @db.VarChar(8)
+  categoryId String  @map("kateg_id") @db.Char(1)
+  bib        Int     @map("cislo") @db.SmallInt
+  runnerName String? @map("bezec_name") @db.VarChar(50)
+  clubName   String? @map("klub_name") @db.VarChar(50)
+
+  runner Runner @relation(fields: [runnerId], references: [id])
+
+  @@id([year, runnerId])
+  @@index([runnerId])
+  @@map("mcvv_time_dnf")
+}
+
+/// Označení DNF (vzdal) čísla v ročníku (#538): aktuální stav. Deník změn (označení, zrušení,
+/// důvod, kdo) je jen v auditu `raceday.dnf_set` / `raceday.dnf_cleared`.
+model DnfMark {
+  year      Int      @map("rok") @db.SmallInt
+  bib       Int      @map("cislo") @db.SmallInt
+  reason    String   @map("duvod") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@id([year, bib])
+  @@map("mcvv_dnf")
+}
+
 /// Mezičasy (splits)
 model Split {
   bib     Int       @map("cislo") @db.SmallInt
@@ -400,23 +433,23 @@ enum UserRole {
 
 /// Application accounts (hashed passwords). Not the legacy `users` table.
 model User {
-  id              Int       @id @default(autoincrement())
-  email           String    @unique @db.VarChar(255)
-  passwordHash    String    @map("password_hash") @db.VarChar(255)
-  name            String    @db.VarChar(80)
+  id                     Int       @id @default(autoincrement())
+  email                  String    @unique @db.VarChar(255)
+  passwordHash           String    @map("password_hash") @db.VarChar(255)
+  name                   String    @db.VarChar(80)
   /// Profilová fotka z Google účtu (https URL); null u Apple / e-mail+heslo.
-  avatarUrl       String?   @map("avatar_url") @db.VarChar(512)
-  clubName        String?   @map("club_name") @db.VarChar(50)
-  role            UserRole
-  emailVerified   DateTime? @map("email_verified")
+  avatarUrl              String?   @map("avatar_url") @db.VarChar(512)
+  clubName               String?   @map("club_name") @db.VarChar(50)
+  role                   UserRole
+  emailVerified          DateTime? @map("email_verified")
   /// Souhlas se zasíláním informací e-mailem (dřív jen `mcvv_prihlaska.promotion`):
   /// true = nechce, false = chce, null = nerozhodl (platí poslední přihláška se stejným e-mailem).
-  promotionOptOut Boolean?  @map("promotion_optout")
+  promotionOptOut        Boolean?  @map("promotion_optout")
   /// Přiřazená stanoviště splitmakera (kódy splitů, např. "1" nebo "13", "0" = start); null = žádné.
   /// Admin a organizer zapisují na všechna stanoviště bez ohledu na tohle pole.
-  splitStations   String?   @map("split_stations") @db.VarChar(8)
+  splitStations          String?   @map("split_stations") @db.VarChar(8)
   /// Koridor startéra a předstartéra: 1 = čísla 1 … st_druhy_od − 1, 2 = od st_druhy_od; null = nepřiřazen.
-  startCorridor   Int?      @map("start_corridor") @db.TinyInt
+  startCorridor          Int?      @map("start_corridor") @db.TinyInt
   /// Propojení účtu s kartou běžce (osobní e-maily ke startu a výsledku).
   /// Bez cizího klíče na `cis_bezec`: id se mění sloučením a změnou pohlaví, vazba se
   /// přesouvá v kódu. Unikátní index = jeden běžec patří nejvýš jednomu účtu.
@@ -424,8 +457,8 @@ model User {
   requestedRunnerId      String?   @map("requested_runner_id") @db.VarChar(8)
   runnerClaimRequestedAt DateTime? @map("runner_claim_requested_at")
   runnerClaimNote        String?   @map("runner_claim_note") @db.VarChar(255)
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
 
   emailTokens    EmailVerificationToken[]
   newsletters    NewsletterCampaign[]

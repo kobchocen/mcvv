@@ -317,3 +317,40 @@ test("gateOnline hides live times outside the race window (#337)", () => {
   assert.match(wire, /"window":"published"/);
   assert.ok(!wire.includes("900"));
 });
+
+test("DNF (#538): mimo pořadí, ne na trati ani DNS, vlastní seznam; hledání ukáže DNF", () => {
+  const now = T0 + 40 * 60;
+  const a = runner(1, 0, { started: true, m1: 400, fin: 1500 });
+  const b = { ...runner(2, 60, { started: true, m1: 420 }), dnf: true };
+  const c = { ...runner(3, 120, { started: true, fin: 1400 }), dnf: true };
+  const state = onlineCategoryState([a, b, c], now, GRACE);
+  assert.deepEqual(bibs(state.rows.map((r) => r.runner)), [1]);
+  assert.deepEqual(bibs(state.dnf), [2, 3]);
+  assert.deepEqual(bibs(state.running), []);
+  assert.deepEqual(bibs(state.dns), []);
+  assert.equal(state.onCourse, 0);
+  assert.deepEqual(state.finTimes, [1500]);
+  assert.deepEqual(searchStatus(b, [a, b, c], now, GRACE), { kind: "dnf" });
+  // pořadí doběhlého nepočítá DNF s cílovým časem
+  assert.deepEqual(searchStatus(a, [a, b, c], now, GRACE), {
+    kind: "finished",
+    time: 1500,
+    rank: 1,
+  });
+});
+
+test("DNF na drátě: horní seznam čísel → runner.dnf", () => {
+  const snapshot = {
+    year: 2026,
+    dnsGraceS: GRACE,
+    categories: [],
+    runners: [runner(1, 0), { ...runner(2, 0), dnf: true }],
+    tr: [],
+    clubs: [],
+    dnf: [2],
+  };
+  const decoded = decodeOnline(encodeOnline(snapshot));
+  assert.equal(decoded.runners[0].dnf, undefined);
+  assert.equal(decoded.runners[1].dnf, true);
+  assert.deepEqual(decoded.dnf, [2]);
+});

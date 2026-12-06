@@ -25,6 +25,7 @@ import { currentRaceYear } from "@/lib/entries/year";
 import { getRunnerPeerIndex, runnerProfileDb } from "@/lib/runner/cached";
 import { courseRecordOf, podiumPlacesOf } from "@/lib/runner/peers";
 import { isRunnerProfileMissing, summarizeRunnerResults } from "@/lib/runner/profile";
+import { loadDnfRows } from "@/lib/results/dnf";
 import { runnerSex } from "@/lib/stats/queries";
 import { formatRaceTime } from "@/lib/utils";
 import type { McvvHomepageContent } from "@/components/templates";
@@ -125,6 +126,21 @@ export default async function RunnerPage({ params }: PageProps) {
     notFound();
   }
 
+  // DNF ročníky (#538): v historii jako „DNF“, do účastí, PB, průměru ani jiných statistik ne.
+  const dnfRows = await runnerProfileDb(() => loadDnfRows({ runnerId: id }));
+  const dnfCats = dnfRows.length
+    ? await runnerProfileDb(() =>
+        prisma.category.findMany({
+          where: { id: { in: [...new Set(dnfRows.map((r) => r.categoryId))] } },
+          select: { id: true, name: true },
+        }),
+      )
+    : [];
+  const dnfCatName = new Map(dnfCats.map((c) => [c.id, c.name]));
+  const history = [
+    ...results.map((row, index) => ({ kind: "time" as const, year: row.year, row, index })),
+    ...dnfRows.map((dnf) => ({ kind: "dnf" as const, year: dnf.year, dnf })),
+  ].sort((a, b) => b.year - a.year);
   const stats = summarizeRunnerResults(results);
   // The current edition matters only for the slim profile of a runner without results.
   const raceYear = stats ? null : await runnerProfileDb(() => currentRaceYear());
@@ -142,6 +158,7 @@ export default async function RunnerPage({ params }: PageProps) {
     : null;
   const clubs = await profileClubResolver([
     ...results.map((row) => row.clubId),
+    ...dnfRows.map((row) => row.clubId),
     registration?.clubId,
   ]);
 
@@ -274,7 +291,7 @@ export default async function RunnerPage({ params }: PageProps) {
             </article>
           </div>
 
-          {results.length > 0 ? (
+          {history.length > 0 ? (
             <div className="mt-10 overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
@@ -288,7 +305,41 @@ export default async function RunnerPage({ params }: PageProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {results.map((row, index) => {
+                  {history.map((item) => {
+                    if (item.kind === "dnf") {
+                      const dnf = item.dnf;
+                      return (
+                        <tr
+                          key={`${dnf.year}-${dnf.runnerId}-dnf`}
+                          className="border-b border-race-line/40"
+                          data-testid="runner-dnf-row"
+                        >
+                          <td className="py-2.5 pr-4">
+                            <Link
+                              href={`/results/${dnf.year}#${id}` as never}
+                              className="font-medium text-race-accent hover:underline"
+                            >
+                              {dnf.year}
+                            </Link>
+                          </td>
+                          <td className="py-2.5 pr-4 font-display font-semibold text-race-muted">
+                            DNF
+                          </td>
+                          <td className="hidden py-2.5 pr-4 md:table-cell" />
+                          <td className="py-2.5 pr-4 text-race-muted">–</td>
+                          <td className="py-2.5 pr-4 text-race-muted">
+                            <ClubLink
+                              slug={clubs.resolve(dnf.clubId, dnf.year, dnf.clubName ?? "")?.slug}
+                              name={clubs.display(dnf.clubId, dnf.year, dnf.clubName ?? "")}
+                            />
+                          </td>
+                          <td className="py-2.5 text-race-muted">
+                            {dnfCatName.get(dnf.categoryId) ?? dnf.categoryId}
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const { row, index } = item;
                     const bar = bars[index];
                     const places = podiumPlacesOf(peers, row.year, id);
                     const absRank = places.absolute;

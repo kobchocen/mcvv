@@ -40,6 +40,8 @@ export type OnlineRunner = SpeakerRunner & {
   late: number | null;
   /** Index do `OnlineSnapshot.clubs`; null = bez klubu (000 / „-“ / neregistrovaný). */
   club: number | null;
+  /** DNF – vzdal (#538): označeno v Ručních časech; mimo pořadí, ne „na trati“. */
+  dnf?: boolean;
 };
 
 export type OnlineCategory = SpeakerCategory & {
@@ -71,6 +73,8 @@ export type OnlineSnapshot = {
   pts?: string[];
   /** Pozice veřejných mezičasů ve stovkách metrů (null = neuvedena), souběžně s `pts`. */
   pp?: (number | null)[];
+  /** Čísla označená DNF (#538); chybí = žádné. Na drátě se z nich nastaví `runner.dnf`. */
+  dnf?: number[];
 };
 
 /**
@@ -146,6 +150,7 @@ export function encodeOnline({ runners, clubs, ...rest }: OnlineSnapshot): Onlin
 }
 
 export function decodeOnline({ r, k, ...rest }: OnlineWire): OnlineSnapshot {
+  const dnf = new Set(rest.dnf ?? []);
   return {
     ...rest,
     clubs: (k ?? []).map(([id, name]) => ({ id, name, slug: clubIdSlug(id, name) })),
@@ -161,6 +166,7 @@ export function decodeOnline({ r, k, ...rest }: OnlineWire): OnlineSnapshot {
       started: started === 1,
       late,
       club: club ?? null,
+      ...(dnf.has(bib) ? { dnf: true } : {}),
     })),
   };
 }
@@ -203,6 +209,8 @@ export type OnlineCategoryState = {
   waiting: OnlineRunner[];
   /** ③ nestartovali (DNS) – podle startovního času. */
   dns: OnlineRunner[];
+  /** ④ vzdali (DNF, #538) – podle čísla; bez pořadí, mimo „na trati“. */
+  dnf: OnlineRunner[];
   total: number;
   finished: number;
   /** Na trati: se záznamem bez cíle + odstartovaní bez mezičasu. */
@@ -225,10 +233,12 @@ export function onlineCategoryState(
   now: number,
   graceS: number,
 ): OnlineCategoryState {
+  const dnf = runners.filter((r) => r.dnf).sort((a, b) => a.bib - b.bib);
+  const active = dnf.length > 0 ? runners.filter((r) => !r.dnf) : runners;
   // celý společný seznam ze speakeru (bez omezení na top 10)
-  const base = categoryState(runners, now, Number.POSITIVE_INFINITY);
+  const base = categoryState(active, now, Number.POSITIVE_INFINITY);
   const rows = base.shown as OnlineCategoryState["rows"];
-  const noRecord = runners.filter((r) => !hasRecord(r)).sort(byStart);
+  const noRecord = active.filter((r) => !hasRecord(r)).sort(byStart);
   const running = noRecord.filter((r) => r.started);
   const waiting: OnlineRunner[] = [];
   const dns: OnlineRunner[] = [];
@@ -243,6 +253,7 @@ export function onlineCategoryState(
     running,
     waiting,
     dns,
+    dnf,
     total: runners.length,
     finished: base.finished,
     onCourse,
@@ -271,7 +282,8 @@ export type SearchStatus =
   | { kind: "on-course"; point: PointKey; time: number }
   | { kind: "running"; live: number }
   | { kind: "waiting"; start: number }
-  | { kind: "dns" };
+  | { kind: "dns" }
+  | { kind: "dnf" };
 
 export function searchStatus(
   r: OnlineRunner,
@@ -279,8 +291,9 @@ export function searchStatus(
   now: number,
   graceS: number,
 ): SearchStatus {
+  if (r.dnf) return { kind: "dnf" };
   if (r.fin != null) {
-    const finTimes = catRunners.filter((x) => x.fin != null).map((x) => x.fin as number);
+    const finTimes = catRunners.filter((x) => x.fin != null && !x.dnf).map((x) => x.fin as number);
     return { kind: "finished", time: r.fin, rank: virtualRank(finTimes, r.fin) };
   }
   const k = lastPoint(r);

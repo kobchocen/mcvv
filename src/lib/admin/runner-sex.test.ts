@@ -284,6 +284,8 @@ function fakeDb() {
       [{ year: 2025, runnerId: "19830002", categoryId: "B", bib: 12, clubId: "001" }],
       (r) => `${r.year}|${r.runnerId}`,
     ),
+    // DNF ročníku (#538): historie jako výsledky; v testovacích datech žádné.
+    resultDnf: table([], (r) => `${r.year}|${r.runnerId}`),
     result: table(
       [
         // 19830001 has history → sex change not allowed; 19830002 is a newcomer.
@@ -626,7 +628,7 @@ describe("applySexChange (re-keying in one transaction)", () => {
 describe("schema coverage", () => {
   it("never re-keys results (history), only guards them", () => {
     assert.ok(!(RUNNER_REKEYED_MODELS as readonly string[]).includes("Result"));
-    assert.deepEqual([...RUNNER_HISTORY_MODELS], ["Result"]);
+    assert.deepEqual([...RUNNER_HISTORY_MODELS], ["Result", "ResultDnf"]);
   });
 
   it("re-keys or guards every model that references the runner (cis_bezec)", () => {

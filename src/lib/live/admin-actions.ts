@@ -12,7 +12,10 @@ import { parsePragueLocal } from "./admin-core";
 import { saveAssignment } from "./assignment";
 import { assignmentFromForm } from "./assignment-core";
 import { clearSplits } from "./clear";
+import { clearDnfMark, setDnfMark } from "./dnf";
+import { parseDnfReason } from "./dnf-core";
 import { deleteManualSplit, setManualSplit } from "./manual";
+import { onlineResultsCache } from "./online-results";
 import {
   clockToRaceTime,
   isManualSplit,
@@ -263,6 +266,45 @@ export async function deleteSplitAction(formData: FormData): Promise<void> {
   });
   if (!result.ok) await back({ edit, error: result.reason }, SPLITS_PAGE);
   await back({ edit, saved: "delete" }, SPLITS_PAGE);
+}
+
+/** Číslo, důvod a ročník formuláře DNF (stejná oprávnění jako ruční časy: admin). */
+async function dnfForm(formData: FormData) {
+  const session = await requireSection("raceControl.manual", "write");
+  const ctx = await getLiveRaceContext();
+  const bib = Number(formData.get("bib"));
+  const edit = Number.isInteger(bib) ? String(bib) : "";
+  if (!isValidBib(bib)) await back({ error: "bib" }, SPLITS_PAGE);
+  if (String(formData.get("year") ?? "") !== String(ctx.year)) {
+    await back({ edit, error: "year" }, SPLITS_PAGE);
+  }
+  const reason = parseDnfReason(String(formData.get("reason") ?? "").slice(0, 1000));
+  if (!reason) await back({ edit, error: "dnf-reason" }, SPLITS_PAGE);
+  return { session, ctx, bib, reason: reason!, edit };
+}
+
+/**
+ * Označení DNF – vzdal (#538). Jde kdykoli (i po dni závodu); do oficiálních výsledků se
+ * promítne až kontrolou a (znovu)zveřejněním. Živé výsledky ukážou DNF hned.
+ */
+export async function setDnfAction(formData: FormData): Promise<void> {
+  const { session, ctx, bib, reason, edit } = await dnfForm(formData);
+  enterLiveTestContext(ctx);
+  if (!(await rosterHasBib(prisma, ctx.year, bib))) {
+    await back({ edit, error: "dnf-unknown" }, SPLITS_PAGE);
+  }
+  const result = await setDnfMark({ year: ctx.year, bib, reason, actor: session });
+  onlineResultsCache.clear();
+  await back({ edit, saved: result === "set" ? "dnf-set" : "dnf-updated" }, SPLITS_PAGE);
+}
+
+/** Zrušení DNF (důvod povinný, audit). */
+export async function clearDnfAction(formData: FormData): Promise<void> {
+  const { session, ctx, bib, reason, edit } = await dnfForm(formData);
+  enterLiveTestContext(ctx);
+  const ok = await clearDnfMark({ year: ctx.year, bib, reason, actor: session });
+  onlineResultsCache.clear();
+  await back({ edit, ...(ok ? { saved: "dnf-cleared" } : { error: "dnf-missing" }) }, SPLITS_PAGE);
 }
 
 /**

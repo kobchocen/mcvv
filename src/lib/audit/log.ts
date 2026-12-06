@@ -35,6 +35,10 @@ export type AuditAction =
   // Oficiální výsledky (#337): kontrola hlavním rozhodčím a zveřejnění.
   | "results.official_checked"
   | "results.official_published"
+  | "results.official_republished"
+  | "raceday.dnf_set"
+  | "raceday.dnf_cleared"
+  | "raceday.onsite_after_race"
   // Evidence startu (#203): ruční zápis / smazání adminem a hromadné vyčištění ročníku.
   | "raceday.start_set"
   | "raceday.start_deleted"

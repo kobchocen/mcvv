@@ -1104,7 +1104,8 @@
     "deleteLocked": "Běžce nelze smazat, dokud má navázaná data. Duplicitního běžce s daty slučte do správného (záložka Slučování běžců).",
     "deleteError_potvrzeni": "Smazání je potřeba potvrdit v dialogu.",
     "deleteError_vazby": "Běžce se nepodařilo smazat: mezitím dostal navázaná data (nebo už neexistuje). Nic se nesmazalo.",
-    "deleteDone": "Běžec {id} byl smazán. Záznam je v historii změn (audit runner.deleted)."
+    "deleteDone": "Běžec {id} byl smazán. Záznam je v historii změn (audit runner.deleted).",
+    "link_dnfResults": "DNF ve výsledcích"
   },
   "Nationality": {
     "label": "Státní příslušnost",
@@ -2594,7 +2595,10 @@
       "unknownBib": "Číslo není ve startovce – zaškrtněte „přesto uložit“.",
       "changed": "Čas se mezitím změnil – zkontrolujte aktuální hodnotu a zkuste znovu.",
       "reason-required": "Při přepisu nebo smazání vyplňte důvod.",
-      "missing": "Čas už neexistuje."
+      "missing": "Čas už neexistuje.",
+      "dnf-reason": "Vyplňte důvod DNF (aspoň 3 znaky).",
+      "dnf-unknown": "Číslo není ve startovce – DNF nejde označit.",
+      "dnf-missing": "Číslo nemá označení DNF."
     },
     "clearDone": "Smazáno mezičasů: {splits}, záznamů deníku: {entries}, záznamů stanic v cíli: {finish}.",
     "clearTitle": "Vyčistit mezičasy ročníku",
@@ -2621,7 +2625,10 @@
       "create": "Čas doplněn.",
       "correct": "Čas přepsán.",
       "unchanged": "Beze změny – čas už je uložený.",
-      "delete": "Čas smazán."
+      "delete": "Čas smazán.",
+      "dnf-set": "Označeno DNF.",
+      "dnf-updated": "Důvod DNF upraven.",
+      "dnf-cleared": "DNF zrušeno."
     },
     "editTitle": "Číslo {bib}",
     "unknownBib": "Číslo není ve startovce ročníku. Uložit jde jen se zaškrtnutím „přesto uložit“.",
@@ -2654,7 +2661,14 @@
     "notInStart": "není ve startovce",
     "editLink": "Upravit",
     "deleteTitle": "Smazat mezičas?",
-    "deleteConfirm": "Mezičas čísla {bib} na kontrole {split} se smaže (důvod se uloží do deníku)."
+    "deleteConfirm": "Mezičas čísla {bib} na kontrole {split} se smaže (důvod se uloží do deníku).",
+    "dnfTitle": "DNF (vzdal)",
+    "dnfNone": "není označen",
+    "dnfSet": "Označit DNF",
+    "dnfClear": "Zrušit DNF",
+    "dnfListTitle": "DNF – vzdali ({count})",
+    "dnfIntro": "Běžec odstartoval, ale do cíle nedoběhl. V živých výsledcích je hned vidět jako DNF; do oficiálních výsledků se promítne kontrolou a (znovu)zveřejněním – pod klasifikovanými, bez pořadí a času, mimo všechny statistiky. Označení i zrušení vyžaduje důvod a jde do auditu. Jde i po dni závodu.",
+    "dnfBib": "Číslo"
   },
   "TestRun": {
     "title": "Testovací běh",
@@ -2919,7 +2933,8 @@
     "onsite_bib_invalid": "Neplatné startovní číslo (celé číslo 1–9999, nejvýš 999. místo ve startu).",
     "onsite_bib_warning": "Číslo má varování – potvrďte ho zaškrtnutím, nebo zvolte jiné.",
     "onsite_runner_mismatch": "Vybraný běžec z evidence nesedí na zadané údaje – vyberte ho znovu.",
-    "receiptRegistration": "Přihláška {year}-{id}"
+    "receiptRegistration": "Přihláška {year}-{id}",
+    "deskAfterRace": "Pokladna po dni závodu (jen admin, do 14 dní): oprava ostrého ročníku {year}. Každá dohláška jde do auditu; výsledky pak znovu zkontrolujte a zveřejněte."
   },
   "AdminUsers": {
     "title": "Uživatelé a role",
@@ -3782,7 +3797,9 @@
     "beforeText": "Průběžné výsledky se tady objeví se startem závodu.",
     "closedTitle": "Online výsledky jsou teď nedostupné",
     "closedText": "Průběžné výsledky jsou dočasně vypnuté. Oficiální výsledky zveřejníme po kontrole rozhodčím.",
-    "closedLink": "Startovní listina"
+    "closedLink": "Startovní listina",
+    "divDnf": "vzdali (DNF)",
+    "stDnf": "DNF – vzdal"
   },
   "Leader": {
     "m1": "M1",
@@ -4591,7 +4608,9 @@
       "too-fast": "Číslo {bib} ({name}): podezřele rychlý čas {time}",
       "too-long": "Číslo {bib} ({name}): podezřele dlouhý čas {time}",
       "not-on-roster": "Číslo {bib}: cílový čas {time}, ale není ve startovce – do výsledků nepůjde",
-      "started-no-finish": "Číslo {bib}: odstartoval, ale nemá cílový čas"
+      "started-no-finish": "Číslo {bib}: odstartoval, ale nemá cílový čas",
+      "dnf-with-finish": "Číslo {bib} ({name}): označen DNF, ale má cílový čas {time} – ve výsledcích bude DNF, dokud se označení nezruší",
+      "dnf-not-on-roster": "Číslo {bib}: označeno DNF, ale není ve startovce – do výsledků nepůjde"
     },
     "toFinish": "Opravit v párování cíle →",
     "rowsToggle": "Zobrazit všech {count} výsledků",
@@ -4621,15 +4640,36 @@
       "no_check": "Před zveřejněním je potřeba kontrola hlavním rozhodčím.",
       "stale_check": "Kontrola hlavním rozhodčím propadla (časy se změnily).",
       "test_running": "Běží testovací běh – nejdřív ho ukončete.",
-      "invalid": "Neplatný požadavek."
+      "invalid": "Neplatný požadavek.",
+      "republish_confirm": "Pro znovuzveřejnění opište správně ročník.",
+      "republish_reason": "Vyplňte důvod znovuzveřejnění (aspoň 5 znaků).",
+      "republish_changed": "Časy se mezitím změnily – zkontrolujte náhled znovu.",
+      "republish_not_published": "Ročník ještě není zveřejněný.",
+      "republish_legacy": "Starší ročníky (před 2026) se znovu zveřejnit nedají.",
+      "republish_test_running": "Běží testovací běh – nejdřív ho ukončete.",
+      "republish_empty": "Náhled je prázdný.",
+      "republish_no_check": "Výsledky se od zveřejnění změnily. Nejdřív je potřeba nová kontrola hlavním rozhodčím (sekce Kontrola).",
+      "republish_stale_check": "Kontrola hlavním rozhodčím propadla (časy se změnily).",
+      "republish_unchanged": "Náhled se shoduje se zveřejněnými výsledky – není co znovu zveřejnit."
     },
     "saved": {
       "checked": "Kontrola potvrzena.",
       "published": "Oficiální výsledky zveřejněny.",
       "window-auto": "Okno živých výsledků: automaticky.",
       "window-open": "Živé výsledky ručně otevřeny.",
-      "window-closed": "Živé výsledky ručně zavřeny."
-    }
+      "window-closed": "Živé výsledky ručně zavřeny.",
+      "republished": "Oficiální výsledky znovu zveřejněny."
+    },
+    "dnf": "DNF (vzdal)",
+    "republishTitle": "Znovu zkontrolovat a zveřejnit",
+    "republishIntro": "Po opravě (DNF, prohozená čísla, dohláška, ruční čas) nahradí znovuzveřejnění výsledky ročníku aktuálním náhledem: nejdřív nová kontrola hlavním rozhodčím, pak opsání ročníku a důvod. Původní výsledky se uloží do auditu, rekordy se přepočítají, jména upravená u ročníku zůstanou. E-maily s výsledky se znovu neposílají.",
+    "republishedInfo": "Znovuzveřejněno {count}× (poprvé zveřejněno {first}). Poslední důvod: {reason}",
+    "diffAdded": "Přibude",
+    "diffRemoved": "Ubude",
+    "diffChanged": "Změní se",
+    "republishReason": "Důvod znovuzveřejnění (povinný, jde do auditu)",
+    "republishConfirmYear": "Pro potvrzení opište ročník {year}",
+    "republishSubmit": "Znovu zveřejnit oficiální výsledky"
   },
   "CourseAdmin": {
     "title": "Přehled trati",

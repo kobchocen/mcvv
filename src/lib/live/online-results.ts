@@ -52,20 +52,23 @@ export async function loadOnlineSnapshot(
   const preview = options.ctx !== undefined;
   const hidden = preview ? null : publicHiddenWindow(run, cutoff);
   const ctx = preview ? rawCtx : { ...rawCtx, zero: publicZero(rawCtx, run, now, cutoff) };
-  const [{ categories, runners, tr, clubs: clubOf, pts, pp }, allStartChecks] = await Promise.all([
-    loadRaceRunners(ctx, stations, (created) => inHiddenWindow(created, hidden)),
-    prisma.startCheck.findMany({
-      where: { year: ctx.year },
-      select: {
-        bib: true,
-        startedAt: true,
-        createdAt: true,
-        source: true,
-        late: true,
-        realStartAt: true,
-      },
-    }),
-  ]);
+  const [{ categories, runners, tr, clubs: clubOf, pts, pp }, allStartChecks, dnfMarks] =
+    await Promise.all([
+      loadRaceRunners(ctx, stations, (created) => inHiddenWindow(created, hidden)),
+      prisma.startCheck.findMany({
+        where: { year: ctx.year },
+        select: {
+          bib: true,
+          startedAt: true,
+          createdAt: true,
+          source: true,
+          late: true,
+          realStartAt: true,
+        },
+      }),
+      prisma.dnfMark.findMany({ where: { year: ctx.year }, select: { bib: true } }),
+    ]);
+  const dnf = new Set(dnfMarks.map((m) => m.bib));
   const startChecks = allStartChecks.filter((s) => !inHiddenWindow(s.createdAt, hidden));
   const startOf = new Map(startChecks.map((s) => [s.bib, s]));
   const slugs = categorySlugs(categories);
@@ -105,12 +108,14 @@ export async function loadOnlineSnapshot(
             )
           : null,
         club: indexOf(clubOf.get(r.bib)),
+        ...(dnf.has(r.bib) ? { dnf: true } : {}),
       };
     }),
     tr,
     clubs,
     pts,
     pp,
+    ...(dnf.size > 0 ? { dnf: [...dnf].sort((a, b) => a - b) } : {}),
   };
 }
 

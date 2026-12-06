@@ -10,8 +10,14 @@ import {
   liveWindowAction,
   officialCheckAction,
   officialPublishAction,
+  officialRepublishAction,
 } from "@/lib/race/official-actions";
-import { officialResultsPath, type OfficialIssue } from "@/lib/race/official-core";
+import {
+  officialResultsPath,
+  type OfficialChange,
+  type OfficialEntry,
+  type OfficialIssue,
+} from "@/lib/race/official-core";
 import { testPreviewHref } from "@/lib/testmode/preview-core";
 
 type PageProps = Readonly<{
@@ -42,9 +48,26 @@ const ERRORS = [
   "stale_check",
   "test_running",
   "invalid",
+  "republish_confirm",
+  "republish_reason",
+  "republish_changed",
+  "republish_not_published",
+  "republish_legacy",
+  "republish_test_running",
+  "republish_empty",
+  "republish_no_check",
+  "republish_stale_check",
+  "republish_unchanged",
 ] as const;
 type ErrorKey = (typeof ERRORS)[number];
-const SAVED = ["checked", "published", "window-auto", "window-open", "window-closed"] as const;
+const SAVED = [
+  "checked",
+  "published",
+  "republished",
+  "window-auto",
+  "window-open",
+  "window-closed",
+] as const;
 type SavedKey = (typeof SAVED)[number];
 
 function isOneOf<T extends string>(list: readonly T[], value: string | undefined): value is T {
@@ -72,8 +95,37 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
     timeZone: "Europe/Prague",
   });
   const when = (iso: string) => dateTime.format(new Date(iso));
-  const checkValid = check !== null && check.hash === preview.hash;
-  const names = new Map(preview.rows.map((row) => [row.bib, row.runnerName]));
+  const checkValid =
+    check !== null &&
+    check.hash === preview.hash &&
+    (!published || !state.republish || check.at >= published.at);
+  // Po zveřejnění jde kontrola znovu jen kvůli znovuzveřejnění (výsledky se mění).
+  const recheck =
+    state.republish !== null &&
+    (state.republish.block === "no_check" || state.republish.block === "stale_check");
+  const names = new Map(
+    [...preview.rows, ...preview.dnf].map((row) => [row.bib, row.runnerName] as const),
+  );
+  const entryText = (entry: OfficialEntry | null) =>
+    entry
+      ? `${entry.time === null ? "DNF" : formatRaceTime(entry.time)} · ${entry.categoryId} · ${entry.clubName || entry.clubId}`
+      : "–";
+  const changeList = (title: string, list: readonly OfficialChange[], testId: string) =>
+    list.length > 0 ? (
+      <div data-testid={testId}>
+        <h3 className="text-sm font-semibold">
+          {title} ({list.length})
+        </h3>
+        <ul className="mt-1 grid gap-1 text-sm tabular-nums">
+          {list.map((change) => (
+            <li key={change.runnerId}>
+              <span className="font-semibold">{change.runnerName || change.runnerId}</span>:{" "}
+              {entryText(change.before)} → {entryText(change.after)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
   const issueText = (issue: OfficialIssue) => {
     const time = "time" in issue ? formatRaceTime(issue.time) : "";
     return t(`issue.${issue.kind}`, { bib: issue.bib, time, name: names.get(issue.bib) ?? "" });
@@ -161,7 +213,7 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
 
         <section className={box} data-testid="official-preview">
           <h2 className={heading}>{t("previewTitle")}</h2>
-          <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
             <div>
               <dt className="text-race-muted">{t("roster")}</dt>
               <dd className="text-lg font-semibold tabular-nums">{preview.rosterCount}</dd>
@@ -169,6 +221,10 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
             <div>
               <dt className="text-race-muted">{t("finishers")}</dt>
               <dd className="text-lg font-semibold tabular-nums">{preview.rows.length}</dd>
+            </div>
+            <div>
+              <dt className="text-race-muted">{t("dnf")}</dt>
+              <dd className="text-lg font-semibold tabular-nums">{preview.dnf.length}</dd>
             </div>
             <div>
               <dt className="text-race-muted">{t("noFinish")}</dt>
@@ -218,6 +274,16 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
                       <td className="py-1">{formatRaceTime(row.time)}</td>
                     </tr>
                   ))}
+                  {preview.dnf.map((row) => (
+                    <tr key={`dnf-${row.bib}`} className="border-t border-race-line/40">
+                      <td className="py-1 pr-3"></td>
+                      <td className="py-1 pr-3">{row.bib}</td>
+                      <td className="py-1 pr-3">{row.runnerName}</td>
+                      <td className="py-1 pr-3">{row.categoryId}</td>
+                      <td className="py-1 pr-3">{row.clubName}</td>
+                      <td className="py-1">DNF</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </details>
@@ -231,7 +297,7 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
               ? t(checkValid ? "checkDone" : "checkStale", { by: check.by, at: when(check.at) })
               : t("checkNone")}
           </p>
-          {canCheck && !published && preview.rows.length > 0 && !checkValid ? (
+          {canCheck && (!published || recheck) && preview.rows.length > 0 && !checkValid ? (
             <form action={officialCheckAction}>
               <input type="hidden" name="hash" value={preview.hash} />
               <button type="submit" className={button}>
@@ -288,6 +354,63 @@ export default async function OfficialResultsAdminPage({ params, searchParams }:
             <p className="text-sm text-race-muted">{t("publishNoRight")}</p>
           )}
         </section>
+
+        {state.republish ? (
+          <section className={box} data-testid="official-republish">
+            <h2 className={heading}>{t("republishTitle")}</h2>
+            <p className="text-sm text-race-muted">{t("republishIntro")}</p>
+            {published?.republished ? (
+              <p className="text-sm">
+                {t("republishedInfo", {
+                  count: published.republished,
+                  first: when(published.firstAt ?? published.at),
+                  reason: published.reason ?? "",
+                })}
+              </p>
+            ) : null}
+            {changeList(t("diffAdded"), state.republish.diff.added, "republish-added")}
+            {changeList(t("diffRemoved"), state.republish.diff.removed, "republish-removed")}
+            {changeList(t("diffChanged"), state.republish.diff.changed, "republish-changed")}
+            {state.republish.block ? (
+              <p className="text-sm text-race-muted" data-testid="republish-block">
+                {t(`error.republish_${state.republish.block}`)}
+              </p>
+            ) : canPublish ? (
+              <form action={officialRepublishAction} className="grid gap-3">
+                <input type="hidden" name="hash" value={preview.hash} />
+                <input type="hidden" name="year" value={state.year} />
+                <label className="grid gap-1 text-sm">
+                  {t("republishReason")}
+                  <textarea
+                    name="reason"
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    rows={2}
+                    className="border border-race-line bg-race-surface p-2"
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  {t("republishConfirmYear", { year: state.year })}
+                  <input
+                    name="confirmYear"
+                    required
+                    inputMode="numeric"
+                    autoComplete="off"
+                    className="h-10 w-32 border border-race-line bg-race-surface px-2"
+                  />
+                </label>
+                <div>
+                  <button type="submit" className={primary}>
+                    {t("republishSubmit")}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-race-muted">{t("publishNoRight")}</p>
+            )}
+          </section>
+        ) : null}
       </div>
     </main>
   );

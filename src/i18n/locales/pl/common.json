@@ -1808,7 +1808,9 @@
     "beforeText": "Wyniki na żywo pojawią się tutaj wraz ze startem biegu.",
     "closedTitle": "Wyniki online są teraz niedostępne",
     "closedText": "Wyniki na żywo są tymczasowo wyłączone. Oficjalne wyniki opublikujemy po weryfikacji przez sędziego.",
-    "closedLink": "Lista startowa"
+    "closedLink": "Lista startowa",
+    "divDnf": "nie ukończyli (DNF)",
+    "stDnf": "DNF – nie ukończył"
   },
   "Leader": {
     "m1": "M1",

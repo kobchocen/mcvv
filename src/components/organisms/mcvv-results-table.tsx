@@ -19,7 +19,10 @@ export type McvvResultsTableRow = Partial<SplitTimes> & {
   category?: string;
   /** Times of the split columns (`splitColumns` order); null = no time. Archive only. */
   splits?: (number | null)[];
-  time: number;
+  /** null = DNF (#538): bez času a pořadí, pod klasifikovanými. */
+  time: number | null;
+  /** DNF (#538): místo času „DNF“, bez pořadí. */
+  dnf?: boolean;
   /** Traťový rekord v tomto ročníku (Q165): popisek odznaku TR, jinak bez odznaku. */
   record?: string | null;
 };
@@ -189,9 +192,10 @@ export function McvvResultsGroup({
                       </td>
                     ))}
                     <td
-                      className={`${cx.time} text-right font-display text-base font-semibold text-race-accent`}
+                      className={`${cx.time} text-right font-display text-base font-semibold ${r.dnf || r.time === null ? "text-race-muted" : "text-race-accent"}`}
+                      data-testid={r.dnf ? "results-dnf" : undefined}
                     >
-                      {formatRaceTime(r.time)}
+                      {r.dnf || r.time === null ? "DNF" : formatRaceTime(r.time)}
                     </td>
                   </tr>
                 );

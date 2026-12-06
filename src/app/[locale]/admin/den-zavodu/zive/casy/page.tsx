@@ -9,7 +9,15 @@ import { Label } from "@/components/ui/label";
 import { Link, type Locale } from "@/i18n/routing";
 import { requireSection } from "@/lib/admin/access";
 import { formatDateTime } from "@/lib/format/date";
-import { clearSplitsAction, deleteSplitAction, setSplitAction } from "@/lib/live/admin-actions";
+import {
+  clearDnfAction,
+  clearSplitsAction,
+  deleteSplitAction,
+  setDnfAction,
+  setSplitAction,
+} from "@/lib/live/admin-actions";
+import { loadDnfMarks } from "@/lib/live/dnf";
+import { DNF_REASON_MAX, DNF_REASON_MIN } from "@/lib/live/dnf-core";
 import { OUTCOME_LABELS_CS } from "@/lib/live/admin-core";
 import { previewClear } from "@/lib/live/clear";
 import {
@@ -74,7 +82,7 @@ export default async function LiveSplitsPage({ params, searchParams }: PageProps
   const live = await getTranslations({ locale, namespace: "LiveResults" });
   const ctx = await getLiveRaceContext();
   const editBib = /^\d{1,3}$/.test(sp.edit ?? "") ? Number(sp.edit) : null;
-  const [stations, overview, table, history] = await Promise.all([
+  const [stations, overview, table, history, dnfMarks] = await Promise.all([
     getStations(),
     raceDayOverview(ctx.year),
     loadSplitTable(ctx.year),
@@ -85,7 +93,11 @@ export default async function LiveSplitsPage({ params, searchParams }: PageProps
           take: 30,
         })
       : Promise.resolve([]),
+    loadDnfMarks(ctx.year),
   ]);
+  const dnfByBib = new Map(dnfMarks.map((mark) => [mark.bib, mark]));
+  const editDnf = editBib !== null ? (dnfByBib.get(editBib) ?? null) : null;
+  const nameOf = (bib: number) => table.find((row) => row.bib === bib)?.name ?? null;
   const now = new Date();
   const fmt = (date: Date | null | undefined) => (date ? formatDateTime(date, locale) : "–");
   const splitCodes = clearableSplits(stations);
@@ -310,6 +322,41 @@ export default async function LiveSplitsPage({ params, searchParams }: PageProps
                 </div>
               );
             })}
+            <div className="grid gap-2 border border-race-line/50 p-3" data-testid="edit-dnf">
+              <p className="text-sm">
+                <strong>{t("dnfTitle")}</strong>:{" "}
+                {editDnf ? (
+                  <span className="font-semibold text-red-700 dark:text-red-400">
+                    DNF – {editDnf.reason} ({fmt(editDnf.createdAt)})
+                  </span>
+                ) : (
+                  <span className="text-race-muted">{t("dnfNone")}</span>
+                )}
+              </p>
+              <form
+                action={editDnf ? clearDnfAction : setDnfAction}
+                className="flex flex-wrap items-end gap-2"
+              >
+                <input type="hidden" name="bib" value={editRow.bib} />
+                <input type="hidden" name="year" value={ctx.year} />
+                <div className="grid gap-1">
+                  <Label htmlFor="dnf-reason" className="text-xs">
+                    {t("reasonRequired")}
+                  </Label>
+                  <Input
+                    id="dnf-reason"
+                    name="reason"
+                    required
+                    minLength={DNF_REASON_MIN}
+                    maxLength={DNF_REASON_MAX}
+                    className="h-9 w-64"
+                  />
+                </div>
+                <Button type="submit" variant="outline" className="h-9 px-3">
+                  {editDnf ? t("dnfClear") : t("dnfSet")}
+                </Button>
+              </form>
+            </div>
             {history.length > 0 ? (
               <details>
                 <summary className="cursor-pointer text-sm font-semibold">
@@ -343,6 +390,63 @@ export default async function LiveSplitsPage({ params, searchParams }: PageProps
             </p>
           </fieldset>
         ) : null}
+
+        <fieldset className={box} data-testid="dnf-list">
+          <legend className={legend}>{t("dnfListTitle", { count: dnfMarks.length })}</legend>
+          <p className="text-xs text-race-muted">{t("dnfIntro")}</p>
+          <form action={setDnfAction} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="year" value={ctx.year} />
+            <div className="grid gap-1">
+              <Label htmlFor="dnf-new-bib" className="text-xs">
+                {t("dnfBib")}
+              </Label>
+              <Input
+                id="dnf-new-bib"
+                name="bib"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{1,3}"
+                className="h-9 w-24"
+              />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="dnf-new-reason" className="text-xs">
+                {t("reasonRequired")}
+              </Label>
+              <Input
+                id="dnf-new-reason"
+                name="reason"
+                required
+                minLength={DNF_REASON_MIN}
+                maxLength={DNF_REASON_MAX}
+                className="h-9 w-64"
+              />
+            </div>
+            <Button type="submit" variant="outline" className="h-9 px-3">
+              {t("dnfSet")}
+            </Button>
+          </form>
+          {dnfMarks.length > 0 ? (
+            <ul className="grid gap-1 text-sm">
+              {dnfMarks.map((mark) => (
+                <li key={mark.bib} data-testid={`dnf-row-${mark.bib}`}>
+                  <strong>{mark.bib}</strong>
+                  {nameOf(mark.bib) ? ` – ${nameOf(mark.bib)}` : ""}: {mark.reason} (
+                  {fmt(mark.createdAt)}) ·{" "}
+                  <Link
+                    href={{
+                      pathname: "/admin/den-zavodu/zive/casy",
+                      query: { edit: String(mark.bib) },
+                    }}
+                    className="text-race-accent hover:underline"
+                  >
+                    {t("editLink")}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </fieldset>
 
         <fieldset className={box} data-testid="split-table">
           <legend className={legend}>{t("tableTitle")}</legend>

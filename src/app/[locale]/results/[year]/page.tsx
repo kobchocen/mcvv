@@ -13,6 +13,7 @@ import { McvvFooter, McvvPublicNavbar } from "@/components/organisms";
 import {
   McvvResultsGroup,
   type McvvResultsTableLabels,
+  type McvvResultsTableRow,
 } from "@/components/organisms/mcvv-results-table";
 import { type McvvHomepageContent, withFooterYear } from "@/components/templates";
 import { DownloadResultsButton } from "@/components/results/DownloadResultsButton";
@@ -24,6 +25,7 @@ import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 import { getTestPreviewContext } from "@/lib/testmode/preview";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { loadOfficialPreview, testOfficialResultsVisible } from "@/lib/race/official";
+import { loadDnfRows, type YearDnfRow } from "@/lib/results/dnf";
 import { officialResultsVisible } from "@/lib/race/official-core";
 import { formatWeatherLine, weatherView } from "@/lib/editions/weather";
 import { getYearTeamCompetition, teamStandingsCopy } from "@/lib/teams";
@@ -56,7 +58,17 @@ async function testPreviewResults(year: number) {
     prisma.category.findMany({ select: { id: true, name: true, sex: true } }),
   ]);
   const categoryOf = new Map(categories.map((c) => [c.id, { name: c.name, sex: c.sex }]));
-  return preview.rows
+  const dnf: YearDnfRow[] = preview.dnf.map((row) => ({
+    runnerId: row.runnerId,
+    year,
+    clubId: row.clubId,
+    categoryId: row.categoryId,
+    bib: row.bib,
+    runnerName: row.runnerName,
+    clubName: row.clubName,
+    currentName: row.runnerName,
+  }));
+  const rows = preview.rows
     .filter((row) => categoryOf.has(row.categoryId))
     .map((row) => ({
       runnerId: row.runnerId,
@@ -70,6 +82,7 @@ async function testPreviewResults(year: number) {
       club: { name: row.clubName },
       runner: { name: row.runnerName },
     }));
+  return { rows, dnf };
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps) {
@@ -123,8 +136,11 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
   }
 
   // Full results for the year
-  const rawResults = preview
-    ? await testPreviewResults(year)
+  const testData = preview ? await testPreviewResults(year) : null;
+  // DNF (#538): pod klasifikovanými, bez pořadí a času; do počtu účastníků se nepočítá.
+  const dnfRows = testData ? testData.dnf : await loadDnfRows({ year });
+  const rawResults = testData
+    ? testData.rows
     : await prisma.result.findMany({
         where: { year },
         orderBy: { time: "asc" },
@@ -151,9 +167,13 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
   })) as ResultRow[];
 
   const total = results.length;
+  const dnfByCat = new Map<string, YearDnfRow[]>();
+  for (const row of dnfRows) {
+    dnfByCat.set(row.categoryId, [...(dnfByCat.get(row.categoryId) ?? []), row]);
+  }
   // Státní příslušnost (#200): vlaječka u zahraničních běžců (stejně jako archiv výsledků).
   const nationalities = await loadNationalityMap(
-    results.map((r) => r.runnerId),
+    [...results.map((r) => r.runnerId), ...dnfRows.map((r) => r.runnerId)],
     { foreignOnly: true },
   );
 
@@ -194,7 +214,10 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
 
   // Ordered categories
   const allCats = await prisma.category.findMany({ orderBy: { sort: "asc" } });
-  const usedCatIds = new Set(results.map((r) => r.categoryId));
+  const usedCatIds = new Set([
+    ...results.map((r) => r.categoryId),
+    ...dnfRows.map((r) => r.categoryId),
+  ]);
   const orderedCats = allCats.filter((c) => usedCatIds.has(c.id));
 
   // odznak TR (Q165): kdo v ročníku překonal rekord své kategorie nebo absolutní
@@ -342,7 +365,8 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
           <div className="overflow-hidden rounded-lg border border-race-line/50 bg-race-surface">
             {orderedCats.map((cat) => {
               const group = (catGroups[cat.id] || []).sort((a, b) => a.time - b.time);
-              if (group.length === 0) return null;
+              const dnfGroup = dnfByCat.get(cat.id) ?? [];
+              if (group.length === 0 && dnfGroup.length === 0) return null;
               return (
                 <McvvResultsGroup
                   id={`cat-${cat.id}`}
@@ -352,20 +376,37 @@ export default async function ResultsYearPage({ params, searchParams }: PageProp
                   anchorRows
                   desktopLeading="normal"
                   labels={labels}
-                  rows={group.map((r) => ({
-                    key: `${r.year}-${r.runnerId}`,
-                    runnerId: r.runnerId,
-                    runnerName: r.runnerName,
-                    nationality: nationalities.get(r.runnerId) ?? null,
-                    rank: r._catRank,
-                    birthYear: r._birthYear,
-                    club: r._clubName,
-                    clubSlug: r._clubSlug,
-                    split1: null,
-                    split2: null,
-                    time: r.time,
-                    record: recordOf(r.runnerId),
-                  }))}
+                  rows={[
+                    ...group.map((r): McvvResultsTableRow => ({
+                      key: `${r.year}-${r.runnerId}`,
+                      runnerId: r.runnerId,
+                      runnerName: r.runnerName,
+                      nationality: nationalities.get(r.runnerId) ?? null,
+                      rank: r._catRank,
+                      birthYear: r._birthYear,
+                      club: r._clubName,
+                      clubSlug: r._clubSlug,
+                      split1: null,
+                      split2: null,
+                      time: r.time,
+                      record: recordOf(r.runnerId),
+                    })),
+                    ...dnfGroup.map((r): McvvResultsTableRow => ({
+                      key: `${r.year}-${r.runnerId}-dnf`,
+                      runnerId: r.runnerId,
+                      runnerName: runnerNameFor("results", r.runnerName, r.currentName),
+                      nationality: nationalities.get(r.runnerId) ?? null,
+                      rank: undefined,
+                      birthYear: r.runnerId.substring(0, 4),
+                      club: clubs.display(r.clubId, r.year, r.clubName ?? ""),
+                      clubSlug: clubs.resolve(r.clubId, r.year, r.clubName ?? "")?.slug ?? null,
+                      split1: null,
+                      split2: null,
+                      time: null,
+                      dnf: true,
+                      record: null,
+                    })),
+                  ]}
                 />
               );
             })}

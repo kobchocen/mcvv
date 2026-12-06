@@ -8,7 +8,18 @@
  * Vyřízení existujících ostrých prodejek (zaplaceno, storno, účtenka) zůstává povolené vždy –
  * platby převodem a opravy chodí i po dni závodu.
  */
-import { isRaceDay } from "@/lib/race/race-day-core";
+import { isRaceDay, pragueDateKey, raceDateKey } from "@/lib/race/race-day-core";
+
+/** Dohláška po dni závodu (MD-153, případ 2): jen admin, nejvýš tolik dní po závodě. */
+export const ADMIN_AFTER_RACE_DAYS = 14;
+
+/** Počet kalendářních dní (Praha) od dne závodu do `now`; null bez data závodu. */
+export function daysAfterRace(raceDate: Date | null, now: Date): number | null {
+  if (!raceDate || Number.isNaN(raceDate.getTime())) return null;
+  const today = Date.parse(`${pragueDateKey(now)}T00:00:00Z`);
+  const race = Date.parse(`${raceDateKey(raceDate)}T00:00:00Z`);
+  return Math.round((today - race) / 86_400_000);
+}
 import { testPhase, TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 
 export type DeskTestRun = {
@@ -20,7 +31,14 @@ export type DeskTestRun = {
 };
 
 export type DeskMode =
-  | { kind: "live"; year: number; configYear: number; writable: true }
+  | {
+      kind: "live";
+      year: number;
+      configYear: number;
+      writable: true;
+      /** Admin po dni závodu (MD-153): oprava ostrého ročníku, každá dohláška do auditu. */
+      afterRace?: true;
+    }
   | {
       kind: "test";
       year: number;
@@ -35,6 +53,8 @@ export function resolveDeskMode(input: {
   year: number;
   raceDate: Date | null;
   run: DeskTestRun | null;
+  /** Přihlášený je admin: po dni závodu smí ostrou Pokladnu ještě `ADMIN_AFTER_RACE_DAYS`. */
+  admin?: boolean;
 }): DeskMode {
   const { now, year, raceDate, run } = input;
   // Den závodu má přednost (test je od 4. 12. stejně blokovaný).
@@ -49,6 +69,12 @@ export function resolveDeskMode(input: {
         runId: run.id,
         writable: run.status === "running" && (phase === "office" || phase === "race"),
       };
+    }
+  }
+  if (input.admin) {
+    const days = daysAfterRace(raceDate, now);
+    if (days !== null && days >= 1 && days <= ADMIN_AFTER_RACE_DAYS) {
+      return { kind: "live", year, configYear: year, writable: true, afterRace: true };
     }
   }
   return { kind: "closed", year, configYear: year, writable: false, raceDate };

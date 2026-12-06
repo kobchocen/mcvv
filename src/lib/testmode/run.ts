@@ -271,6 +271,7 @@ export async function cleanupTestModeRun(
       startEntries: (await tx.startCheckEntry.deleteMany({ where })).count,
       punches: (await tx.finishPunch.deleteMany({ where })).count,
       finishBibs: (await tx.finishBib.deleteMany({ where })).count,
+      dnf: (await tx.dnfMark.deleteMany({ where })).count,
       roster: (await tx.testModeStart.deleteMany({ where: { testRunId: runId } })).count,
       onsite: (await tx.testModeOnsite.deleteMany({ where: { testRunId: runId } })).count,
       // Pokladna v testu (A1): testovací prodejky stínového roku (řádky smaže kaskáda).

@@ -1,3 +1,4 @@
+import { getSession } from "@/lib/auth/session";
 import { currentRaceYear } from "@/lib/entries/year";
 import { runInTestContext } from "@/lib/testmode/context";
 import { isShadowYear } from "@/lib/testmode/config-core";
@@ -9,8 +10,18 @@ export * from "./desk-mode-core";
 
 /** Aktuální režim Pokladny (den závodu / test / zamčeno) – viz `desk-mode-core`. */
 export async function getDeskMode(now = new Date()): Promise<DeskMode> {
-  const [current, run] = await Promise.all([currentRaceYear(), getActiveTestModeRun()]);
-  return resolveDeskMode({ now, year: current.year, raceDate: current.raceDate, run });
+  const [current, run, session] = await Promise.all([
+    currentRaceYear(),
+    getActiveTestModeRun(),
+    getSession(),
+  ]);
+  return resolveDeskMode({
+    now,
+    year: current.year,
+    raceDate: current.raceDate,
+    run,
+    admin: session?.role === "admin",
+  });
 }
 
 /**

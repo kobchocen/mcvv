@@ -7,8 +7,19 @@ import type { DeskMode } from "@/lib/sales/desk-mode-core";
  * V den závodu nic.
  */
 export async function McvvCashDeskMode({ mode }: Readonly<{ mode: DeskMode }>) {
-  if (mode.kind === "live") return null;
+  if (mode.kind === "live" && !mode.afterRace) return null;
   const t = await getTranslations("CashDesk");
+  if (mode.kind === "live") {
+    return (
+      <p
+        role="status"
+        className="border border-amber-500/60 bg-amber-500/10 p-3 text-sm font-semibold"
+        data-testid="cash-desk-after-race"
+      >
+        {t("deskAfterRace", { year: mode.year })}
+      </p>
+    );
+  }
   if (mode.kind === "test") {
     return (
       <p

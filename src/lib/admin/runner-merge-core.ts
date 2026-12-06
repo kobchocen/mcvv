@@ -12,6 +12,7 @@ export const RUNNER_MERGE_MODELS = [
   "RegistrationLine",
   "StartEntry",
   "Result",
+  "ResultDnf",
   "StartLineMeta",
   "SpecialStart",
   "RunnerPhoto",

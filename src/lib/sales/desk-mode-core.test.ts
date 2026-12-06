@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { deskOwnsSale, resolveDeskMode, type DeskTestRun } from "./desk-mode-core";
+import { daysAfterRace, deskOwnsSale, resolveDeskMode, type DeskTestRun } from "./desk-mode-core";
 
 const RACE = new Date("2026-12-06T00:00:00.000Z");
 const at = (iso: string) => new Date(iso);
@@ -103,5 +103,40 @@ describe("resolveDeskMode (A1)", () => {
     assert.equal(deskOwnsSale(test, 9026), true);
     assert.equal(deskOwnsSale(test, 2026), false);
     assert.equal(deskOwnsSale(closed, 2026), false);
+  });
+});
+
+describe("Pokladna po dni závodu jen pro admina (MD-153, případ 2)", () => {
+  const base = { year: 2026, raceDate: RACE, run: null };
+  it("admin den po závodě až 14. den: ostrá Pokladna s příznakem afterRace", () => {
+    for (const iso of ["2026-12-07T08:00:00Z", "2026-12-20T20:00:00Z"]) {
+      const mode = resolveDeskMode({ ...base, now: at(iso), admin: true });
+      assert.equal(mode.kind, "live", iso);
+      assert.equal(mode.writable, true);
+      assert.equal(mode.kind === "live" && mode.afterRace, true);
+    }
+  });
+  it("15. den, před závodem a jiné role: zamčeno", () => {
+    assert.equal(
+      resolveDeskMode({ ...base, now: at("2026-12-21T10:00:00Z"), admin: true }).kind,
+      "closed",
+    );
+    assert.equal(
+      resolveDeskMode({ ...base, now: at("2026-12-05T10:00:00Z"), admin: true }).kind,
+      "closed",
+    );
+    assert.equal(resolveDeskMode({ ...base, now: at("2026-12-07T08:00:00Z") }).kind, "closed");
+    assert.equal(
+      resolveDeskMode({ ...base, now: at("2026-12-07T08:00:00Z"), admin: false }).kind,
+      "closed",
+    );
+  });
+  it("v den závodu bez příznaku afterRace", () => {
+    const mode = resolveDeskMode({ ...base, now: at("2026-12-06T10:00:00Z"), admin: true });
+    assert.equal(mode.kind === "live" && mode.afterRace, undefined);
+  });
+  it("půlnoc v Praze: 6. 12. 23:30 UTC je už 7. 12. → po závodě", () => {
+    assert.equal(daysAfterRace(RACE, at("2026-12-06T23:30:00Z")), 1);
+    assert.equal(daysAfterRace(null, at("2026-12-07T10:00:00Z")), null);
   });
 });

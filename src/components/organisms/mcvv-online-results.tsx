@@ -596,6 +596,8 @@ export function McvvOnlineResults({
         return t("stRunning", { time: formatMinutes(st.live) });
       case "dns":
         return t("stDns");
+      case "dnf":
+        return t("stDnf");
       case "waiting":
         return t("stWaiting", { time: formatDayTime(st.start) });
     }
@@ -928,6 +930,35 @@ export function McvvOnlineResults({
               ))}
             </>
           ) : null}
+          {S.dnf.length ? (
+            <>
+              {divider(s.dns, t("divDnf"), S.dnf.length)}
+              {S.dnf.map((r) => (
+                <tr
+                  key={r.bib}
+                  data-online-row={r.bib}
+                  className={cx(
+                    s.r,
+                    s.dnsr,
+                    flashBib === r.bib && s.flash,
+                    fset.has(r.bib) && s.fol,
+                  )}
+                  onClick={() => setDetailBib(r.bib)}
+                >
+                  <td className={s.rk} />
+                  <td className={cx(s.bib, s.num)}>{r.bib}</td>
+                  <td className={s.nm}>
+                    {star(r.bib)}
+                    {r.name}
+                  </td>
+                  {mobile ? null : <td className={cx(s.st, s.num)}>{formatDayTime(r.start)}</td>}
+                  <td className={s.ws} colSpan={points.length + (mobile ? 0 : 2)}>
+                    <span className={cx(s.chip, s.dnsc)}>DNF</span>
+                  </td>
+                </tr>
+              ))}
+            </>
+          ) : null}
         </tbody>
       </table>
     );
@@ -944,7 +975,7 @@ export function McvvOnlineResults({
             .filter((r): r is OnlineRunner => r !== undefined);
     const inList = new Set(list.map((r) => r.bib));
     const cols = (mobile ? 3 : 6) + points.length;
-    const cnt = { fin: 0, run: 0, wait: 0, dns: 0 };
+    const cnt = { fin: 0, run: 0, wait: 0, dns: 0, dnf: 0 };
     const body: ReactNode[] = [];
     for (const c of categories) {
       const S0 = states.get(c.id);
@@ -954,6 +985,7 @@ export function McvvOnlineResults({
         ...S0.running,
         ...S0.waiting,
         ...S0.dns,
+        ...S0.dnf,
       ].filter((r) => inList.has(r.bib));
       if (!ordered.length) continue;
       body.push(
@@ -973,8 +1005,15 @@ export function McvvOnlineResults({
       const dnsBibs = new Set(S0.dns.map((r) => r.bib));
       for (const r of ordered) {
         const row = rowBy.get(r.bib);
-        const kind =
-          r.fin != null ? "fin" : row || r.started ? "run" : dnsBibs.has(r.bib) ? "dns" : "wait";
+        const kind = r.dnf
+          ? "dnf"
+          : r.fin != null
+            ? "fin"
+            : row || r.started
+              ? "run"
+              : dnsBibs.has(r.bib)
+                ? "dns"
+                : "wait";
         cnt[kind] += 1;
         const loss = kind === "fin" ? lossOf(r.fin, S0.best) : null;
         const lossText = loss != null ? `+${formatMinutes(loss)}` : "";
@@ -994,11 +1033,11 @@ export function McvvOnlineResults({
             )
           ) : kind === "run" ? (
             vrk
-          ) : kind === "dns" ? (
+          ) : kind === "dns" || kind === "dnf" ? (
             mobile ? (
-              "DNS"
+              kind.toUpperCase()
             ) : (
-              <span className={cx(s.chip, s.dnsc)}>DNS</span>
+              <span className={cx(s.chip, s.dnsc)}>{kind.toUpperCase()}</span>
             )
           ) : d > 0 ? (
             t.rich("startsIn", { ...tags, time: formatMinutes(d) })
@@ -1013,7 +1052,7 @@ export function McvvOnlineResults({
               s.r,
               kind !== "fin" && s.on,
               row?.final && s.final,
-              kind === "dns" && s.dnsr,
+              (kind === "dns" || kind === "dnf") && s.dnsr,
               kind === "wait" && s.w,
               fset.has(r.bib) && s.fol,
             )}
@@ -1230,6 +1269,7 @@ export function McvvOnlineResults({
 
   /* ---------- seznam sledovaných, detail běžce, hlášení ---------- */
   const followStatus = (r: OnlineRunner): ReactNode => {
+    if (r.dnf) return "DNF";
     const row = rowOf(r);
     if (r.fin != null) {
       return (

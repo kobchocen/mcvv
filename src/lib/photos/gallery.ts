@@ -6,6 +6,17 @@ export function isPortraitMeta(photo: PhotoMeta): boolean | null {
   return photo.height > photo.width;
 }
 
+/** True when the photo is known to be wider than it is tall. Square and unknown stay in the 3:4 tile. */
+export function isLandscapeMeta(photo: { width?: number | null; height?: number | null }): boolean {
+  return (
+    typeof photo.width === "number" &&
+    typeof photo.height === "number" &&
+    photo.width > 0 &&
+    photo.height > 0 &&
+    photo.width > photo.height
+  );
+}
+
 function shuffle<T>(items: readonly T[], random: () => number): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {

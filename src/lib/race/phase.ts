@@ -181,8 +181,8 @@ export type HeroButton =
   | { kind: "onlineResults"; href: "/vysledky/online"; external?: false; count?: undefined }
   /** Nouzová ručně zadaná URL (Q116). */
   | { kind: "onlineResults"; href: string; external: true; count?: undefined }
-  /** Fáze D: fotogalerie aktuálního ročníku (`/fotogalerie?year=`). */
-  | { kind: "gallery"; href: "/fotogalerie"; year: number; external?: false; count?: undefined }
+  /** Fáze D: fotogalerie aktuálního ročníku (`/fotogalerie?year=`), badge s počtem fotek ročníku. */
+  | { kind: "gallery"; href: "/fotogalerie"; year: number; external?: false; count?: number }
   /** Fáze D: sekce 04 na úvodu, když ročník ještě nemá veřejné fotky. */
   | { kind: "stats"; href: "#results"; external?: false; count?: undefined }
   /** Fáze E: archiv výsledků (`/results`). */
@@ -205,6 +205,8 @@ export type HeroButtonsInput = {
   onlineResultsUrl: string | null;
   /** Veřejné fotky ročníku (`photo.hasImage` pro `raceYear`) — sekundární tlačítko ve fázi D. */
   hasYearPhotos?: boolean;
+  /** Veřejné fotky ročníku `raceYear` – badge u tlačítka Fotky (0 = bez badge). */
+  photosCount?: number;
   /** Aktuální / poslední závodní ročník; u tlačítka Fotky se z něj skládá `?year=`. */
   raceYear?: number;
   /** Fáze E: záznam nového ročníku už existuje (založení = zveřejnění). */
@@ -219,13 +221,19 @@ export function heroButtons({
   resultsCount,
   onlineResultsUrl,
   hasYearPhotos = false,
+  photosCount,
   raceYear,
   newEditionExists = false,
 }: HeroButtonsInput): HeroButtons {
   const instructions: HeroButton = { kind: "instructions", href: "/pokyny" };
   const photosOrStats: HeroButton =
     hasYearPhotos && raceYear
-      ? { kind: "gallery", href: "/fotogalerie", year: raceYear }
+      ? {
+          kind: "gallery",
+          href: "/fotogalerie",
+          year: raceYear,
+          ...(photosCount != null ? { count: photosCount } : {}),
+        }
       : { kind: "stats", href: "#results" };
   switch (phase) {
     case "E":

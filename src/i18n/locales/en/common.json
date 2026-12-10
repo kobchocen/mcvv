@@ -83,6 +83,7 @@
       "onlineResultsCta": "Online results",
       "onlineResultsAria": "{cta} (opens in a new tab)",
       "photosCta": "Photos",
+      "photosAria": "{cta} – {count, plural, one {# photo} other {# photos}}",
       "statsCta": "Statistics",
       "archiveCta": "Results archive",
       "programNewCta": "Race notice of the new edition",

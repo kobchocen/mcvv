@@ -28,7 +28,7 @@ import {
   type HeroButton,
 } from "@/lib/race/phase";
 import { isPublicYear } from "@/lib/testmode/public-year";
-import { yearHasPublicPhotos } from "@/lib/photos/queries";
+import { countYearPublicPhotos } from "@/lib/photos/queries";
 import { getSiteSettings } from "@/lib/settings/site";
 import type { McvvHeroCta } from "@/components/organisms/mcvv-hero-section";
 
@@ -65,7 +65,7 @@ export async function McvvHomepageTemplate({
     pragueYear(now) > season.lastEditionYear &&
     (season.nextEntriesStart == null || now.getTime() < season.nextEntriesStart.getTime());
   const photoYear = inPhaseE ? season.lastEditionYear : season.seasonYear;
-  const [settings, { resultsCount, startlistCount, entriesCount }, live, hasYearPhotos] =
+  const [settings, { resultsCount, startlistCount, entriesCount }, live, photosCount] =
     await Promise.all([
       getSiteSettings(),
       // cached per replica for a minute, revalidated by registrations and imports (DB load)
@@ -73,7 +73,7 @@ export async function McvvHomepageTemplate({
       // okno živých výsledků (#337): ruční přebití a zveřejnění oficiálních výsledků
       loadLiveWindowForYear(season.seasonYear, raceStart, now),
       // veřejné fotky posledního / sezonního ročníku pro sekundární tlačítko ve fázích D a E
-      isPublicYear(photoYear) ? yearHasPublicPhotos(photoYear) : Promise.resolve(false),
+      isPublicYear(photoYear) ? countYearPublicPhotos(photoYear) : Promise.resolve(0),
     ]);
   const phase = resolveHeroPhase({
     now,
@@ -92,7 +92,8 @@ export async function McvvHomepageTemplate({
     resultsCount,
     // vlastní /vysledky/online (Q116); ručně zadaná URL je nouzové přebití
     onlineResultsUrl: settings.onlineResultsUrl,
-    hasYearPhotos,
+    hasYearPhotos: photosCount > 0,
+    photosCount,
     raceYear: phase === "E" ? season.lastEditionYear : season.seasonYear,
     newEditionExists: season.newEditionExists,
   });
@@ -141,6 +142,8 @@ export async function McvvHomepageTemplate({
         return {
           label: t("photosCta"),
           href: `/fotogalerie?year=${button.year}`,
+          count: button.count,
+          ariaLabel: t("photosAria", { cta: t("photosCta"), count: button.count ?? 0 }),
         };
       case "stats":
         return { label: t("statsCta"), href: button.href };

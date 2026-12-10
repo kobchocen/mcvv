@@ -333,6 +333,26 @@ describe("heroButtons – E", () => {
     assert.deepEqual(b.secondary, { kind: "gallery", href: "/fotogalerie", year: 2026 });
   });
 
+  it("D/E: Fotky carries the photo count for the badge", () => {
+    for (const phase of ["D", "E"] as const) {
+      const b = heroButtons({
+        phase,
+        onlineResultsUrl: null,
+        newEditionExists: false,
+        hasYearPhotos: true,
+        photosCount: 87,
+        raceYear: 2026,
+        ...counts,
+      });
+      assert.deepEqual(b.secondary, {
+        kind: "gallery",
+        href: "/fotogalerie",
+        year: 2026,
+        count: 87,
+      });
+    }
+  });
+
   it("E: Archiv výsledků + Statistiky when no next edition and no photos", () => {
     const b = heroButtons({
       phase: "E",

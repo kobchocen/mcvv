@@ -83,6 +83,7 @@
       "onlineResultsCta": "Wyniki online",
       "onlineResultsAria": "{cta} (otwiera się w nowej karcie)",
       "photosCta": "Zdjęcia",
+      "photosAria": "{cta} – {count, plural, one {# zdjęcie} few {# zdjęcia} many {# zdjęć} other {# zdjęcia}}",
       "statsCta": "Statystyki",
       "archiveCta": "Archiwum wyników",
       "programNewCta": "Regulamin nowej edycji",

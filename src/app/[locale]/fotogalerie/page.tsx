@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { type Locale } from "@/i18n/routing";
+import { parseGalleryFilters, type GalleryQuery } from "@/lib/photos/filters";
 
 import { PhotoGalleryView } from "./_components/photo-gallery-view";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ year?: string; bezec?: string }>;
+  searchParams: Promise<GalleryQuery>;
 }>;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -21,14 +22,15 @@ export default async function PhotoGalleryPage({ params, searchParams }: PagePro
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
 
-  const { year: yearParam, bezec } = await searchParams;
-  const year = yearParam ? Number(yearParam) : null;
+  const { year, clubId, categoryId, runnerId } = parseGalleryFilters(await searchParams);
 
   return (
     <PhotoGalleryView
       locale={locale}
-      year={Number.isInteger(year) ? year : null}
-      runnerId={bezec?.trim() || undefined}
+      year={year}
+      runnerId={runnerId}
+      clubId={clubId}
+      categoryId={categoryId}
     />
   );
 }

@@ -29,6 +29,8 @@ export default defineRouting({
     "/statistiky/historie": "/statistiky/historie",
     "/statistiky/[slug]": "/statistiky/[slug]",
     "/bezec/[id]": "/bezec/[id]",
+    // souboj dvou běžců (noindex)
+    "/bezec/[id]/souboj/[id2]": "/bezec/[id]/souboj/[id2]",
     // seznam a profily klubů (#105) a jejich sloučení v adminu (#104)
     "/kluby": "/kluby",
     "/kluby/seznam": "/kluby/seznam",

@@ -24,6 +24,8 @@ import { createClubResolver } from "@/lib/clubs/core";
 import { getResultYearCounts } from "@/lib/results/cached";
 import { runnerNameFor } from "@/lib/format/runner-name";
 import { prisma } from "@/lib/db/client";
+import { galleryHref } from "@/lib/photos/filters";
+import { getCategoryPhotoCounts } from "@/lib/photos/queries";
 import { yearStartEntries } from "@/lib/race/roster";
 import { loadDnfRows } from "@/lib/results/dnf";
 import { formatRaceTime } from "@/lib/utils";
@@ -177,6 +179,12 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
     where: { id: { in: usedCatIds } },
     orderBy: { sort: "asc" },
   });
+
+  // Photos per category of this edition (link in the category bar; none = no link).
+  const categoryPhotos =
+    view === "categories"
+      ? new Map((await getCategoryPhotoCounts(defaultYear)).map((row) => [row.id, row.count]))
+      : new Map<string, number>();
 
   // Category groups keyed by category id
   const catGroupsArch: Record<string, ResultRow[]> = {};
@@ -579,6 +587,22 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
                       id={`cat-${cat.id}`}
                       key={cat.id}
                       title={`${cat.name} (${group.length})`}
+                      barAction={
+                        categoryPhotos.get(cat.id) ? (
+                          <NextLink
+                            href={`/${locale}${galleryHref({ year: defaultYear, categoryId: cat.id })}`}
+                            aria-label={t("categoryPhotosLabel", {
+                              category: cat.name,
+                              year: defaultYear,
+                            })}
+                            data-testid="category-photos-link"
+                            className="whitespace-nowrap font-body text-[13px] font-semibold text-race-accent underline underline-offset-2 hover:text-foreground dark:hover:text-white"
+                          >
+                            <span aria-hidden="true">📷 </span>
+                            {t("categoryPhotos", { count: categoryPhotos.get(cat.id) ?? 0 })}
+                          </NextLink>
+                        ) : undefined
+                      }
                       rows={[
                         ...group.map((r) => toRow(r, r._catRank, false)),
                         ...dnfGroup.map((r) => dnfToRow(r, false)),

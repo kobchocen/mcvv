@@ -10,6 +10,7 @@ import { runnerProfileDb } from "@/lib/runner/cached";
 import { STATS_CACHE_TAG } from "@/lib/stats/overview-query";
 
 import { computeDuelRankIndex, type DuelRankIndex, type DuelSideInput } from "./core";
+import type { RivalRow } from "./extras";
 
 /**
  * Místa všech výsledků v rámci pohlaví a kategorie. Mění se jen s výsledky (import, sloučení
@@ -100,4 +101,64 @@ export async function loadDuelPortraits(ids: readonly string[]): Promise<Set<str
     }),
   );
   return new Set(rows.flatMap((row) => (row.runnerId ? [row.runnerId] : [])));
+}
+
+/** Všechny výsledky jako [id běžce, ročník, čas] pro „Nejčastější soupeře“ (tag „stats“). */
+export const getDuelResultRows = unstable_cache(
+  async (): Promise<RivalRow[]> =>
+    (
+      await runnerProfileDb(() =>
+        prisma.result.findMany({ select: { runnerId: true, year: true, time: true } }),
+      )
+    ).map((row) => [row.runnerId, row.year, row.time] as const),
+  ["duel-result-rows-v1"],
+  { revalidate: 3600, tags: [STATS_CACHE_TAG] },
+);
+
+/** Věk kategorií (0 = traťový rekord, jinak věková kategorie) pro Z7. */
+export const getDuelCategoryAges = unstable_cache(
+  async (): Promise<[string, number][]> =>
+    (
+      await runnerProfileDb(() => prisma.category.findMany({ select: { id: true, age: true } }))
+    ).map((row) => [row.id, row.age]),
+  ["duel-category-ages-v1"],
+  { revalidate: 3600, tags: [STATS_CACHE_TAG] },
+);
+
+/** S7 – fotky, na kterých jsou otagovaní oba běžci (jen s obrázkem), od nejnovějších. */
+export async function loadCommonPhotos(a: string, b: string) {
+  const rows = await runnerProfileDb(() =>
+    prisma.runnerPhoto.findMany({
+      where: { runnerId: { in: [a, b] }, photo: { hasImage: true } },
+      select: {
+        photoId: true,
+        runnerId: true,
+        photo: {
+          select: { year: true, debugText: true, location: { select: { desc: true } } },
+        },
+      },
+    }),
+  );
+  const seen = new Map<number, Set<string>>();
+  for (const row of rows)
+    (seen.get(row.photoId) ?? seen.set(row.photoId, new Set()).get(row.photoId)!).add(row.runnerId);
+  const photos = new Map<number, { id: number; year: number; caption: string }>();
+  for (const row of rows) {
+    if (seen.get(row.photoId)!.size < 2) continue;
+    photos.set(row.photoId, {
+      id: row.photoId,
+      year: row.photo.year,
+      caption: (row.photo.location?.desc || row.photo.debugText || "").trim(),
+    });
+  }
+  return [...photos.values()].sort((x, y) => y.year - x.year || y.id - x.id);
+}
+
+/** Jména běžců podle ID (Z11). */
+export async function loadRunnerNames(ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await runnerProfileDb(() =>
+    prisma.runner.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } }),
+  );
+  return new Map(rows.map((row) => [row.id, row.name]));
 }

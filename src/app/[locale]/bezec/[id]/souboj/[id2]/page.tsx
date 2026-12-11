@@ -4,7 +4,13 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates";
-import { McvvDuelPage, type DuelCopy } from "@/components/templates/mcvv-duel-page";
+import {
+  DuelClubs,
+  DuelPhotos,
+  DuelTrend,
+  GenerationBadge,
+} from "@/components/templates/mcvv-duel-extras";
+import { DuelCompareRow, McvvDuelPage, type DuelCopy } from "@/components/templates/mcvv-duel-page";
 import {
   DuelChart,
   DuelHeader,
@@ -13,8 +19,28 @@ import {
 } from "@/components/templates/mcvv-duel-sections";
 import { type Locale } from "@/i18n/routing";
 import { computeDuel, isDuelRunnerId, yearSpan, type Duel } from "@/lib/duel/core";
-import { getDuelRankIndex, loadDuelPortraits, loadDuelSide } from "@/lib/duel/queries";
+import {
+  averageDiff,
+  bestSexPlace,
+  biggestImprovement,
+  clubSpans,
+  duelStreaks,
+  generationGap,
+  recordCounts,
+  sameClubYears,
+  scoreEvolution,
+  timeStdDev,
+} from "@/lib/duel/extras";
+import {
+  getDuelCategoryAges,
+  getDuelRankIndex,
+  loadCommonPhotos,
+  loadDuelPortraits,
+  loadDuelSide,
+} from "@/lib/duel/queries";
+import { getRecordSettersByYear } from "@/lib/stats/record-setters";
 import { formatRaceTime } from "@/lib/utils";
+import { Link } from "@/i18n/routing";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string; id: string; id2: string }>;
@@ -131,14 +157,146 @@ export default async function RunnerDuelPage({ params }: PageProps) {
 
   const pair = await loadPair(id, id2);
   if (!pair) notFound();
-  const [ranks, portraits] = await Promise.all([
+  const [ranks, portraits, setters, categoryAges, photos] = await Promise.all([
     getDuelRankIndex(),
     loadDuelPortraits([pair.a.id, pair.b.id]),
+    getRecordSettersByYear(),
+    getDuelCategoryAges(),
+    loadCommonPhotos(pair.a.id, pair.b.id),
   ]);
   const duel = computeDuel(pair.a, pair.b, ranks);
 
   const home = await getTranslations({ locale, namespace: "Home" });
   const t = await getTranslations({ locale, namespace: "Runner.duel" });
+
+  const runnerT = await getTranslations({ locale, namespace: "Runner" });
+  const never = duel.common.length === 0;
+  const nameOf = (side: "a" | "b") => duel[side].name;
+  const fmtYears = (years: number[]) => years.join(", ");
+
+  // Z1–Z3
+  const streaks = duelStreaks(duel);
+  const avg = averageDiff(duel);
+  const evolution = scoreEvolution(duel);
+  const trend = never ? null : (
+    <DuelTrend
+      title={t("trendTitle")}
+      streakLabel={t("longestStreak")}
+      streakA={t("streakValue", { name: nameOf("a"), count: streaks.longest.a })}
+      streakB={t("streakValue", { name: nameOf("b"), count: streaks.longest.b })}
+      current={
+        streaks.current
+          ? t("currentStreak", {
+              name: nameOf(streaks.current.side),
+              count: streaks.current.length,
+            })
+          : null
+      }
+      average={
+        avg === null
+          ? null
+          : avg === 0
+            ? t("averageDiffTie")
+            : t("averageDiff", {
+                name: nameOf(avg < 0 ? "a" : "b"),
+                diff: formatRaceTime(Math.abs(avg)),
+              })
+      }
+      evolutionLabel={t("scoreEvolution")}
+      points={evolution.points}
+      leadChanges={
+        evolution.leadChanges.length
+          ? t("leadChanges", { years: fmtYears(evolution.leadChanges) })
+          : t("noLeadChange")
+      }
+    />
+  );
+
+  // Z4, Z7, Z8, Z9 – řádky srovnání
+  const ages = new Map(categoryAges);
+  const records = {
+    a: recordCounts(setters, ages, duel.a.id),
+    b: recordCounts(setters, ages, duel.b.id),
+  };
+  const sexPlace = (side: "a" | "b") => {
+    const best = bestSexPlace(duel, side);
+    return best ? (
+      <>
+        {best.place}. <span className="text-xs text-race-dim">({best.year})</span>
+      </>
+    ) : (
+      "–"
+    );
+  };
+  const std = { a: timeStdDev(duel, "a"), b: timeStdDev(duel, "b") };
+  const improvement = (side: "a" | "b") => {
+    const best = biggestImprovement(duel, side);
+    return best ? (
+      <>
+        −{formatRaceTime(best.gain)}{" "}
+        <span className="text-xs text-race-dim">
+          ({best.from}→{best.to})
+        </span>
+      </>
+    ) : (
+      "–"
+    );
+  };
+  const compareRows = (
+    <>
+      <DuelCompareRow
+        label={t("bestSexPlace")}
+        note={t("bestSexPlaceNote", { aSex: duel.a.sex, bSex: duel.b.sex })}
+        a={sexPlace("a")}
+        b={sexPlace("b")}
+      />
+      <DuelCompareRow label={t("courseRecords")} a={records.a.course} b={records.b.course} />
+      <DuelCompareRow label={t("ageRecords")} a={records.a.age} b={records.b.age} />
+      <DuelCompareRow
+        label={t("stability")}
+        note={
+          std.a !== null && std.b !== null
+            ? std.a === std.b
+              ? t("stabilitySame")
+              : t("stabilityNote", { name: nameOf(std.a < std.b ? "a" : "b") })
+            : null
+        }
+        a={std.a === null ? "–" : `±${formatRaceTime(std.a)}`}
+        b={std.b === null ? "–" : `±${formatRaceTime(std.b)}`}
+      />
+      <DuelCompareRow label={t("improvement")} a={improvement("a")} b={improvement("b")} />
+    </>
+  );
+
+  // Z5
+  const clubItems = (side: "a" | "b") =>
+    clubSpans(duel, side).map((span) => (
+      <span key={`${span.name}-${span.first}`}>
+        {span.slug ? (
+          <Link
+            href={{ pathname: "/kluby/[slug]", params: { slug: span.slug } }}
+            className="font-semibold hover:underline"
+          >
+            {span.name}
+          </Link>
+        ) : (
+          <span className="font-semibold">{span.name}</span>
+        )}{" "}
+        <span className="text-race-muted">{yearSpan(span.first, span.last)}</span>
+      </span>
+    ));
+  const sameClub = sameClubYears(duel);
+  const clubs = (
+    <DuelClubs
+      title={t("clubsTitle")}
+      duel={duel}
+      clubs={{ a: clubItems("a"), b: clubItems("b") }}
+      sameClub={sameClub.length ? t("sameClub", { years: fmtYears(sameClub) }) : t("sameClubNone")}
+    />
+  );
+
+  // Z6
+  const gap = generationGap(duel);
 
   const headerCard = (side: "a" | "b"): DuelHeaderCard => {
     const summary = duel[side];
@@ -189,13 +347,33 @@ export default async function RunnerDuelPage({ params }: PageProps) {
                 }}
               />
             ),
-            afterCompare: (
-              <DuelChart
-                duel={duel}
-                title={t("chartTitle")}
-                marks={t("chartMarks")}
-                note={t("chartNote")}
+            afterScore: trend,
+            compareRows,
+            sameAgeBadge: gap ? <GenerationBadge label={t("generation", { gap })} /> : null,
+            sameAgeHighlight: gap !== null,
+            afterSameAge: (
+              <DuelPhotos
+                title={t("photosTitle")}
+                photos={photos}
+                name={t("metaTitle", { a: duel.a.name, b: duel.b.name })}
+                labels={{
+                  loadMore: runnerT("loadMore"),
+                  close: runnerT("close"),
+                  previous: runnerT("previousPhoto"),
+                  next: runnerT("nextPhoto"),
+                }}
               />
+            ),
+            afterCompare: (
+              <>
+                <DuelChart
+                  duel={duel}
+                  title={t("chartTitle")}
+                  marks={t("chartMarks")}
+                  note={t("chartNote")}
+                />
+                {clubs}
+              </>
             ),
             footer: <DuelProfileLinks duel={duel} label={(name) => t("profileLink", { name })} />,
           }}

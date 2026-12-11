@@ -39,6 +39,7 @@ import {
   loadDuelSide,
 } from "@/lib/duel/queries";
 import { getRecordSettersByYear } from "@/lib/stats/record-setters";
+import { duelOgImageUrl } from "@/lib/duel/og-url";
 import { formatRaceTime } from "@/lib/utils";
 import { Link } from "@/i18n/routing";
 
@@ -61,6 +62,28 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: pair ? t("metaTitle", { a: pair.a.name, b: pair.b.name }) : t("eyebrow"),
     // Kombinací dvojic jsou miliony – stránky souboje se neindexují, odkazy se sledují.
     robots: { index: false, follow: true },
+    // Karta souboje (Z10) absolutně podle veřejné adresy prostředí. Obrázek z
+    // opengraph-image by Next složil s interní adresou kontejneru (http://localhost:3001);
+    // twitter jinak dědí výchozí obrázek z layoutu.
+    ...(pair
+      ? {
+          openGraph: {
+            images: [
+              {
+                url: duelOgImageUrl(locale, id, id2),
+                width: 1200,
+                height: 630,
+                alt: t("metaTitle", { a: pair.a.name, b: pair.b.name }),
+              },
+            ],
+          },
+          twitter: {
+            card: "summary_large_image" as const,
+            title: t("metaTitle", { a: pair.a.name, b: pair.b.name }),
+            images: [duelOgImageUrl(locale, id, id2)],
+          },
+        }
+      : {}),
   };
 }
 

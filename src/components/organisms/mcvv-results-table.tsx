@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ClubLink, RunnerNameLink } from "@/components/molecules";
 import { shortBirthYear } from "@/lib/format/birth-year";
 import { splitTimesLine, type SplitColumn, type SplitTimes } from "@/lib/results/table";
@@ -65,6 +67,7 @@ const barClass =
 export function McvvResultsGroup({
   id,
   title,
+  barAction,
   rows,
   labels,
   showCategory = false,
@@ -76,6 +79,8 @@ export function McvvResultsGroup({
 }: {
   id?: string;
   title: string;
+  /** Optional link/button at the right end of the bar (archive: photos of the category). */
+  barAction?: ReactNode;
   rows: McvvResultsTableRow[];
   labels: McvvResultsTableLabels;
   showCategory?: boolean;
@@ -103,7 +108,14 @@ export function McvvResultsGroup({
     r.splits ?? (splitColumns ? [] : [r.split1 ?? null, r.split2 ?? null]);
   return (
     <div id={id} className={[id ? "scroll-mt-28" : null, className].filter(Boolean).join(" ")}>
-      <div className={barClass}>{title}</div>
+      {barAction ? (
+        <div className={`${barClass} flex items-center justify-between gap-3`}>
+          <span>{title}</span>
+          {barAction}
+        </div>
+      ) : (
+        <div className={barClass}>{title}</div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>

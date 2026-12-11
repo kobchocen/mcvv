@@ -14,6 +14,7 @@ import {
   perfBarSegments,
   RecordBadge,
 } from "@/components/molecules";
+import { DuelPicker } from "@/components/molecules/duel-picker";
 import { Link } from "@/i18n/routing";
 import { clubKey, createClubResolver } from "@/lib/clubs";
 import { getClubIndex } from "@/lib/clubs/cached";
@@ -165,6 +166,7 @@ export default async function RunnerPage({ params }: PageProps) {
   const home = await getTranslations({ locale, namespace: "Home" });
   const nationalityCopy = await getTranslations({ locale, namespace: "Nationality" });
   const copy = await getTranslations({ locale, namespace: "Runner" });
+  const duelCopy = await getTranslations({ locale, namespace: "Runner.duel" });
   // Older results may carry a former (e.g. maiden) name; show it alongside the current one.
   const formerName = [...results]
     .reverse()
@@ -288,6 +290,17 @@ export default async function RunnerPage({ params }: PageProps) {
               >
                 {copy("statsLink")} →
               </Link>
+              {stats ? (
+                <div className="mt-4">
+                  <DuelPicker
+                    runnerId={id}
+                    buttonLabel={duelCopy("entryButton")}
+                    placeholder={duelCopy("pickerPlaceholder")}
+                    emptyLabel={duelCopy("pickerEmpty")}
+                    hint={duelCopy("pickerHint")}
+                  />
+                </div>
+              ) : null}
             </article>
           </div>
 

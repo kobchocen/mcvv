@@ -15,6 +15,8 @@ import {
   RecordBadge,
 } from "@/components/molecules";
 import { DuelPicker } from "@/components/molecules/duel-picker";
+import { topRivals } from "@/lib/duel/extras";
+import { getDuelResultRows, loadRunnerNames } from "@/lib/duel/queries";
 import { Link } from "@/i18n/routing";
 import { clubKey, createClubResolver } from "@/lib/clubs";
 import { getClubIndex } from "@/lib/clubs/cached";
@@ -167,6 +169,9 @@ export default async function RunnerPage({ params }: PageProps) {
   const nationalityCopy = await getTranslations({ locale, namespace: "Nationality" });
   const copy = await getTranslations({ locale, namespace: "Runner" });
   const duelCopy = await getTranslations({ locale, namespace: "Runner.duel" });
+  // Z11 – nejčastější soupeři jako zkratka do souboje.
+  const rivals = stats ? topRivals(await getDuelResultRows(), id) : [];
+  const rivalNames = await loadRunnerNames(rivals.map((rival) => rival.id));
   // Older results may carry a former (e.g. maiden) name; show it alongside the current one.
   const formerName = [...results]
     .reverse()
@@ -299,6 +304,35 @@ export default async function RunnerPage({ params }: PageProps) {
                     emptyLabel={duelCopy("pickerEmpty")}
                     hint={duelCopy("pickerHint")}
                   />
+                  {rivals.length > 0 ? (
+                    <div className="mt-4" data-testid="duel-rivals">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-race-dim">
+                        {duelCopy("rivalsTitle")}
+                      </h3>
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {rivals.map((rival) => (
+                          <li key={rival.id}>
+                            <Link
+                              href={{
+                                pathname: "/bezec/[id]/souboj/[id2]",
+                                params: { id, id2: rival.id },
+                              }}
+                              className="font-semibold text-race-accent hover:underline"
+                            >
+                              {rivalNames.get(rival.id) ?? rival.id}
+                            </Link>{" "}
+                            <span className="text-race-muted">
+                              {duelCopy("rivalLine", {
+                                count: rival.common,
+                                wins: rival.wins,
+                                losses: rival.losses,
+                              })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </article>

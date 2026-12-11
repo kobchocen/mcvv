@@ -1062,7 +1062,23 @@
       "sameAgeTitle": "Duell im gleichen Alter",
       "sameAgeSummary": "Schneller im gleichen Alter: {a} {aCount}×, {b} {bCount}×.",
       "sameAgeNone": "{a}: Alter {aAges}, {b}: Alter {bAges}. Im gleichen Alter lassen sie sich nicht vergleichen.",
-      "colAge": "Alter"
+      "colAge": "Alter",
+      "entryButton": "Duell: mit einem anderen Läufer vergleichen",
+      "pickerPlaceholder": "Name des Gegners…",
+      "pickerHint": "Wähle einen Gegner – jeden aus der Datenbank, auch eine Frau gegen einen Mann.",
+      "pickerEmpty": "Niemanden gefunden.",
+      "sideA": "Läufer A",
+      "sideB": "Läufer B",
+      "startsSpan": "{count, plural, one {# Start} other {# Starts}} · {span}",
+      "swap": "⇄ tauschen",
+      "changeOpponent": "Gegner ändern",
+      "share": "Link teilen",
+      "linkCopied": "Link kopiert",
+      "copyFailed": "Link konnte nicht kopiert werden",
+      "chartTitle": "Zeiten Jahr für Jahr",
+      "chartMarks": "senkrechter Strich = wer im Jahr schneller war",
+      "chartNote": "Die Zeit wächst auf der senkrechten Achse nach unten, höher = schneller.",
+      "profileLink": "Profil von {name}"
     }
   },
   "Nationality": {

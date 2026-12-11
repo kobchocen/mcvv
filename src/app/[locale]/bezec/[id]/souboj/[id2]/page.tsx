@@ -5,9 +5,15 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates";
 import { McvvDuelPage, type DuelCopy } from "@/components/templates/mcvv-duel-page";
+import {
+  DuelChart,
+  DuelHeader,
+  DuelProfileLinks,
+  type DuelHeaderCard,
+} from "@/components/templates/mcvv-duel-sections";
 import { type Locale } from "@/i18n/routing";
 import { computeDuel, isDuelRunnerId, yearSpan, type Duel } from "@/lib/duel/core";
-import { getDuelRankIndex, loadDuelSide } from "@/lib/duel/queries";
+import { getDuelRankIndex, loadDuelPortraits, loadDuelSide } from "@/lib/duel/queries";
 import { formatRaceTime } from "@/lib/utils";
 
 type PageProps = Readonly<{
@@ -125,11 +131,27 @@ export default async function RunnerDuelPage({ params }: PageProps) {
 
   const pair = await loadPair(id, id2);
   if (!pair) notFound();
-  const ranks = await getDuelRankIndex();
+  const [ranks, portraits] = await Promise.all([
+    getDuelRankIndex(),
+    loadDuelPortraits([pair.a.id, pair.b.id]),
+  ]);
   const duel = computeDuel(pair.a, pair.b, ranks);
 
   const home = await getTranslations({ locale, namespace: "Home" });
   const t = await getTranslations({ locale, namespace: "Runner.duel" });
+
+  const headerCard = (side: "a" | "b"): DuelHeaderCard => {
+    const summary = duel[side];
+    const last = [...duel.rows].reverse().find((row) => row[side])?.[side];
+    return {
+      hasPhoto: portraits.has(summary.id),
+      club: last?.clubName || null,
+      startsSpan: t("startsSpan", {
+        count: summary.starts,
+        span: yearSpan(summary.first, summary.last),
+      }),
+    };
+  };
 
   return (
     <main className="min-h-screen bg-race-deep text-foreground">
@@ -146,18 +168,36 @@ export default async function RunnerDuelPage({ params }: PageProps) {
           copy={duelCopy(t, duel)}
           extra={{
             header: (
-              <header>
-                <div className="flex items-center gap-3">
-                  <span className="h-0.5 w-7 bg-race-accent" />
-                  <p className="font-display text-xs font-semibold uppercase tracking-[0.14em] text-race-accent">
-                    {t("eyebrow")}
-                  </p>
-                </div>
-                <h1 className="mt-5 font-display text-3xl font-bold text-foreground dark:text-white sm:text-5xl">
-                  {duel.a.name} <span className="text-race-muted">{t("vs")}</span> {duel.b.name}
-                </h1>
-              </header>
+              <DuelHeader
+                duel={duel}
+                cards={{ a: headerCard("a"), b: headerCard("b") }}
+                sharePath={`/${locale}/bezec/${duel.a.id}/souboj/${duel.b.id}`}
+                copy={{
+                  eyebrow: t("eyebrow"),
+                  vs: t("vs"),
+                  sideA: t("sideA"),
+                  sideB: t("sideB"),
+                  swap: t("swap"),
+                  changeOpponent: t("changeOpponent"),
+                  pickerPlaceholder: t("pickerPlaceholder"),
+                  pickerEmpty: t("pickerEmpty"),
+                  pickerHint: t("pickerHint"),
+                  share: t("share"),
+                  linkCopied: t("linkCopied"),
+                  copyFailed: t("copyFailed"),
+                  shareTitle: t("metaTitle", { a: duel.a.name, b: duel.b.name }),
+                }}
+              />
             ),
+            afterCompare: (
+              <DuelChart
+                duel={duel}
+                title={t("chartTitle")}
+                marks={t("chartMarks")}
+                note={t("chartNote")}
+              />
+            ),
+            footer: <DuelProfileLinks duel={duel} label={(name) => t("profileLink", { name })} />,
           }}
         />
       </section>

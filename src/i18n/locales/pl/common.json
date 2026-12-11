@@ -1062,7 +1062,23 @@
       "sameAgeTitle": "Pojedynek w tym samym wieku",
       "sameAgeSummary": "Szybciej w tym samym wieku: {a} {aCount}×, {b} {bCount}×.",
       "sameAgeNone": "{a}: wiek {aAges}, {b}: wiek {bAges}. W tym samym wieku nie da się ich porównać.",
-      "colAge": "Wiek"
+      "colAge": "Wiek",
+      "entryButton": "Pojedynek: porównaj z innym biegaczem",
+      "pickerPlaceholder": "Imię rywala…",
+      "pickerHint": "Wybierz rywala – może to być ktokolwiek z bazy, także kobieta przeciw mężczyźnie.",
+      "pickerEmpty": "Nikogo takiego nie znaleziono.",
+      "sideA": "Biegacz A",
+      "sideB": "Biegacz B",
+      "startsSpan": "{count, plural, one {# start} few {# starty} many {# startów} other {# startu}} · {span}",
+      "swap": "⇄ zamień",
+      "changeOpponent": "Zmień rywala",
+      "share": "Udostępnij link",
+      "linkCopied": "Link skopiowany",
+      "copyFailed": "Nie udało się skopiować linku",
+      "chartTitle": "Czasy rok po roku",
+      "chartMarks": "pionowa kreska = kto był szybszy w danym roku",
+      "chartNote": "Czas na osi pionowej rośnie w dół, więc wyżej = szybciej.",
+      "profileLink": "Profil: {name}"
     }
   },
   "Nationality": {

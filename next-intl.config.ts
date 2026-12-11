@@ -26,6 +26,7 @@ export default defineRouting({
     "/vysledky/online/[kategorie]": "/vysledky/online/[kategorie]",
     "/souteze-tymu": "/souteze-tymu",
     "/statistiky": "/statistiky",
+    "/statistiky/historie": "/statistiky/historie",
     "/statistiky/[slug]": "/statistiky/[slug]",
     "/bezec/[id]": "/bezec/[id]",
     // seznam a profily klubů (#105) a jejich sloučení v adminu (#104)

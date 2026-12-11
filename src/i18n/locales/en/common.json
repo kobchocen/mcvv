@@ -2427,6 +2427,8 @@
     "stats": "Statistics",
     "title": "Results Archive",
     "intro": "Select a year to view the complete results list.",
+    "categoryPhotos": "Photos ({count})",
+    "categoryPhotosLabel": "Photos of the {category} category, {year} edition",
     "selectYear": "Select year",
     "edition": "Edition",
     "participants": "{count, plural, one {# participant} other {# participants}}",

@@ -2427,6 +2427,8 @@
     "stats": "Statistiky",
     "title": "Archiv výsledků",
     "intro": "Vyberte ročník a prohlédněte si kompletní výsledkovou listinu.",
+    "categoryPhotos": "Fotky ({count})",
+    "categoryPhotosLabel": "Fotky kategorie {category} z ročníku {year}",
     "selectYear": "Vyberte ročník",
     "edition": "Ročník",
     "participants": "{count, plural, one {# účastník} few {# účastníci} other {# účastníků}}",

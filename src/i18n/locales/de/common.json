@@ -1670,6 +1670,8 @@
     "stats": "Statistiken",
     "title": "Ergebnisarchiv",
     "intro": "Wähle ein Jahr, um die vollständige Ergebnisliste zu sehen.",
+    "categoryPhotos": "Fotos ({count})",
+    "categoryPhotosLabel": "Fotos der Kategorie {category}, Ausgabe {year}",
     "selectYear": "Jahr wählen",
     "edition": "Ausgabe",
     "participants": "{count, plural, one {# Teilnehmer} other {# Teilnehmer}}",

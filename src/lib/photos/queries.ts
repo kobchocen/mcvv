@@ -89,6 +89,21 @@ export const getFilteredGalleryPhotos = unstable_cache(
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
 );
 
+/**
+ * Public photos of one club for its profile: photos of runners who raced for the club in the
+ * year of the photo (same match as the gallery's `?klub=`), newest edition first.
+ */
+export const getClubPhotos = unstable_cache(
+  async (clubId: string): Promise<{ id: number; year: number }[]> => {
+    const rows = await prisma.$queryRaw<{ id: number; year: number }[]>`
+      SELECT DISTINCT f.id AS id, f.rok AS year ${photoResultsJoin({ clubId })}
+      ORDER BY f.rok DESC, f.id ASC`;
+    return rows.map((row) => ({ id: Number(row.id), year: Number(row.year) }));
+  },
+  ["club-photos-v1"],
+  { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
+);
+
 /** Names of all categories from the category registry (`cis_mcvv_kateg`), whether or not they have photos. */
 export const getCategoryNames = unstable_cache(
   async (): Promise<{ id: string; name: string }[]> =>

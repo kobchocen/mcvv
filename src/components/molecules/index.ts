@@ -11,6 +11,7 @@ export * from "./club-link";
 export * from "./runner-portrait";
 export * from "./runner-perf-bar";
 export * from "./runner-photo-grid";
+export * from "./club-photo-grid";
 export * from "./runner-podium-badges";
 export * from "./runner-search";
 export * from "./race-info-card";

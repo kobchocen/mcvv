@@ -1062,7 +1062,23 @@
       "sameAgeTitle": "Duel at the same age",
       "sameAgeSummary": "Faster at the same age: {a} {aCount}×, {b} {bCount}×.",
       "sameAgeNone": "{a}: aged {aAges}, {b}: aged {bAges}. They cannot be compared at the same age.",
-      "colAge": "Age"
+      "colAge": "Age",
+      "entryButton": "Duel: compare with another runner",
+      "pickerPlaceholder": "Opponent's name…",
+      "pickerHint": "Pick an opponent – anyone from the database, even a woman against a man.",
+      "pickerEmpty": "No such runner found.",
+      "sideA": "Runner A",
+      "sideB": "Runner B",
+      "startsSpan": "{count, plural, one {# start} other {# starts}} · {span}",
+      "swap": "⇄ swap",
+      "changeOpponent": "Change opponent",
+      "share": "Share link",
+      "linkCopied": "Link copied",
+      "copyFailed": "Could not copy the link",
+      "chartTitle": "Times year by year",
+      "chartMarks": "vertical bar = who was faster that year",
+      "chartNote": "Time grows downwards on the vertical axis, so higher = faster.",
+      "profileLink": "Profile of {name}"
     }
   },
   "AdminRunners": {

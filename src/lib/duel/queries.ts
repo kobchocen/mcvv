@@ -90,3 +90,14 @@ export const loadDuelSide = cache(async (id: string): Promise<DuelSideInput | nu
     })),
   };
 });
+
+/** Kdo z dvojice má portrét (stejně jako profil: webový obrázek s daty). */
+export async function loadDuelPortraits(ids: readonly string[]): Promise<Set<string>> {
+  const rows = await runnerProfileDb(() =>
+    prisma.webImage.findMany({
+      where: { runnerId: { in: [...ids] }, image: { not: null } },
+      select: { runnerId: true },
+    }),
+  );
+  return new Set(rows.flatMap((row) => (row.runnerId ? [row.runnerId] : [])));
+}

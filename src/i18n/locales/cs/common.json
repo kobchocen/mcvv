@@ -1062,7 +1062,23 @@
       "sameAgeTitle": "Souboj ve stejném věku",
       "sameAgeSummary": "Rychlejší ve stejném věku: {a} {aCount}×, {b} {bCount}×.",
       "sameAgeNone": "{a}: věk {aAges} let, {b}: věk {bAges} let. Ve stejném věku je tedy porovnat nejde.",
-      "colAge": "Věk"
+      "colAge": "Věk",
+      "entryButton": "Souboj: porovnat s jiným běžcem",
+      "pickerPlaceholder": "Jméno soupeře…",
+      "pickerHint": "Vyber soupeře – může to být kdokoli z databáze, i žena proti muži.",
+      "pickerEmpty": "Nikoho takového jsme nenašli.",
+      "sideA": "Běžec A",
+      "sideB": "Běžec B",
+      "startsSpan": "{count, plural, one {# účast} few {# účasti} other {# účastí}} · {span}",
+      "swap": "⇄ prohodit",
+      "changeOpponent": "Změnit soupeře",
+      "share": "Sdílet odkaz",
+      "linkCopied": "Odkaz zkopírován",
+      "copyFailed": "Odkaz se nepodařilo zkopírovat",
+      "chartTitle": "Časy rok po roku",
+      "chartMarks": "svislá čárka = kdo byl v ročníku rychlejší",
+      "chartNote": "Čas na svislé ose roste dolů, takže výš = rychleji.",
+      "profileLink": "Profil {name}"
     }
   },
   "AdminRunners": {

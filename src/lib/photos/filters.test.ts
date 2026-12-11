@@ -75,3 +75,14 @@ test("photoResultsJoin without filters only restricts to published photos", () =
   assert.doesNotMatch(sql.sql, /t\.klub_id/);
   assert.deepEqual(sql.values, []);
 });
+
+test("categoryNameOf takes the name from the category registry, case-insensitively", async () => {
+  const { categoryNameOf } = await import("./filters");
+  const registry = [
+    { id: "L", name: "dorostenci" },
+    { id: "K", name: "žákyně" },
+  ];
+  assert.equal(categoryNameOf("L", registry), "dorostenci");
+  assert.equal(categoryNameOf("k", registry), "žákyně");
+  assert.equal(categoryNameOf("Z", registry), "Z");
+});

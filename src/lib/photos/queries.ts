@@ -104,6 +104,14 @@ export const getClubPhotos = unstable_cache(
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
 );
 
+/** Names of all categories from the category registry (`cis_mcvv_kateg`), whether or not they have photos. */
+export const getCategoryNames = unstable_cache(
+  async (): Promise<{ id: string; name: string }[]> =>
+    prisma.category.findMany({ select: { id: true, name: true } }),
+  ["category-names-v1"],
+  { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
+);
+
 export type PhotoFilterOption = { id: string; name: string; count: number };
 
 /**

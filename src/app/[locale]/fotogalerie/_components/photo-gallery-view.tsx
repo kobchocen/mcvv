@@ -5,8 +5,9 @@ import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates";
 import { Link, type Locale } from "@/i18n/routing";
 import { photoCaption } from "@/lib/photos/caption";
-import { galleryHref, filterLabel, hasPhotoFilter } from "@/lib/photos/filters";
+import { categoryNameOf, galleryHref, filterLabel, hasPhotoFilter } from "@/lib/photos/filters";
 import {
+  getCategoryNames,
   getCategoryPhotoCounts,
   getClubPhotoCounts,
   getFilteredGalleryPhotos,
@@ -86,9 +87,8 @@ export async function PhotoGalleryView({
       height: photo.height,
     };
   });
-  const categoryName = categoryId
-    ? (categories.find((row) => row.id.toUpperCase() === categoryId)?.name ?? categoryId)
-    : null;
+  // From the category registry, so a category without photos still shows its name, not its id.
+  const categoryName = categoryId ? categoryNameOf(categoryId, await getCategoryNames()) : null;
   const clubName = clubId
     ? (clubs.find((row) => row.id.toUpperCase() === clubId)?.name ?? clubId)
     : null;

@@ -1711,6 +1711,8 @@
     "stats": "Statystyki",
     "title": "Archiwum wyników",
     "intro": "Wybierz rok, aby zobaczyć pełną listę wyników.",
+    "categoryPhotos": "Zdjęcia ({count})",
+    "categoryPhotosLabel": "Zdjęcia kategorii {category}, edycja {year}",
     "selectYear": "Wybierz rok",
     "edition": "Edycja",
     "participants": "{count, plural, one {# uczestnik} few {# uczestników} many {# uczestników} other {# uczestnika}}",

@@ -4,6 +4,8 @@ import NextLink from "next/link";
 import { RunnerNameLink } from "@/components/molecules";
 import { YearInNumbersButton } from "@/components/molecules/year-in-numbers-button";
 import { McvvYearInNumbers } from "@/components/organisms/mcvv-year-in-numbers";
+import { McvvYearInNumbersCharts } from "@/components/organisms/mcvv-year-in-numbers-charts";
+import { getPhotoYearCounts } from "@/lib/photos/queries";
 import { loadNationalityMap } from "@/lib/runner/nationality-query";
 import { McvvFooter, McvvPublicNavbar } from "@/components/organisms";
 import {
@@ -154,7 +156,10 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const teamYear = await getYearTeamCompetition(defaultYear);
   const teamWinners = teamYear ? winnersOf(teamYear.competition, defaultYear) : [];
   // „Ročník v číslech“: stav k ročníku ze všech výsledků (cache „stats“)
-  const yearNumbers = yearNumbersOf(await getYearInNumbers(), defaultYear);
+  const allYearNumbers = await getYearInNumbers();
+  const yearNumbers = yearNumbersOf(allYearNumbers, defaultYear);
+  const photoCount =
+    (await getPhotoYearCounts()).find((row) => row.year === defaultYear)?.count ?? 0;
   const showSplits = splitsRequested && hasSplits;
   const splitsByBib = new Map<number, Array<{ split: string; time: number }>>();
   splitsRaw.forEach((s) => {
@@ -509,6 +514,15 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
               t={(key, values) => numbersT(key as never, values as never)}
               intl={dateLocale}
               isLatest={defaultYear === years[0]}
+              charts={
+                <McvvYearInNumbersCharts
+                  numbers={yearNumbers}
+                  series={allYearNumbers.series}
+                  t={(key, values) => numbersT(key as never, values as never)}
+                  intl={dateLocale}
+                  photoCount={photoCount}
+                />
+              }
               teamWinner={
                 isHistoricalTeamYear(defaultYear)
                   ? null

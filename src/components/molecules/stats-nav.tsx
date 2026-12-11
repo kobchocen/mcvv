@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export type StatsNavItem = {
   slug: string;
   label: string;
-  href?: "/kluby" | "/statistiky";
+  href?: "/kluby" | "/statistiky" | "/statistiky/historie";
 };
 
 export const STATS_OVERVIEW_SLUG = "";
@@ -19,6 +19,15 @@ export function withClubsNavItem(items: StatsNavItem[], label: string): StatsNav
   const index = items.findIndex((item) => item.slug === "staty");
   if (index >= 0) return [...items.slice(0, index), clubs, ...items.slice(index)];
   return [...items, clubs];
+}
+
+/** Insert the historical results item right after "Nejlepší časy" (slug casy). */
+export function withHistoryNavItem(items: StatsNavItem[], label: string): StatsNavItem[] {
+  const history: StatsNavItem = { slug: "historie", label, href: "/statistiky/historie" };
+  if (items.some((item) => item.slug === "historie")) return items;
+  const index = items.findIndex((item) => item.slug === "casy");
+  if (index >= 0) return [...items.slice(0, index + 1), history, ...items.slice(index + 1)];
+  return [...items, history];
 }
 
 /** Pill navigation between the statistics pages; scrolls horizontally on small screens. */

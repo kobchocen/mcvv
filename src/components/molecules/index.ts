@@ -28,3 +28,4 @@ export * from "./link-pending-label";
 export * from "./sortable-column-header";
 export * from "./mcvv-live-version-watcher";
 export * from "./start-badge";
+export * from "./history-filter-form";

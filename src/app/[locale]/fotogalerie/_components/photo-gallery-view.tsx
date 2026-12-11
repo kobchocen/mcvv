@@ -5,9 +5,18 @@ import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates";
 import { Link, type Locale } from "@/i18n/routing";
 import { photoCaption } from "@/lib/photos/caption";
-import { getGalleryPhotos, getPhotoYearCounts } from "@/lib/photos/queries";
+import { galleryHref, filterLabel, hasPhotoFilter } from "@/lib/photos/filters";
+import {
+  getCategoryPhotoCounts,
+  getClubPhotoCounts,
+  getFilteredGalleryPhotos,
+  getGalleryPhotos,
+  getPhotoYearCounts,
+} from "@/lib/photos/queries";
 import { photoPermalinkBase } from "@/lib/photos/share";
 import { cn } from "@/lib/utils";
+
+import { GalleryFilterBar } from "./gallery-filter-bar";
 
 type PhotoGalleryViewProps = Readonly<{
   locale: Locale;
@@ -17,7 +26,19 @@ type PhotoGalleryViewProps = Readonly<{
   initialPhotoId?: number;
   /** Optional runner filter (?bezec=) — photos tagged to this runner. */
   runnerId?: string;
+  /** Optional club filter (?klub=, `cis_klub.id`): photos of runners who raced for the club. */
+  clubId?: string;
+  /** Optional category filter (?kategorie=, category id): photos of runners of the category. */
+  categoryId?: string;
 }>;
+
+const yearChipClass = (active: boolean) =>
+  cn(
+    "border px-3 py-1.5 text-sm font-semibold",
+    active
+      ? "border-race-accent bg-race-accent-solid text-white"
+      : "border-race-line/60 text-race-muted hover:border-race-accent hover:text-foreground dark:hover:text-white",
+  );
 
 /** Public photo gallery (/fotogalerie and the photo permalink /fotogalerie/foto/[id]). */
 export async function PhotoGalleryView({
@@ -25,15 +46,28 @@ export async function PhotoGalleryView({
   year,
   initialPhotoId,
   runnerId,
+  clubId,
+  categoryId,
 }: PhotoGalleryViewProps) {
   const home = await getTranslations({ locale, namespace: "Home" });
   const copy = await getTranslations({ locale, namespace: "PhotoGallery" });
 
   const yearRows = await getPhotoYearCounts();
   const years = yearRows.map((row) => row.year);
-  const selectedYear = year && years.includes(year) ? year : (years[0] ?? null);
+  // A club/category filter without a (valid) year lists every edition, otherwise the newest
+  // edition is the default.
+  const filtered = hasPhotoFilter({ clubId, categoryId });
+  const selectedYear = year && years.includes(year) ? year : filtered ? null : (years[0] ?? null);
 
-  const photos = selectedYear === null ? [] : await getGalleryPhotos(selectedYear);
+  const [photos, categories, clubs] = await Promise.all([
+    filtered
+      ? getFilteredGalleryPhotos({ year: selectedYear, clubId, categoryId })
+      : selectedYear === null
+        ? []
+        : getGalleryPhotos(selectedYear),
+    years.length === 0 ? [] : getCategoryPhotoCounts(selectedYear),
+    years.length === 0 ? [] : getClubPhotoCounts(selectedYear),
+  ]);
   const visible = runnerId
     ? photos.filter((photo) => photo.runners.some((row) => row.runnerId === runnerId))
     : photos;
@@ -47,10 +81,28 @@ export async function PhotoGalleryView({
     return {
       id: photo.id,
       caption,
-      alt: caption || copy("photoAlt", { year: selectedYear ?? "" }),
+      alt: caption || copy("photoAlt", { year: photo.year }),
       width: photo.width,
       height: photo.height,
     };
+  });
+  const categoryName = categoryId
+    ? (categories.find((row) => row.id.toUpperCase() === categoryId)?.name ?? categoryId)
+    : null;
+  const clubName = clubId
+    ? (clubs.find((row) => row.id.toUpperCase() === clubId)?.name ?? clubId)
+    : null;
+  const activeFilter = filterLabel({
+    club: clubName,
+    category: categoryName,
+    year: selectedYear,
+  });
+  const filterText = selectedYear === null ? `${activeFilter} · ${copy("allYears")}` : activeFilter;
+  const galleryPath = galleryHref({
+    year: selectedYear ?? undefined,
+    clubId,
+    categoryId,
+    runnerId,
   });
 
   return (
@@ -80,35 +132,71 @@ export async function PhotoGalleryView({
           ) : (
             <>
               <div className="mt-8 flex flex-wrap gap-2">
+                {filtered ? (
+                  <Link
+                    href={galleryHref({ clubId, categoryId, runnerId }) as never}
+                    className={yearChipClass(selectedYear === null)}
+                  >
+                    {copy("allYears")}
+                  </Link>
+                ) : null}
                 {years.map((y) => (
                   <Link
                     key={y}
-                    href={
-                      (runnerId
-                        ? `/fotogalerie?year=${y}&bezec=${encodeURIComponent(runnerId)}`
-                        : `/fotogalerie?year=${y}`) as never
-                    }
-                    className={cn(
-                      "border px-3 py-1.5 text-sm font-semibold",
-                      y === selectedYear
-                        ? "border-race-accent bg-race-accent-solid text-white"
-                        : "border-race-line/60 text-race-muted hover:border-race-accent hover:text-foreground dark:hover:text-white",
-                    )}
+                    href={galleryHref({ year: y, clubId, categoryId, runnerId }) as never}
+                    className={yearChipClass(y === selectedYear)}
                   >
                     {y}
                   </Link>
                 ))}
               </div>
 
+              <div className="mt-5">
+                <GalleryFilterBar
+                  action={`/${locale}/fotogalerie`}
+                  year={selectedYear}
+                  runnerId={runnerId}
+                  categories={categories}
+                  clubs={clubs}
+                  categoryId={categoryId}
+                  clubId={clubId}
+                  labels={{
+                    category: copy("filterCategory"),
+                    club: copy("filterClub"),
+                    all: copy("filterAll"),
+                    apply: copy("filterApply"),
+                  }}
+                />
+              </div>
+
+              {filtered ? (
+                <p className="mt-4">
+                  <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 border border-race-accent/70 px-3 py-1.5 text-sm">
+                    <span>
+                      {copy("filterActive")} <b className="font-semibold">{filterText}</b>
+                    </span>
+                    <Link
+                      href={galleryHref({ year: selectedYear ?? undefined, runnerId }) as never}
+                      className="font-semibold text-race-accent hover:underline"
+                    >
+                      ✕ {copy("filterClear")}
+                    </Link>
+                  </span>
+                </p>
+              ) : null}
               {runnerId ? (
                 <p className="mt-6 text-sm font-semibold text-foreground">{copy("filterRunner")}</p>
               ) : null}
               <p className="mt-2 text-sm text-race-dim">
-                {copy("count", { count: visible.length, year: selectedYear ?? "" })}
+                {filtered
+                  ? copy("countFiltered", { count: visible.length, filter: filterText })
+                  : copy("count", { count: visible.length, year: selectedYear ?? "" })}
               </p>
 
               {runnerId && visible.length === 0 ? (
                 <p className="mt-6 text-sm text-race-muted">{copy("emptyRunner")}</p>
+              ) : filtered && visible.length === 0 ? (
+                <p className="mt-6 text-sm text-race-muted">{copy("emptyFiltered")}</p>
               ) : null}
 
               <PhotoGalleryGrid
@@ -118,18 +206,17 @@ export async function PhotoGalleryView({
                 previousLabel={copy("previousPhoto")}
                 nextLabel={copy("nextPhoto")}
                 initialPhotoId={initialPhotoId}
-                share={
-                  selectedYear === null
-                    ? undefined
-                    : {
-                        permalinkBase: photoPermalinkBase(locale),
-                        galleryPath: `/${locale}/fotogalerie?year=${selectedYear}`,
-                        title: copy("shareTitle", { year: selectedYear }),
-                        label: copy("share"),
-                        copiedLabel: copy("linkCopied"),
-                        failedLabel: copy("copyFailed"),
-                      }
-                }
+                share={{
+                  permalinkBase: photoPermalinkBase(locale),
+                  galleryPath: `/${locale}${galleryPath}`,
+                  title:
+                    selectedYear === null
+                      ? copy("shareTitleAll")
+                      : copy("shareTitle", { year: selectedYear }),
+                  label: copy("share"),
+                  copiedLabel: copy("linkCopied"),
+                  failedLabel: copy("copyFailed"),
+                }}
               />
             </>
           )}

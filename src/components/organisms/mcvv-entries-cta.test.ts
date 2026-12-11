@@ -64,3 +64,13 @@ test("the separate 'registered runners' line is gone", () => {
   assert.ok(!("enrolled" in cs.Home.hero));
   assert.ok(!("enrolled" in en.Home.hero));
 });
+
+test("photos button aria label uses photo plural forms (cs, en)", () => {
+  const t = createTranslator({ locale: "cs", messages: cs, namespace: "Home.hero" });
+  assert.equal(t("photosAria", { cta: "Fotky", count: 1 }), "Fotky – 1 fotka");
+  assert.equal(t("photosAria", { cta: "Fotky", count: 3 }), "Fotky – 3 fotky");
+  assert.equal(t("photosAria", { cta: "Fotky", count: 87 }), "Fotky – 87 fotek");
+  const te = createTranslator({ locale: "en", messages: en, namespace: "Home.hero" });
+  assert.equal(te("photosAria", { cta: "Photos", count: 1 }), "Photos – 1 photo");
+  assert.equal(te("photosAria", { cta: "Photos", count: 87 }), "Photos – 87 photos");
+});

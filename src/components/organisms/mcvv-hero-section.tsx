@@ -126,7 +126,12 @@ export function McvvHeroSection({
               </Button>
               {secondary ? (
                 <Button asChild size="lg" variant="outline" className={secondaryClass}>
-                  <Link href={secondary.href as "/program"}>{secondary.label}</Link>
+                  {(secondary.count ?? 0) > 0 ? (
+                    // Badge with the count (Fotky) – same component as on the primary button
+                    <HeroCtaLink cta={secondary} />
+                  ) : (
+                    <Link href={secondary.href as "/program"}>{secondary.label}</Link>
+                  )}
                 </Button>
               ) : null}
             </div>

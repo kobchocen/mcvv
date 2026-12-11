@@ -83,6 +83,7 @@
       "onlineResultsCta": "Online výsledky",
       "onlineResultsAria": "{cta} (otevře se v novém okně)",
       "photosCta": "Fotky",
+      "photosAria": "{cta} – {count, plural, one {# fotka} few {# fotky} other {# fotek}}",
       "statsCta": "Statistiky",
       "archiveCta": "Archiv výsledků",
       "programNewCta": "Rozpis nového ročníku",

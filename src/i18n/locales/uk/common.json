@@ -83,6 +83,7 @@
       "onlineResultsCta": "Онлайн-результати",
       "onlineResultsAria": "{cta} (відкривається в новій вкладці)",
       "photosCta": "Фото",
+      "photosAria": "{cta} – {count, plural, one {# фото} few {# фото} many {# фото} other {# фото}}",
       "statsCta": "Статистика",
       "archiveCta": "Архів результатів",
       "programNewCta": "Положення нового забігу",

@@ -18,11 +18,10 @@ export const getHomepagePhotoCandidates = unstable_cache(
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
 );
 
-/** Whether the year has at least one public gallery photo (`has_image`). */
-export const yearHasPublicPhotos = unstable_cache(
-  async (year: number): Promise<boolean> =>
-    (await prisma.photo.count({ where: { year, hasImage: true } })) > 0,
-  ["year-has-public-photos"],
+/** Number of public gallery photos of one year (`has_image`) — same set the gallery lists for `?year=`. */
+export const countYearPublicPhotos = unstable_cache(
+  async (year: number): Promise<number> => prisma.photo.count({ where: { year, hasImage: true } }),
+  ["count-year-public-photos"],
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_CACHE_TAG] },
 );
 

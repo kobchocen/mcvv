@@ -92,3 +92,15 @@ export function filterLabel(parts: {
     .filter((part): part is string => Boolean(part))
     .join(" · ");
 }
+
+/**
+ * Name of a category from the category registry (not from the photo counts, which leave out
+ * categories without photos). Falls back to the id for an unknown category.
+ */
+export function categoryNameOf(
+  categoryId: string,
+  registry: readonly { id: string; name: string }[],
+): string {
+  const key = categoryId.toUpperCase();
+  return registry.find((row) => row.id.toUpperCase() === key)?.name ?? categoryId;
+}

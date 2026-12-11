@@ -2,6 +2,8 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import NextLink from "next/link";
 
 import { RunnerNameLink } from "@/components/molecules";
+import { YearInNumbersButton } from "@/components/molecules/year-in-numbers-button";
+import { McvvYearInNumbers } from "@/components/organisms/mcvv-year-in-numbers";
 import { loadNationalityMap } from "@/lib/runner/nationality-query";
 import { McvvFooter, McvvPublicNavbar } from "@/components/organisms";
 import {
@@ -31,6 +33,8 @@ import { intlTag } from "@/lib/i18n/locale";
 import { publicYears } from "@/lib/testmode/public-year";
 import { formatWeatherLine, weatherView } from "@/lib/editions/weather";
 import { getYearTeamCompetition, isHistoricalTeamYear, winnersOf } from "@/lib/teams";
+import { getYearInNumbers } from "@/lib/stats/year-in-numbers-query";
+import { yearNumbersOf } from "@/lib/stats/year-in-numbers";
 
 type PageProps = {
   params: Promise<{ locale: string }>;
@@ -149,6 +153,8 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const hasSplits = yearHasSplits(splitDefs.length);
   const teamYear = await getYearTeamCompetition(defaultYear);
   const teamWinners = teamYear ? winnersOf(teamYear.competition, defaultYear) : [];
+  // „Ročník v číslech“: stav k ročníku ze všech výsledků (cache „stats“)
+  const yearNumbers = yearNumbersOf(await getYearInNumbers(), defaultYear);
   const showSplits = splitsRequested && hasSplits;
   const splitsByBib = new Map<number, Array<{ split: string; time: number }>>();
   splitsRaw.forEach((s) => {
@@ -236,6 +242,7 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const t = await getTranslations({ locale, namespace: "ResultsArchive" });
   const weatherT = await getTranslations({ locale, namespace: "Weather" });
   const teamsT = await getTranslations({ locale, namespace: "Teams" });
+  const numbersT = await getTranslations({ locale, namespace: "YearInNumbers" });
   const labels: McvvResultsTableLabels = {
     name: t("colName"),
     birth: t("colBirth"),
@@ -370,8 +377,11 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
                   <div className="font-display text-4xl font-bold">{defaultYear}</div>
                   <div className="text-xs uppercase text-race-accent">{t("edition")}</div>
                 </div>
-                <div className="bg-race-accent/15 px-4 py-1 text-sm font-semibold text-race-accent dark:text-orange-300">
-                  {t("participants", { count: total })}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {yearNumbers ? <YearInNumbersButton label={numbersT("button")} /> : null}
+                  <div className="bg-race-accent/15 px-4 py-1 text-sm font-semibold text-race-accent dark:text-orange-300">
+                    {t("participants", { count: total })}
+                  </div>
                 </div>
               </div>
 
@@ -492,6 +502,20 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
               </div>
             </div>
           </div>
+
+          {yearNumbers ? (
+            <McvvYearInNumbers
+              numbers={yearNumbers}
+              t={(key, values) => numbersT(key as never, values as never)}
+              intl={dateLocale}
+              isLatest={defaultYear === years[0]}
+              teamWinner={
+                isHistoricalTeamYear(defaultYear)
+                  ? null
+                  : teamWinners.map((winner) => winner.team).join(", ") || null
+              }
+            />
+          ) : null}
 
           {/* Full results by categories for selected year (official style) */}
           <div>

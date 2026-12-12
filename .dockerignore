@@ -57,6 +57,9 @@ logs
 .cache
 .next-cache
 
+# Lokální nástroje (nejsou součástí obrazu webu)
+tools/fotky-kontrola
+
 # Husky & misc scripts (not needed in the runtime image)
 .husky
 

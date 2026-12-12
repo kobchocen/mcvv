@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><title>MCVV 2026 – kontrola fotek (v2: místo, autor, nahrání)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header id="top">
+  <div class="row1">
+    <h1>MCVV 2026 – kontrola fotek <small>v2 · místo, fotograf, stav nahrání</small> <small id="gen"></small></h1>
+    <div class="btns">
+      <button id="btnUpload" class="upload" title="Nahraje fotky schválené k nahrání do lokální DB (vyžaduje běžící lokální server)">⬆ Nahrát schválené do DB (lokál)</button>
+      <button id="btnDl" title="Uloží tvoje úpravy do souboru JSON jako zálohu">⬇ Uložit zálohu (JSON)</button>
+      <label class="file">Načíst opravy<input type="file" id="fileIn" accept="application/json"></label>
+      <button id="btnReset" class="warn">Smazat lokální změny</button>
+      <span id="saved"></span>
+    </div>
+  </div>
+  <div class="row2">
+    <nav id="nav"></nav>
+    <label>Stav <select id="fStav">
+      <option value="all">vše</option><option value="kontrola">ke kontrole</option><option value="auto">auto</option>
+      <option value="nezkontr">nezkontrolované (ke kontrole)</option><option value="zkontr">zkontrolované mnou</option>
+      <option value="zmen">s mojí změnou štítku</option><option value="vyr">vyřazené mnou</option><option value="vrac">vrácené mnou</option><option value="vyrauto">vyřazené automaticky / duplikáty</option><option value="bezc">bez čísla (žádný běžec)</option></select></label>
+    <span class="aut">Fotograf
+      <label><input type="checkbox" data-aut="M" checked>M</label><label><input type="checkbox" data-aut="O" checked>O</label>
+      <label><input type="checkbox" data-aut="P" checked>P</label><label><input type="checkbox" data-aut="V" checked>V</label>
+      <label><input type="checkbox" data-aut="S" checked>S</label><label><input type="checkbox" data-aut="T" checked>T</label></span>
+    <input id="fQ" type="search" placeholder="hledat: číslo, jméno, soubor, ID z webu">
+    <label><input type="checkbox" id="fOrigAuto"> originály i v rychlém průchodu</label>
+    <span id="prog"></span>
+  </div>
+  <div class="row3" id="row3">
+    <span class="grp">Zobrazení <span class="seg"><button data-view="sekce" class="on">podle sekcí</button><button data-view="cas">podle času</button><button data-view="cislo">podle čísla</button></span></span>
+    <label>Řadit <select id="vSort">
+      <option value="cas">čas</option><option value="kde">místo</option><option value="autor">fotograf</option><option value="cislo">číslo (nejmenší na fotce)</option></select></label>
+    <label>Místo <select id="fKde"><option value="">vše</option></select></label>
+    <label>Schválení <select id="fPrip"><option value="">vše</option><option value="kontrola">neschváleno (ke kontrole)</option><option value="pripraveno">schváleno k nahrání</option></select></label>
+    <span class="grp">Nahráno do DB
+      <label><input type="checkbox" id="fHideUp"> skrýt už nahrané</label>
+      <select id="fHideEnv"><option value="lokal">lokál</option><option value="stg">PROD</option><option value="oba">lokál i PROD</option></select></span>
+    <span class="grp">Hromadně pro vybrané (<b id="selN">0</b>)
+      <button id="btnSelVis" title="vybere všechny fotky viditelné podle filtrů">vybrat zobrazené</button><button id="btnSelNone">zrušit výběr</button>
+      místo <select id="bkKde"><option value="">–</option></select>
+      fotograf <select id="bkAut"><option value="">–</option></select>
+      <select id="bkPrip"><option value="">schválení –</option><option value="kontrola">neschváleno (ke kontrole)</option><option value="pripraveno">schváleno k nahrání</option></select>
+      <button id="btnBulk">Použít na vybrané</button></span>
+    <span class="grp">Export bloku
+      <select id="blkSel"></select>
+      <label><input type="checkbox" id="blkOnlyReady" checked> jen schválené</label>
+      <button id="btnBlk">⬇ Stáhnout blok (JSON)</button></span>
+    <span id="upInfo" class="mut"></span>
+    <div id="uplRes" class="uplres" hidden></div>
+  </div>
+</header>
+<datalist id="roster"></datalist>
+<main id="main"></main>
+<div id="viewFlat" hidden></div>
+<div id="viewBib" hidden></div>
+<div id="ce" hidden>
+  <div class="ce-panel">
+    <div class="ce-head"><b>Upravit ořez</b> <span id="ceTitle" class="mut"></span>
+      <span class="ce-actions">
+        <label title="poměr stran obdélníku zůstane stejný jako u aktuálního ořezu"><input type="checkbox" id="ceLock" checked> zámek poměru stran</label>
+        <button id="ceFull">celá fotka bez ořezu</button>
+        <button id="ceAuto">vrátit automatický ořez</button>
+        <button id="ceOk" class="primary">Uložit ořez</button>
+        <button id="ceCancel">Zrušit</button>
+      </span></div>
+    <div class="ce-body"><div id="ceStage"><img id="ceImg" alt="originál" draggable="false">
+      <div id="ceBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
+    <div class="ce-foot"><span id="ceInfo" class="mut"></span> <span class="mut">Tahem myši vybereš nový obdélník, tažením uvnitř ho posuneš, rohy mění velikost. Esc = zrušit.</span></div>
+  </div>
+</div>
+<div id="lb" hidden><img id="lbImg" alt=""></div>
+<script src="data.js"></script>
+<script src="vysledky-2026.js"></script>
+<script src="orezy.js"></script>
+<script src="ciselniky.js"></script>
+<script src="stav_nahrani.js"></script>
+<script src="prod_ids.js"></script>
+<script src="app.js"></script>
+</body></html>

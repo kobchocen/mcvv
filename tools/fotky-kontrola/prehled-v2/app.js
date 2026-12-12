@@ -130,6 +130,22 @@ function applyAll(){
   SECS.forEach(function(s){var c=0,t=0;P.forEach(function(p){if(secOf(p)===s.id){t++;if(VIS[p._i])c++;}});var el=document.getElementById('cnt-'+s.id);if(el)el.textContent=c+'/'+t;var nv=document.getElementById('nv-'+s.id);if(nv)nv.textContent=c+'/'+t;});
   stats();
 }
+// ---------- počítadlo „zbývá projít“ (jen čtení stavu; přepočítá se při každém stats(), tj. po každé akci a po načtení) ----------
+var PROD_N=(function(){var n=0;for(var k in PROD_IDS)if(Object.prototype.hasOwnProperty.call(PROD_IDS,k))n++;return n;})();
+function remainingCounts(){
+  var inc=0,up=0,exc=0;
+  P.forEach(function(p){
+    if(!included(p)){exc++;return;}           // zahrnuto = stejně jako export (included)
+    inc++;
+    if(webId(p)!=null)up++;                    // nahráno = zahrnutá fotka se záznamem v prod_ids.js
+  });
+  return {n:inc-up,inc:inc,up:up,exc:exc,prod:PROD_N};
+}
+function remainingHTML(){
+  var c=remainingCounts();
+  var note=(c.up!==c.prod)?' · pozor: v prod_ids.js je '+c.prod+' nahraných (nahraná fotka je teď vyřazená nebo chybí v datech)':'';
+  return '<span class="pg-old pg-zbyva">zbývá projít '+c.n+' (zahrnuto '+c.inc+' · nahráno '+c.up+' · vyřazeno '+c.exc+')'+note+'</span>';
+}
 function stats(){
   var tot=0,rev=0;P.forEach(function(p){if(p.stav==='ke kontrole'){tot++;var e=S[p.soubor];if(e&&e.rev)rev++;}});
   var zar=0,schv=0,nahr=0,nahrL=0,nahrP=0,ceka=0;
@@ -142,6 +158,7 @@ function stats(){
   var el=document.getElementById('prog');
   if(el)el.innerHTML='<b class="pg-main">nahráno '+nahr+' (lokál '+nahrL+' / PROD '+nahrP+') · schváleno, čeká na nahrání '+ceka+' · z '+zar+' zařazených</b>'+
     '<span class="pg-old">kontrola štítků: zkontrolováno '+rev+' / '+tot+' ke kontrole · změněno štítků u '+P.filter(changed).length+' · vyřazeno mnou '+P.filter(function(p){var e=S[p.soubor];return e&&e.inc===false;}).length+' · vráceno '+P.filter(function(p){var e=S[p.soubor];return e&&e.inc===true&&p.status!=='vybráno';}).length+'</span>';
+    el.innerHTML+=remainingHTML();
 }
 // ---------- build
 function build(){
@@ -911,7 +928,7 @@ function suggInit(){
 }
 // ======================= /našeptávač =======================
 
-window.__mcvv={uploadPayload:uploadPayload,applyStatus:applyStatus,refreshStatusFromServer:refreshStatusFromServer,S:function(){return S;},kdeOf:kdeOf,autOf:autOf,pripOf:pripOf,blockExport:blockExport,V:V,SEL:SEL,setView:setView,refreshV2:refreshV2,exportData:exportData,parseBib:parseBib,act:act,P:P,visible:visible,sugSearch:sugSearch};
+window.__mcvv={uploadPayload:uploadPayload,applyStatus:applyStatus,refreshStatusFromServer:refreshStatusFromServer,S:function(){return S;},kdeOf:kdeOf,autOf:autOf,pripOf:pripOf,blockExport:blockExport,V:V,SEL:SEL,setView:setView,refreshV2:refreshV2,exportData:exportData,parseBib:parseBib,act:act,P:P,visible:visible,sugSearch:sugSearch,remaining:remainingCounts};
 function initAll(){init();cropInit();suggInit();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initAll);else initAll();
 })();

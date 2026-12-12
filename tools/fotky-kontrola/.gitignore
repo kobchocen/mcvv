@@ -1,0 +1,60 @@
+# Osobní data (jména běžců, výsledky, štítky, ID z DB), hesla a generované soubory NIKDY do gitu.
+# V gitu je jen kód nástroje, README a ukázky s fiktivními daty (*.example.*).
+
+# --- datové soubory přehledu (generované, obsahují jména a výsledky)
+prehled-v2/data.js
+prehled-v2/ciselniky.js
+prehled-v2/orezy.js
+prehled-v2/prod_ids.js
+prehled-v2/stav_nahrani.js
+prehled-v2/vysledky-*.js
+prehled-v2/vysledky-*.json
+prehled-v2/img
+prehled-v2/img/
+prehled/
+manifest*
+roster*.json
+
+# --- exporty z přehledu a zálohy oprav (jména, štítky)
+mcvv*opravy*.json
+mcvv*blok*.json
+opravy/
+balicky/
+zalohy-*/
+
+# --- fotky a jejich odvozeniny
+source/
+final/
+thumb_*/
+*.jpg
+*.jpeg
+*.png
+!nastroje/logo/assets/*.png
+*.heic
+*.arw
+*.dng
+
+# --- hesla, connection stringy, lokální konfigurace
+nastroje/db.local.env
+nastroje/config.local.json
+.env
+.env.*
+*.env
+!*.example
+
+# --- dumpy z DB
+*.sql
+*.sql.*
+*.dump
+*.gz
+
+# --- logy, procesy, cache, binárky, zálohy
+*.log
+*.pid
+*.bak
+*.bak-*
+__pycache__/
+*.pyc
+venv/
+nastroje/render_crop
+.DS_Store

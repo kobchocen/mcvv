@@ -132,6 +132,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "dist/**",
     ".local/**",
+    "tools/fotky-kontrola/**",
     "next-env.d.ts",
   ]),
 ]);

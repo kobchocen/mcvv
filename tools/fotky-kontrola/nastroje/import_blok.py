@@ -478,6 +478,8 @@ def main():
     else:
         if not a.blok:
             die("zadej --blok nebo --blok-json")
+        if a.blok == "kat:":  # název kategorie z MCVV_BLOK_KATEGORIE (nahrat_server.py ho nedává do argv)
+            a.blok = "kat:" + os.environ.get("MCVV_BLOK_KATEGORIE", "")
         eff = effective_records(data, Path(a.opravy) if a.opravy else None)
         recs = [r for r in eff.values() if in_block(r, a.blok)]
         blok_id = a.blok

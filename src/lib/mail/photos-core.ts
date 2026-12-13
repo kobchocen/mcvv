@@ -346,9 +346,10 @@ export function photosSubject(draft: PhotosMailDraft, year: number): string {
   return `Tvých ${n} fotek z ${edition}. ročníku MCVV je v galerii`;
 }
 
-function photosPreheader(year: number): string {
+function photosPreheader(draft: PhotosMailDraft, year: number): string {
   const next = formatRaceDay(raceDay(year + 1));
-  return `Najdeš je ve svém profilu běžce na mcvv.org. Uvidíme se ${next}!`;
+  const them = draft.runner.photoCount === 1 ? "ji" : "je";
+  return `Najdeš ${them} ve svém profilu běžce na mcvv.org. Uvidíme se ${next}!`;
 }
 
 export function photoFilename(year: number, photoId: number): string {
@@ -422,7 +423,7 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
   const gallery = escapeHtml(`${input.galleryPhotoCount}`);
   const subjectBase = photosSubject(draft, year);
   const subject = input.preview ? `[TEST] ${subjectBase}` : subjectBase;
-  const preheader = photosPreheader(year);
+  const preheader = photosPreheader(draft, year);
   const runner = draft.runner;
 
   const html: string[] = [];
@@ -463,7 +464,7 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
         : "Jednu z tvých fotek najdeš i v příloze.",
     ),
   );
-  text.push(`Jednu z fotek najdeš v příloze: ${photoFilename(year, runner.photoId!)}`, "");
+  text.push(`Jednu z nich najdeš v příloze: ${photoFilename(year, runner.photoId!)}`, "");
   html.push(
     `<tr><td style="${MID_TD}">` +
       p(

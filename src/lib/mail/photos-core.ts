@@ -28,9 +28,37 @@ export type PhotosRegistration = { email: string | null; runnerIds: readonly str
 export type PhotoTag = {
   runnerId: string;
   photoId: number;
-  width: number | null;
-  height: number | null;
+  /** Fotograf (`mcvv_fotky.autor›, číselník `cis_fotka_autor›). */
+  authorId: string | null;
 };
+
+/**
+ * Pořadí fotografů podle kvality pro výběr fotky do e-mailu (první skupina = nejlepší).
+ * Fotografové ve stejné skupině mají stejnou prioritu, neuvedení jdou až za nimi. Porovnává se
+ * jméno z číselníku `cis_fotka_autor›. Dočasné pořadí od Pavla (13. 12. 2026), lze měnit.
+ */
+export const PHOTOS_AUTHOR_PRIORITY: readonly (readonly string[])[] = [
+  ["Martin Křivda", "Tomáš Křivda"],
+  ["Vojtěch Grundman"],
+  ["Ondřej Pešek"],
+  ["Vojtěch Šimek"],
+];
+
+/** Z číselníku fotografů sestaví pořadí: ID autora → pořadí skupiny (0 = nejlepší). */
+export function authorRankMap(
+  authors: readonly { id: string; desc: string }[],
+  priority: readonly (readonly string[])[] = PHOTOS_AUTHOR_PRIORITY,
+): Map<string, number> {
+  const norm = (value: string) => value.trim().toLocaleLowerCase("cs");
+  const rankByName = new Map<string, number>();
+  priority.forEach((group, rank) => group.forEach((name) => rankByName.set(norm(name), rank)));
+  const out = new Map<string, number>();
+  for (const author of authors) {
+    const rank = rankByName.get(norm(author.desc));
+    if (rank !== undefined) out.set(author.id, rank);
+  }
+  return out;
+}
 
 export type PhotosMailRunner = {
   runnerId: string;
@@ -128,20 +156,26 @@ function asEmailSet(values: Iterable<string>): Set<string> {
 }
 
 /**
- * Z fotek běžce vybere jednu: nejdřív takovou, kde je sám (jediný označený), pak na výšku,
- * při shodě nejnižší id (stabilní výběr).
+ * Z fotek běžce vybere jednu: 1) s nejméně dalšími označenými běžci (nejlépe sám), 2) od
+ * nejlépe hodnoceného fotografa (`PHOTOS_AUTHOR_PRIORITY›, neznámý je poslední), 3) nejnižší id.
  */
 export function pickRunnerPhoto(
   tags: readonly PhotoTag[],
   taggedOnPhoto: ReadonlyMap<number, number>,
+  authorRank: ReadonlyMap<string, number> = new Map(),
 ): number | null {
-  let best: { id: number; score: number } | null = null;
+  let best: { id: number; others: number; rank: number } | null = null;
   for (const tag of tags) {
-    const alone = (taggedOnPhoto.get(tag.photoId) ?? 1) <= 1 ? 2 : 0;
-    const portrait = tag.width && tag.height && tag.height > tag.width ? 1 : 0;
-    const score = alone + portrait;
-    if (!best || score > best.score || (score === best.score && tag.photoId < best.id)) {
-      best = { id: tag.photoId, score };
+    const others = Math.max((taggedOnPhoto.get(tag.photoId) ?? 1) - 1, 0);
+    const rank =
+      (tag.authorId ? authorRank.get(tag.authorId) : undefined) ?? Number.MAX_SAFE_INTEGER;
+    if (
+      !best ||
+      others < best.others ||
+      (others === best.others && rank < best.rank) ||
+      (others === best.others && rank === best.rank && tag.photoId < best.id)
+    ) {
+      best = { id: tag.photoId, others, rank };
     }
   }
   return best?.id ?? null;
@@ -152,6 +186,8 @@ export function planPhotosMails(input: {
   participants: readonly PhotosParticipant[];
   registrations: ReadonlyMap<string, string | null>;
   tags: readonly PhotoTag[];
+  /** Pořadí fotografů (viz `authorRankMap›); bez něj rozhoduje jen počet označených a id. */
+  authorRank?: ReadonlyMap<string, number>;
   optOutEmails: Iterable<string>;
   alreadyQueuedEmails: Iterable<string>;
 }): PhotosMailPlan {
@@ -200,7 +236,7 @@ export function planPhotosMails(input: {
       name: participant.name,
       sex: runnerSexOf(participant.runnerId),
       photoCount: new Set(tags.map((tag) => tag.photoId)).size,
-      photoId: pickRunnerPhoto(tags, taggedOnPhoto),
+      photoId: pickRunnerPhoto(tags, taggedOnPhoto, input.authorRank),
     };
     const list = byEmail.get(email) ?? [];
     list.push(runner);

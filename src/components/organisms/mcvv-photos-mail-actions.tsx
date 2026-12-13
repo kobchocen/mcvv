@@ -48,21 +48,55 @@ export function McvvPhotosMailActions({
       <form action={enqueuePhotosPreviewAction} className="space-y-3">
         <input type="hidden" name="year" value={year} />
         <div>
-          <p className="text-sm font-medium">Testovací náhled na {adminEmail}</p>
+          <p className="text-sm font-medium">Poslat test na můj e-mail ({adminEmail})</p>
           <p className="mt-1 text-sm text-race-muted">
-            Odešle jeden e-mail na vaši adresu, abyste si ho prohlédli v mailovém klientu. Není to
-            ostrá rozesílka.
+            Odešle jeden e-mail s předmětem „[TEST] …“ jen na vaši adresu, s přílohou a obrázky jako
+            ostrý e-mail. Vyberte, jaký příjemce se má ukázat; volitelně zadejte ID běžce (8 číslic)
+            a ukáže se e-mail pro jeho adresu. Není to ostrá rozesílka.
           </p>
         </div>
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={disabled}
-          className="font-display font-semibold"
-          data-testid="photos-mail-preview"
-        >
-          Poslat testovací náhled
-        </Button>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            <span className="block text-xs font-semibold uppercase tracking-wide text-race-dim">
+              Vzorek
+            </span>
+            <select
+              name="vzor"
+              defaultValue="A"
+              disabled={disabled}
+              className="mt-1 h-9 border border-race-line bg-background px-2 text-sm"
+              data-testid="photos-mail-sample"
+            >
+              <option value="A">Varianta A (běžec s fotkou)</option>
+              <option value="B">Varianta B (bez fotky)</option>
+              <option value="shared">Sdílená adresa (víc běžců)</option>
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="block text-xs font-semibold uppercase tracking-wide text-race-dim">
+              ID běžce (volitelné)
+            </span>
+            <input
+              name="bezec"
+              inputMode="numeric"
+              pattern="[0-9]{8}"
+              maxLength={8}
+              placeholder="např. 19730002"
+              disabled={disabled}
+              className="mt-1 h-9 w-40 border border-race-line bg-background px-2 text-sm"
+              data-testid="photos-mail-runner"
+            />
+          </label>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={disabled}
+            className="font-display font-semibold"
+            data-testid="photos-mail-preview"
+          >
+            Poslat test na můj e-mail
+          </Button>
+        </div>
       </form>
 
       <form ref={enqueueFormRef} action={enqueuePhotosMailsAction}>
@@ -80,7 +114,7 @@ export function McvvPhotosMailActions({
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
           title="Zařadit e-maily o fotogalerii?"
-          description={`Do fronty se zařadí ${toSend} e-mailů ročníku ${year}. Stejný běžec nedostane zprávu dvakrát. Odesílání pak probíhá postupně podle denního limitu.`}
+          description={`Do fronty se zařadí ${toSend} e-mailů ročníku ${year} (jeden na adresu). Odhlášené adresy se přeskočí a stejná adresa nedostane zprávu dvakrát. Odesílání pak probíhá postupně z fronty.`}
           confirmLabel="Zařadit do fronty"
           onConfirm={() => {
             setConfirmOpen(false);

@@ -739,6 +739,8 @@ model MailQueue {
   subject    String          @db.VarChar(300)
   html       String          @db.MediumText
   text       String          @db.MediumText
+  /// Odkazy na přílohy a inline obrázky (`MailAttachmentRef[]›); bajty se načtou při odeslání.
+  attachments Json?
   /// Volitelný klíč proti dvojímu zařazení (např. "reminder1:2026:32").
   dedupeKey  String?         @unique @map("dedupe_key") @db.VarChar(120)
   status     MailQueueStatus @default(pending)

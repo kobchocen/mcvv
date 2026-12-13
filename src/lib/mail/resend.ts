@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 
 import { mailAllowlist, maskRecipient, recipientAllowed, SKIPPED_PROVIDER_ID } from "./allowlist";
+import type { MailAttachment } from "./attachments-core";
 import { mailConfigured } from "./configured";
 import { classifyResendFailure, type MailKind, type SendResult } from "./queue-core";
 
@@ -12,6 +13,7 @@ export type ResendMessage = {
   html: string;
   text: string;
   replyTo?: string;
+  attachments?: MailAttachment[];
 };
 
 /** Jediné místo, které skutečně volá Resend pro jednotlivé e-maily. Volá ho jen fronta. */
@@ -48,6 +50,16 @@ export async function postResendEmail(
         html: input.html,
         text: input.text,
         ...(input.replyTo ? { reply_to: input.replyTo } : {}),
+        ...(input.attachments?.length
+          ? {
+              attachments: input.attachments.map((a) => ({
+                filename: a.filename,
+                content: a.content.toString("base64"),
+                content_type: a.contentType,
+                ...(a.cid ? { content_id: a.cid } : {}),
+              })),
+            }
+          : {}),
       }),
     });
     if (!response.ok) {
@@ -67,7 +79,7 @@ export async function postResendEmail(
  * true = odesláno nebo zařazeno k pozdějšímu odeslání (denní limit), false = chyba.
  */
 export async function sendResendEmail(
-  input: ResendMessage & { kind?: MailKind },
+  input: Omit<ResendMessage, "attachments"> & { kind?: MailKind },
 ): Promise<boolean> {
   if (!mailConfigured()) {
     return false;

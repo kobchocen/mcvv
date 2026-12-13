@@ -1,5 +1,6 @@
 "use server";
 
+import { silvestrVariantFor } from "@/lib/mail/silvestr-core";
 import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 
@@ -69,5 +70,6 @@ export async function enqueueSilvestrPreviewAction(formData: FormData): Promise<
     stav: result.status,
     komu: result.to,
     bezec: result.runnerId,
+    styl: silvestrVariantFor(result.runnerId, year),
   });
 }

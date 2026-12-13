@@ -8,13 +8,26 @@
 import { escapeHtml } from "@/lib/mail/layout";
 import type { MailAttachmentRef } from "@/lib/mail/attachments-core";
 import type { MailKind } from "@/lib/mail/queue-core";
-import type { WrappedVariant } from "@/lib/wrapped/core";
+import { WRAPPED_VARIANTS, type WrappedVariant } from "@/lib/wrapped/core";
 
 export const SILVESTR_MAIL_KIND: MailKind = "other";
 export const SILVESTR_DEDUPE_PREFIX = "wrapped";
 export const SILVESTR_LOGO_ASSET = "images/mail/logo-bile.png";
-/** Varianta karty v e-mailu (ostatní si běžec vybere na svém odkazu). */
-export const SILVESTR_VARIANT: WrappedVariant = "A";
+/**
+ * Styl karty v e-mailu se losuje pro každého příjemce mezi A–D (Pavel 13. 12. 2026),
+ * deterministicky z ID běžce a roku: test i ostrý e-mail mají stejný styl. Ostatní styly
+ * si běžec vybere na svém odkazu.
+ */
+export function silvestrVariantFor(runnerId: string, year: number): WrappedVariant {
+  // FNV-1a 32 bit nad "mcvv-wrapped:<rok>:<id>"
+  let hash = 0x811c9dc5;
+  const input = "mcvv-wrapped:" + year + ":" + runnerId;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return WRAPPED_VARIANTS[(hash >>> 0) % WRAPPED_VARIANTS.length]!;
+}
 
 export const SILVESTR_COPY = {
   subject: "Šťastný nový rok 2027 a tvoje MCVV Wrapped 🎆",
@@ -32,12 +45,13 @@ export const SILVESTR_COPY = {
 
 export type SilvestrMailData = { runnerId: string; cardUrl: string };
 
-export function silvestrCardFilename(year: number, variant: WrappedVariant = SILVESTR_VARIANT) {
+export function silvestrCardFilename(year: number, variant: WrappedVariant) {
   return `MCVV-Wrapped-${year}-${variant}.png`;
 }
 
 export function silvestrAttachmentRefs(runnerId: string, year: number): MailAttachmentRef[] {
-  const filename = silvestrCardFilename(year);
+  const variant = silvestrVariantFor(runnerId, year);
+  const filename = silvestrCardFilename(year, variant);
   return [
     {
       type: "asset",
@@ -50,12 +64,12 @@ export function silvestrAttachmentRefs(runnerId: string, year: number): MailAtta
       type: "wrapped",
       runnerId,
       year,
-      variant: SILVESTR_VARIANT,
+      variant,
       filename,
       cid: "karta",
       inline: true,
     },
-    { type: "wrapped", runnerId, year, variant: SILVESTR_VARIANT, filename },
+    { type: "wrapped", runnerId, year, variant, filename },
   ];
 }
 
@@ -77,12 +91,12 @@ export function renderSilvestrMail(input: {
   const c = SILVESTR_COPY;
   const edition = year - 1992;
   const cardUrl = data.cardUrl;
-  const filename = silvestrCardFilename(year);
+  const filename = silvestrCardFilename(year, silvestrVariantFor(data.runnerId, year));
   const subject = input.preview ? `[TEST] ${c.subject}` : c.subject;
   const text: string[] = [];
   let previewRow = "";
   if (input.preview) {
-    const note = `Toto je testovací e-mail${input.previewFor ? ` pro ${input.previewFor}` : ""}. Ostrá rozesílka vypadá stejně.`;
+    const note = `Toto je testovací e-mail${input.previewFor ? ` pro ${input.previewFor}` : ""}, styl karty ${silvestrVariantFor(data.runnerId, year)}. Ostrá rozesílka vypadá stejně.`;
     previewRow = `<tr><td style="background:#fff4c2;padding:10px 36px;${FONT}font-size:13px;color:#5b4a00;">${escapeHtml(note)}</td></tr>`;
     text.push(note, "");
   }

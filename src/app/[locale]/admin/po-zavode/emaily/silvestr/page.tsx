@@ -8,6 +8,7 @@ import {
   enqueueSilvestrPreviewAction,
 } from "@/lib/admin/silvestr-mail-actions";
 import { previewSilvestrMails } from "@/lib/mail/silvestr";
+import { silvestrVariantFor } from "@/lib/mail/silvestr-core";
 import { latestEditionYear } from "@/lib/race/startlist-load";
 import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 import { Link, type Locale } from "@/i18n/routing";
@@ -21,6 +22,7 @@ type SearchParams = {
   stav?: string;
   komu?: string;
   bezec?: string;
+  styl?: string;
 };
 
 type PageProps = Readonly<{
@@ -61,7 +63,7 @@ export default async function AdminSilvestrMailsPage({ params, searchParams }: P
     query.ok === "queued"
       ? `Do fronty bylo zařazeno ${query.n ?? "0"} silvestrovských e-mailů (přeskočeno ${query.preskoceno ?? "0"}).`
       : query.ok === "preview"
-        ? `Testovací silvestrovský e-mail byl ${query.stav === "sent" ? "odeslán" : query.stav === "failed" ? "se nepodařilo odeslat" : "zařazen do fronty"}${query.komu ? ` na ${query.komu}` : ""}${query.bezec ? ` (ukázka pro běžce ${query.bezec})` : ""}.`
+        ? `Testovací silvestrovský e-mail byl ${query.stav === "sent" ? "odeslán" : query.stav === "failed" ? "se nepodařilo odeslat" : "zařazen do fronty"}${query.komu ? ` na ${query.komu}` : ""}${query.bezec ? ` (ukázka pro běžce ${query.bezec}${query.styl && /^[ABCD]$/.test(query.styl) ? `, styl karty ${query.styl}` : ""})` : ""}.`
         : null;
   const t = preview.totals;
 
@@ -82,10 +84,10 @@ export default async function AdminSilvestrMailsPage({ params, searchParams }: P
         <p className="mt-3 max-w-3xl text-sm text-race-muted">
           Silvestrovský e-mail s osobní kartou MCVV Wrapped jde jen běžcům s výsledkem v cíli
           ročníku, kteří mají spárovaný účet s ověřenou adresou. Každý dostane jeden e-mail o sobě
-          na adresu svého účtu: kartu (styl A) v těle i v příloze a tajný odkaz na svou stránku
-          /karta, kde si vybere jiný styl a kartu sdílí. Adresy s příznakem „neposílat“ se vynechají
-          a už zařazené se přeskočí. Rozesílku spouštíte sami tlačítkem níže; nic se neodešle
-          automaticky.
+          na adresu svého účtu: kartu (náhodný styl A–D, pro každého příjemce stejný v testu i ostré
+          rozesílce) v těle i v příloze a tajný odkaz na svou stránku /karta, kde si vybere jiný
+          styl a kartu sdílí. Adresy s příznakem „neposílat“ se vynechají a už zařazené se přeskočí.
+          Rozesílku spouštíte sami tlačítkem níže; nic se neodešle automaticky.
         </p>
 
         {flash ? (
@@ -125,6 +127,43 @@ export default async function AdminSilvestrMailsPage({ params, searchParams }: P
             hint={`Neposílat: ${t.skippedOptOut}, již ve frontě: ${t.skippedAlreadyQueued}.`}
           />
         </dl>
+
+        {preview.toSend.length > 0 ? (
+          <section
+            className="mt-8 border border-race-line bg-background px-4 py-4"
+            data-testid="silvestr-mail-styles"
+          >
+            <h2 className="font-display text-lg font-semibold text-foreground">
+              Styl karty podle příjemce
+            </h2>
+            <p className="mt-1 text-xs text-race-muted">
+              Každý příjemce dostane jeden styl A–D, vylosovaný z jeho ID a roku; test i ostrá
+              rozesílka mají stejný styl. Rozložení:{" "}
+              {(["A", "B", "C", "D"] as const)
+                .map(
+                  (v) =>
+                    v +
+                    " " +
+                    preview.toSend.filter((r) => silvestrVariantFor(r.runnerId, year) === v).length,
+                )
+                .join(", ")}
+              .
+            </p>
+            <ul className="mt-3 grid gap-1 text-sm text-foreground sm:grid-cols-2">
+              {preview.toSend.slice(0, 10).map((r) => (
+                <li key={r.runnerId}>
+                  Běžec {r.runnerId}: styl {silvestrVariantFor(r.runnerId, year)}
+                </li>
+              ))}
+            </ul>
+            {preview.toSend.length > 10 ? (
+              <p className="mt-2 text-xs text-race-muted">
+                Zobrazeno prvních 10 z {preview.toSend.length} příjemců. Styl konkrétního běžce
+                uvidíte po zadání jeho ID do pole níže a odeslání testu.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
 
         <McvvCampaignMailActions
           year={year}

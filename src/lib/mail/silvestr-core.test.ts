@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseAttachmentRefs } from "./attachments-core";
-import { renderSilvestrMail, silvestrAttachmentRefs } from "./silvestr-core";
+import { renderSilvestrMail, silvestrAttachmentRefs, silvestrVariantFor } from "./silvestr-core";
 
 const base = {
   year: 2026,
@@ -17,7 +17,14 @@ test("silvestrovský e-mail: odkaz na kartu, karta inline i v příloze, patičk
   assert.ok(mail.html.includes("Ahoj,"));
   assert.ok(mail.html.includes(base.data.cardUrl));
   assert.ok(mail.html.includes("cid:karta"));
-  assert.ok(mail.html.includes("MCVV-Wrapped-2026-A.png"));
+  const style = silvestrVariantFor(base.data.runnerId, base.year);
+  assert.ok(mail.html.includes("MCVV-Wrapped-2026-" + style + ".png"));
+  assert.ok(
+    mail.attachments.some(
+      (a) =>
+        a.type === "wrapped" && !a.inline && a.filename === "MCVV-Wrapped-2026-" + style + ".png",
+    ),
+  );
   assert.ok(mail.html.includes("odhlas se jedním kliknutím"));
   assert.ok(mail.html.includes(base.unsubscribeUrl));
   assert.ok(mail.text.includes(base.unsubscribeUrl));
@@ -58,4 +65,40 @@ test("silvestrovský e-mail: v HTML není viditelná holá URL, v TXT zůstává
   assert.ok(!mail.html.includes("kontaktní formulář"));
   assert.ok(!mail.text.includes("kontaktní formulář"));
   assert.ok(mail.text.includes(base.data.cardUrl));
+});
+
+test("styl karty: deterministický podle ID běžce a roku, tělo i příloha stejný styl", () => {
+  const a = silvestrVariantFor("19900001", 2026);
+  assert.equal(silvestrVariantFor("19900001", 2026), a);
+  for (const id of ["19900001", "19900002", "20010001", "19750001"]) {
+    const v = silvestrVariantFor(id, 2026);
+    assert.ok(["A", "B", "C", "D"].includes(v));
+    const refs = silvestrAttachmentRefs(id, 2026).filter((r) => r.type === "wrapped");
+    assert.equal(refs.length, 2);
+    for (const r of refs) {
+      assert.equal(r.type === "wrapped" ? r.variant : null, v);
+      assert.equal(r.filename, "MCVV-Wrapped-2026-" + v + ".png");
+    }
+    const mail = renderSilvestrMail({
+      ...base,
+      data: { ...base.data, runnerId: id },
+      preview: true,
+      previewFor: "x@example.test",
+    });
+    assert.ok(mail.html.includes("MCVV-Wrapped-2026-" + v + ".png"));
+    assert.ok(mail.text.includes("styl karty " + v));
+  }
+});
+
+test("styl karty: rozložení mezi A–D je zhruba rovnoměrné (fiktivní ID)", () => {
+  const counts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
+  const n = 4000;
+  for (let i = 0; i < n; i += 1) {
+    const id = String(19500000 + i * 7).padStart(8, "0");
+    counts[silvestrVariantFor(id, 2026)]! += 1;
+  }
+  for (const v of ["A", "B", "C", "D"]) {
+    const share = counts[v]! / n;
+    assert.ok(share > 0.2 && share < 0.3, v + " má podíl " + share);
+  }
 });

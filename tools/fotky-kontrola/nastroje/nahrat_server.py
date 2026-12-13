@@ -23,7 +23,28 @@ WEB = Path(os.path.expanduser("~/Pictures/MCVV/2026-web"))
 HERE = Path(__file__).resolve().parent
 MAX_BODY = 60 * 1024 * 1024
 RUN_LOCK = threading.Lock()
-BLOK_RE = re.compile(r"^(vse|bez-stitku|podium-\d{1,2}|kat:.+)$")
+BLOK_RE = re.compile(r"(vse|bez-stitku|podium-(\d{1,2})|kat:(.{1,200}))", re.S)
+FIXNI_BLOKY = {"vse": "vse", "bez-stitku": "bez-stitku"}
+
+
+def blok_pro_import(blok: str):
+    """Z ověřeného bloku složí argument příkazové řádky a případně kategorii.
+
+    Do argv nejde přímo text z požadavku: pevné bloky se berou z whitelistu, číslo podia
+    se převede na int a název kategorie jde jen proměnnou prostředí MCVV_BLOK_KATEGORIE
+    (import_blok.py ji čte při --blok kat:). Vrací (argument, kategorie | None) nebo None.
+    """
+    m = BLOK_RE.fullmatch(blok)
+    if not m:
+        return None
+    if blok in FIXNI_BLOKY:
+        return FIXNI_BLOKY[blok], None
+    if m.group(2) is not None:
+        return "podium-%d" % int(m.group(2)), None
+    kategorie = m.group(3)
+    if kategorie is None or not kategorie.strip() or "\x00" in kategorie or "\n" in kategorie:
+        return None
+    return "kat:", kategorie
 
 
 def now_stamp():
@@ -120,8 +141,10 @@ class H(BaseHTTPRequestHandler):
         if body.get("env") not in (None, "local"):
             return self._json(403, {"ok": False, "chyba": "server nahrává jen do lokální DB (env=local)"})
         blok = body.get("blok") or "vse"
-        if not isinstance(blok, str) or not BLOK_RE.match(blok):
+        blok_arg = blok_pro_import(blok) if isinstance(blok, str) else None
+        if blok_arg is None:
             return self._json(400, {"ok": False, "chyba": "neznámý blok"})
+        blok_cli, blok_kategorie = blok_arg
 
         if not RUN_LOCK.acquire(blocking=False):
             return self._json(409, {"ok": False, "chyba": "Nahrávání už běží, počkej na dokončení."})
@@ -141,8 +164,11 @@ class H(BaseHTTPRequestHandler):
             backup.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
             rep_path = lockdir / f".report-{now_stamp()}-{os.getpid()}.json"
             cmd = [sys.executable, str(HERE / "import_blok.py"), "--env", "local", "--web", str(WEB),
-                   "--blok", blok, "--opravy", str(backup), "--apply", "--json-report", str(rep_path)]
+                   "--blok", blok_cli, "--opravy", str(backup), "--apply", "--json-report", str(rep_path)]
             env = dict(os.environ)
+            env.pop("MCVV_BLOK_KATEGORIE", None)
+            if blok_kategorie is not None:
+                env["MCVV_BLOK_KATEGORIE"] = blok_kategorie
             try:
                 p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=env)
             except subprocess.TimeoutExpired:

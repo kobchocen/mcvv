@@ -90,6 +90,7 @@ export default defineRouting({
     // e-maily po dokončení fotogalerie (pod Po závodě)
     "/admin/po-zavode/emaily": "/admin/po-zavode/emaily",
     "/admin/po-zavode/emaily/vanoce": "/admin/po-zavode/emaily/vanoce",
+    "/admin/po-zavode/emaily/silvestr": "/admin/po-zavode/emaily/silvestr",
     // závodní kancelář: pokladna a prodejky (#207)
     "/kancelar": "/kancelar",
     "/kancelar/prodejky": "/kancelar/prodejky",

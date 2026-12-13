@@ -3472,6 +3472,7 @@
     "intro": "Tools for the organizers on site after the race.",
     "emailsLink": "Photo gallery e-mails",
     "christmasEmailsLink": "Christmas e-mail",
+    "silvestrEmailsLink": "New Year e-mail",
     "tombola": "Tombola",
     "tombolaHint": "Random names of finishers (edition results, before the import finish punches). Nobody is drawn twice. The draw is stored in the page address, so reloading or printing keeps it; if someone is missing, raise the count – the names stay and more are added. “Draw again” reshuffles.",
     "year": "Edition",

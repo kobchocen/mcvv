@@ -21,6 +21,16 @@ export type MailAttachmentRef =
       filename: string;
       cid?: string;
       inline?: boolean;
+    }
+  | {
+      /** Karta MCVV Wrapped běžce, PNG se vykreslí až při odeslání. */
+      type: "wrapped";
+      runnerId: string;
+      year: number;
+      variant: "A" | "B" | "C" | "D";
+      filename: string;
+      cid?: string;
+      inline?: boolean;
     };
 
 export type MailAttachment = {
@@ -61,6 +71,20 @@ export function parseAttachmentRefs(value: unknown): MailAttachmentRef[] {
       out.push({
         type: "photo",
         photoId,
+        filename,
+        ...(cid ? { cid } : {}),
+        ...(inline ? { inline } : {}),
+      });
+    } else if (item.type === "wrapped") {
+      const { runnerId, year, variant } = item;
+      if (typeof runnerId !== "string" || !/^\d{8}$/.test(runnerId)) continue;
+      if (typeof year !== "number" || !Number.isInteger(year)) continue;
+      if (variant !== "A" && variant !== "B" && variant !== "C" && variant !== "D") continue;
+      out.push({
+        type: "wrapped",
+        runnerId,
+        year,
+        variant,
         filename,
         ...(cid ? { cid } : {}),
         ...(inline ? { inline } : {}),

@@ -37,6 +37,15 @@ export async function resolveAttachments(value: unknown): Promise<ResolvedAttach
       }
       content = photoCache.get(ref.photoId) ?? null;
       if (!content) return { ok: false, error: "příloha: fotka " + ref.photoId + " není dostupná" };
+    } else if (ref.type === "wrapped") {
+      // Dynamický import: next/og se načte jen pro e-maily s kartou.
+      const [{ loadWrappedCardData }, { renderWrappedPng }] = await Promise.all([
+        import("@/lib/wrapped/load"),
+        import("@/lib/wrapped/png"),
+      ]);
+      const card = await loadWrappedCardData(ref.year, ref.runnerId);
+      if (!card) return { ok: false, error: "příloha: karta " + ref.runnerId + " není dostupná" };
+      content = await renderWrappedPng(card, ref.variant);
     } else {
       if (!isSafeAssetPath(ref.path)) return { ok: false, error: "příloha: neplatná cesta" };
       try {

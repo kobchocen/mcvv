@@ -41,9 +41,10 @@ s `content_id`. Obrázek s `cid` a příznakem `inline` se v HTML odkazuje jako 
 v jednom běhu nejvýš 100 e-mailů (dřív 40), SES je navíc omezen na `MAIL_SES_MAX_PER_SECOND`.
 
 Příklad použití: rozesílka e-mailu o fotogalerii ročníku (Administrace → Po závodě → E-maily
-fotogalerie): jeden e-mail na adresu účastníků ročníku, varianta A (jedna fotka běžce v příloze i v
-těle) nebo B (odkaz na galerii), sdílená adresa = jeden e-mail pro všechny běžce z adresy; vynechá
-adresy s příznakem „neposílat“ i odhlášené z newsletteru. Test jde jen na adresu přihlášeného admina.
+fotogalerie): jen běžci s výsledkem v cíli (DNF ne) se spárovaným ověřeným účtem a aspoň jednou
+fotkou, jeden e-mail na adresu účtu s jednou jejich fotkou v příloze i v těle; adresy z přihlášek a
+sdílené adresy se nepoužívají. Vynechá účty s příznakem „neposílat“ i odhlášené z newsletteru. Test
+jde jen na adresu přihlášeného admina (volitelně s ID běžce).
 
 ## Plánovaný běh
 

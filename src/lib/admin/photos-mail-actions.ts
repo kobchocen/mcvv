@@ -6,7 +6,6 @@ import { getLocale } from "next-intl/server";
 import { requireSection } from "@/lib/admin/access";
 import { writeAudit } from "@/lib/audit/log";
 import { enqueuePhotosMails, enqueuePhotosPreview } from "@/lib/mail/photos";
-import type { PhotosPreviewSample } from "@/lib/mail/photos-core";
 import { redirect } from "@/i18n/routing";
 
 const PATHNAME = "/admin/po-zavode/emaily" as const;
@@ -14,11 +13,6 @@ const PATHNAME = "/admin/po-zavode/emaily" as const;
 function yearFrom(formData: FormData): number | null {
   const year = Number.parseInt(String(formData.get("year") ?? ""), 10);
   return Number.isInteger(year) && year >= 1993 && year <= 9999 ? year : null;
-}
-
-function sampleFrom(formData: FormData): PhotosPreviewSample {
-  const value = String(formData.get("vzor") ?? "A");
-  return value === "B" || value === "shared" ? value : "A";
 }
 
 function runnerIdFrom(formData: FormData): string | undefined {
@@ -65,7 +59,6 @@ export async function enqueuePhotosPreviewAction(formData: FormData): Promise<vo
   const result = await enqueuePhotosPreview({
     year,
     adminEmail: actor.email,
-    sample: sampleFrom(formData),
     runnerId,
   });
   if (!result.ok) return finish(year, { chyba: result.reason });
@@ -75,9 +68,7 @@ export async function enqueuePhotosPreviewAction(formData: FormData): Promise<vo
     target: `photos:${year}`,
     detail: {
       to: result.to,
-      variant: result.variant,
-      shared: result.shared,
-      runners: result.runners,
+      runnerId: result.runnerId,
       status: result.status,
     },
   });
@@ -85,8 +76,6 @@ export async function enqueuePhotosPreviewAction(formData: FormData): Promise<vo
     ok: "preview",
     stav: result.status,
     komu: result.to,
-    varianta: result.variant,
-    sdilena: result.shared ? "1" : "0",
-    behu: String(result.runners),
+    bezec: result.runnerId,
   });
 }

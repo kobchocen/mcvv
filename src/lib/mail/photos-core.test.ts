@@ -18,6 +18,7 @@ import {
   raceDay,
   renderPhotosMail,
   type PhotoTag,
+  type PhotosAccount,
   type PhotosParticipant,
 } from "./photos-core";
 
@@ -25,7 +26,15 @@ import {
 const JANA: PhotosParticipant = { runnerId: "19905001", name: "Jana Nováková" };
 const PETR: PhotosParticipant = { runnerId: "19800001", name: "Petr Svoboda" };
 const KID: PhotosParticipant = { runnerId: "20150002", name: "Adam Svoboda" };
-const GWO: PhotosParticipant = { runnerId: "19700003", name: "Roman Dnfník" };
+const GWO: PhotosParticipant = { runnerId: "19700003", name: "Roman Bezfotky" };
+// spárovaný běžec bez jakékoli přihlášky
+const NOV: PhotosParticipant = { runnerId: "20010001", name: "Jan Nový" };
+
+const account = (
+  email: string,
+  runnerId: string | null,
+  emailVerified: PhotosAccount["emailVerified"] = new Date("2026-11-01T10:00:00Z"),
+): PhotosAccount => ({ email, runnerId, emailVerified });
 
 const tag = (
   runnerId: string,
@@ -34,21 +43,28 @@ const tag = (
   locationId: string | null = null,
 ): PhotoTag => ({ runnerId, photoId, authorId, locationId });
 
+// Petr s Adamem byli přihlášeni hromadně z jedné sdílené adresy (ta se do plánu nepředává).
+// Petr a Jana mají spárovaný ověřený účet, Jan Nový taky a nemá žádnou přihlášku,
+// Adam má účet bez ověřeného e-mailu, Roman má účet, ale žádnou fotku.
 function plan(overrides: Partial<Parameters<typeof planPhotosMails>[0]> = {}) {
   return planPhotosMails({
     year: 2026,
-    participants: [JANA, PETR, KID, GWO],
-    registrations: new Map([
-      [JANA.runnerId, "Jana@Example.com "],
-      [PETR.runnerId, "rodina@example.com"],
-      [KID.runnerId, "rodina@example.com"],
-      [GWO.runnerId, "gwo@example.com"],
-    ]),
+    participants: [JANA, PETR, KID, GWO, NOV],
+    accounts: [
+      account("Jana@Example.com ", JANA.runnerId),
+      account("petr@example.com", PETR.runnerId, true),
+      account("adam@example.com", KID.runnerId, null),
+      account("roman@example.com", GWO.runnerId),
+      account("novy@example.com", NOV.runnerId, "2026-12-01"),
+      account("bez-behu@example.com", null),
+    ],
     tags: [
       tag(JANA.runnerId, 1),
       tag(JANA.runnerId, 2),
       tag(PETR.runnerId, 3),
+      tag(KID.runnerId, 3),
       tag(KID.runnerId, 4),
+      tag(NOV.runnerId, 5),
     ],
     optOutEmails: [],
     alreadyQueuedEmails: [],
@@ -68,66 +84,79 @@ function render(draft: ReturnType<typeof plan>["toSend"][number], preview = fals
   });
 }
 
-test("one e-mail per address: shared address covers every runner, DNF is included", () => {
+test("paired runner from a bulk registration gets a personal e-mail only to the account address", () => {
   const drafted = plan();
   assert.deepEqual(
     drafted.toSend.map((d) => d.email),
-    ["gwo@example.com", "jana@example.com", "rodina@example.com"],
+    ["jana@example.com", "novy@example.com", "petr@example.com"],
   );
-  const shared = drafted.toSend.find((d) => d.email === "rodina@example.com")!;
-  assert.equal(shared.shared, true);
-  assert.deepEqual(shared.runners.map((r) => r.runnerId).sort(), [PETR.runnerId, KID.runnerId]);
-  assert.equal(drafted.totals.toSend, 3);
-  assert.equal(drafted.totals.shared, 1);
-  assert.equal(drafted.totals.sharedRunners, 2);
-  assert.equal(drafted.totals.runnersCovered, 4);
-  assert.equal(drafted.totals.participants, 4);
+  const petr = drafted.toSend.find((d) => d.email === "petr@example.com")!;
+  assert.equal(petr.runner.runnerId, PETR.runnerId);
+  assert.equal(petr.runner.photoId, 3);
+  // Adam (nespárovaný) z téže hromadné přihlášky nedostane nic, nic nejde na adresu přihlášky.
+  assert.ok(drafted.toSend.every((d) => d.runner.runnerId !== KID.runnerId));
+  assert.ok(drafted.toSend.every((d) => d.email !== "rodina@example.com"));
 });
 
-test("variant A when someone on the address has a photo, B when nobody has", () => {
-  const drafted = plan();
-  const byEmail = new Map(drafted.toSend.map((d) => [d.email, d]));
-  assert.equal(byEmail.get("jana@example.com")!.variant, "A");
-  assert.equal(byEmail.get("rodina@example.com")!.variant, "A");
-  assert.equal(byEmail.get("gwo@example.com")!.variant, "B");
-  assert.equal(drafted.totals.variantA, 2);
-  assert.equal(drafted.totals.variantB, 1);
+test("paired runner without any registration gets the e-mail with his one photo", () => {
+  const nov = plan().toSend.find((d) => d.runner.runnerId === NOV.runnerId)!;
+  assert.equal(nov.email, "novy@example.com");
+  assert.equal(nov.runner.photoId, 5);
+  assert.equal(nov.runner.photoCount, 1);
 });
 
-test("opt-out and already queued addresses are skipped, counted separately", () => {
+test("unverified or unlinked accounts do not count as paired, no photo means no e-mail", () => {
+  const drafted = plan({
+    accounts: [
+      account("jana@example.com", JANA.runnerId, "  "),
+      account("petr@example.com", PETR.runnerId, new Date("invalid")),
+      account("adam@example.com", KID.runnerId, false),
+      account("roman@example.com", GWO.runnerId),
+      account("novy@example.com", null),
+    ],
+  });
+  assert.deepEqual(drafted.toSend, []);
+  assert.equal(drafted.totals.unpaired, 4);
+  assert.equal(drafted.totals.pairedWithoutPhoto, 1);
+  assert.equal(drafted.totals.pairedWithPhoto, 0);
+});
+
+test("totals: paired with and without a photo, unpaired, participants", () => {
+  const { totals } = plan();
+  assert.equal(totals.participants, 5);
+  assert.equal(totals.pairedWithPhoto, 3);
+  assert.equal(totals.pairedWithoutPhoto, 1);
+  assert.equal(totals.unpaired, 1);
+  assert.equal(totals.toSend, 3);
+  assert.equal(totals.skippedOptOut, 0);
+  assert.equal(totals.skippedAlreadyQueued, 0);
+});
+
+test("duplicate participant rows produce one e-mail", () => {
+  const drafted = plan({ participants: [JANA, JANA] });
+  assert.equal(drafted.toSend.length, 1);
+  assert.equal(drafted.totals.pairedWithPhoto, 1);
+});
+
+test("opt-out of the account address and already queued addresses are skipped, counted separately", () => {
   const drafted = plan({
     optOutEmails: ["JANA@example.com"],
-    alreadyQueuedEmails: ["gwo@example.com"],
+    alreadyQueuedEmails: ["novy@example.com"],
   });
   assert.deepEqual(
     drafted.toSend.map((d) => d.email),
-    ["rodina@example.com"],
+    ["petr@example.com"],
   );
   assert.equal(drafted.totals.skippedOptOut, 1);
-  assert.equal(drafted.totals.skippedOptOutRunners, 1);
   assert.equal(drafted.totals.skippedAlreadyQueued, 1);
-  // už zařazené zůstává vzorkem pro test, odhlášené ne
+  assert.equal(drafted.totals.toSend, 1);
+  // už zařazený zůstává vzorkem pro test, odhlášený ne
   assert.deepEqual(
     drafted.eligible.map((d) => d.email),
-    ["gwo@example.com", "rodina@example.com"],
+    ["novy@example.com", "petr@example.com"],
   );
-});
-
-test("missing and invalid contact e-mails are counted, not sent", () => {
-  const drafted = plan({
-    registrations: new Map<string, string | null>([
-      [JANA.runnerId, null],
-      [PETR.runnerId, "not-an-email"],
-      [KID.runnerId, "rodina@example.com"],
-    ]),
-  });
-  assert.equal(drafted.totals.withoutEmail, 2);
-  assert.equal(drafted.totals.skippedInvalidEmail, 1);
-  assert.deepEqual(
-    drafted.toSend.map((d) => d.email),
-    ["rodina@example.com"],
-  );
-  assert.equal(drafted.toSend[0]!.shared, false);
+  // opt-out adresy přihlášky nic neznamená, počítá se adresa účtu
+  assert.equal(plan({ optOutEmails: ["rodina@example.com"] }).toSend.length, 3);
 });
 
 test("the test year is blocked", () => {
@@ -137,8 +166,8 @@ test("the test year is blocked", () => {
   const blocked = planPhotosMails({
     year: TEST_SHADOW_YEAR,
     participants: [JANA],
-    registrations: new Map([[JANA.runnerId, "jana@example.com"]]),
-    tags: [],
+    accounts: [account("jana@example.com", JANA.runnerId)],
+    tags: [tag(JANA.runnerId, 1)],
     optOutEmails: [],
     alreadyQueuedEmails: [],
   });
@@ -224,12 +253,11 @@ test("location (finish, course, start, rest) decides after photographer; then lo
 test("the plan uses the photographer order for the chosen photo", () => {
   const drafted = plan({
     participants: [JANA],
-    registrations: new Map([[JANA.runnerId, "jana@example.com"]]),
     tags: [tag(JANA.runnerId, 1, "S"), tag(JANA.runnerId, 2, "M"), tag(JANA.runnerId, 3, "V")],
     authorRank: authorRankMap(AUTHORS),
   });
-  assert.equal(drafted.toSend[0]!.runners[0]!.photoId, 2);
-  assert.equal(drafted.toSend[0]!.runners[0]!.photoCount, 3);
+  assert.equal(drafted.toSend[0]!.runner.photoId, 2);
+  assert.equal(drafted.toSend[0]!.runner.photoCount, 3);
 });
 
 test("dedupe key is per address and year, case-insensitive", () => {
@@ -245,7 +273,7 @@ test("race day is the first Sunday of December", () => {
   assert.equal(editionNumber(2026), 34);
 });
 
-test("variant A for one runner: no name, profile link, one photo inline and attached", () => {
+test("e-mail for one runner: no name, profile link, one photo inline and attached", () => {
   const drafted = plan();
   const jana = drafted.toSend.find((d) => d.email === "jana@example.com")!;
   const mail = render(jana);
@@ -272,44 +300,6 @@ test("variant A for one runner: no name, profile link, one photo inline and atta
   assert.ok(refs.every((r) => !r.filename.includes("Jana")));
 });
 
-test("variant B has the gallery link, no profile link and no photo", () => {
-  const gwo = plan().toSend.find((d) => d.email === "gwo@example.com")!;
-  const mail = render(gwo);
-  assert.equal(mail.subject, "Fotky z 34. ročníku MCVV jsou venku");
-  assert.match(mail.html, /Tvoji fotku jsme v galerii bohužel nenašli/);
-  assert.doesNotMatch(mail.html, /\/bezec\//);
-  assert.doesNotMatch(mail.html, /cid:foto-/);
-  assert.match(mail.html, /35\. ročník/);
-  assert.deepEqual(
-    mail.attachments.map((r) => r.type),
-    ["asset"],
-  );
-});
-
-test("shared address: profile link and one photo per runner, names only to tell them apart", () => {
-  const shared = plan().toSend.find((d) => d.email === "rodina@example.com")!;
-  const mail = render(shared);
-  assert.equal(mail.subject, "Fotky z 34. ročníku MCVV jsou v galerii");
-  assert.match(mail.html, /Petr Svoboda/);
-  assert.match(mail.html, /Adam Svoboda/);
-  assert.match(mail.html, /bezec\/19800001/);
-  assert.match(mail.html, /bezec\/20150002/);
-  assert.match(mail.html, /cid:foto-3/);
-  assert.match(mail.html, /cid:foto-4/);
-  const photos = mail.attachments.filter((r) => r.type === "photo" && !r.inline);
-  assert.equal(photos.length, 2);
-  assert.match(mail.text, /bezec\/19800001/);
-});
-
-test("shared address where nobody has a photo gets variant B wording", () => {
-  const drafted = plan({ tags: [] });
-  const shared = drafted.toSend.find((d) => d.email === "rodina@example.com")!;
-  assert.equal(shared.variant, "B");
-  const mail = render(shared);
-  assert.match(mail.html, /Fotku nikoho z vás jsme v galerii bohužel nenašli/);
-  assert.equal(mail.attachments.length, 1);
-});
-
 test("preview mail has a [TEST] subject prefix and a note, ordinary mail does not", () => {
   const jana = plan().toSend.find((d) => d.email === "jana@example.com")!;
   const test = render(jana, true);
@@ -321,13 +311,17 @@ test("preview mail has a [TEST] subject prefix and a note, ordinary mail does no
   assert.equal(photosSubject(jana, 2026), "Tvoje 2 fotky z 34. ročníku MCVV jsou v galerii");
 });
 
-test("preview sample picks A, B or shared, or the address of a given runner", () => {
+test("preview shows the e-mail of the given runner, otherwise the first paired runner", () => {
   const drafts = plan().eligible;
-  assert.equal(pickPhotosPreviewDraft(drafts, "A")!.email, "jana@example.com");
-  assert.equal(pickPhotosPreviewDraft(drafts, "B")!.email, "gwo@example.com");
-  assert.equal(pickPhotosPreviewDraft(drafts, "shared")!.email, "rodina@example.com");
-  assert.equal(pickPhotosPreviewDraft(drafts, "A", KID.runnerId)!.email, "rodina@example.com");
-  assert.equal(pickPhotosPreviewDraft(drafts, "A", "99999999"), null);
+  assert.equal(pickPhotosPreviewDraft(drafts)!.email, "jana@example.com");
+  assert.equal(pickPhotosPreviewDraft(drafts, PETR.runnerId)!.email, "petr@example.com");
+  assert.equal(pickPhotosPreviewDraft(drafts, NOV.runnerId)!.email, "novy@example.com");
+  // nespárovaný, bez fotky, neznámý i odhlášený běžec nemá e-mail k náhledu
+  assert.equal(pickPhotosPreviewDraft(drafts, KID.runnerId), null);
+  assert.equal(pickPhotosPreviewDraft(drafts, GWO.runnerId), null);
+  assert.equal(pickPhotosPreviewDraft(drafts, "99999999"), null);
+  const optedOut = plan({ optOutEmails: ["petr@example.com"] }).eligible;
+  assert.equal(pickPhotosPreviewDraft(optedOut, PETR.runnerId), null);
   assert.equal(photosAttachmentRefs(drafts[0]!, 2026)[0]!.type, "asset");
 });
 

@@ -16,9 +16,7 @@ type SearchParams = {
   preskoceno?: string;
   stav?: string;
   komu?: string;
-  varianta?: string;
-  sdilena?: string;
-  behu?: string;
+  bezec?: string;
 };
 
 type PageProps = Readonly<{
@@ -81,13 +79,12 @@ export default async function AdminPhotosMailsPage({ params, searchParams }: Pag
           E-maily fotogalerie {year}
         </h1>
         <p className="mt-3 max-w-3xl text-sm text-race-muted">
-          E-mail o fotkách jde všem účastníkům ročníku (v cíli i DNF) na kontaktní adresu přihlášky,
-          jeden e-mail na adresu. Běžec s označenou fotkou dostane varianta A (jedna jeho fotka v
-          příloze i v těle a odkaz na jeho profil), běžec bez fotky variantu B (odkaz na galerii).
-          Když z jedné adresy startovalo víc běžců, přijde jeden e-mail s odkazem na profil každého
-          z nich. Adresy s příznakem „neposílat“ (nechci informace e-mailem, odhlášení z
-          newsletteru) se vynechají a už zařazené se přeskočí. Rozesílka v testovacím ročníku{" "}
-          {TEST_SHADOW_YEAR} a v aktivním testovacím režimu je vypnutá.
+          E-mail o fotkách dostane jen běžec s výsledkem v cíli ročníku (DNF ne), který má spárovaný
+          ověřený účet a aspoň jednu fotku. E-mail jde na adresu jeho účtu, jen o něm, s jednou jeho
+          fotkou v příloze i v těle a odkazem na jeho profil. Adresy z přihlášek, sdílené adresy a
+          běžci bez fotky se vynechávají. Účty s příznakem „neposílat“ (nechci informace e-mailem,
+          odhlášení z newsletteru) se vynechají a už zařazené se přeskočí. Rozesílka v testovacím
+          ročníku {TEST_SHADOW_YEAR} a v aktivním testovacím režimu je vypnutá.
         </p>
 
         {flash ? (
@@ -114,22 +111,22 @@ export default async function AdminPhotosMailsPage({ params, searchParams }: Pag
             label="Celkem e-mailů k odeslání"
             value={preview.totals.toSend}
             emphasize
-            hint={`Pokrývají ${preview.totals.runnersCovered} z ${preview.totals.participants} účastníků. Fotek v galerii: ${preview.galleryPhotoCount}.`}
+            hint={`Spárovaní v cíli s fotkou: ${preview.totals.pairedWithPhoto}. Fotek v galerii: ${preview.galleryPhotoCount}.`}
           />
           <CountCard
-            label="Varianta A / varianta B"
-            value={`${preview.totals.variantA} / ${preview.totals.variantB}`}
-            hint="A = má fotku, B = bez fotky (odkaz na galerii)"
+            label="Spárovaní v cíli (s fotkou / bez fotky)"
+            value={`${preview.totals.pairedWithPhoto} / ${preview.totals.pairedWithoutPhoto}`}
+            hint="Bez fotky e-mail nedostanou"
           />
           <CountCard
-            label="Sdílené adresy (víc běžců)"
-            value={preview.totals.shared}
-            hint={`Pokrývají ${preview.totals.sharedRunners} běžců, jeden e-mail na adresu`}
+            label="Nespárovaní v cíli"
+            value={preview.totals.unpaired}
+            hint={`Běžci s výsledkem v cíli bez spárovaného ověřeného účtu, e-mail nedostanou. V cíli celkem: ${preview.totals.participants}.`}
           />
           <CountCard
             label="Vynecháno (neposílat / již zařazeno)"
             value={preview.totals.skippedOptOut + preview.totals.skippedAlreadyQueued}
-            hint={`Neposílat: ${preview.totals.skippedOptOut} adres (${preview.totals.skippedOptOutRunners} běžců), již ve frontě: ${preview.totals.skippedAlreadyQueued}. Bez e-mailu v přihlášce: ${preview.totals.withoutEmail}, neplatný e-mail: ${preview.totals.skippedInvalidEmail}.`}
+            hint={`Neposílat (opt-out): ${preview.totals.skippedOptOut}, již ve frontě: ${preview.totals.skippedAlreadyQueued}.`}
           />
         </dl>
 
@@ -183,9 +180,7 @@ function flashMessage(query: SearchParams): string | null {
   if (query.ok === "preview") {
     const status = PREVIEW_STATUS[query.stav ?? ""] ?? "zařazen do fronty";
     const to = query.komu ? ` na ${query.komu}` : "";
-    const sample = query.varianta
-      ? ` Ukázka: varianta ${query.varianta}${query.sdilena === "1" ? `, sdílená adresa (${query.behu} běžců)` : ""}.`
-      : "";
+    const sample = query.bezec ? ` Ukázka: běžec ${query.bezec}.` : "";
     return `Testovací e-mail o fotogalerii byl ${status}${to}.${sample}`;
   }
   return null;

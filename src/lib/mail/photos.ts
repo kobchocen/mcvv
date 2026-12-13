@@ -9,6 +9,7 @@ import { ensureOptOutTokens, tokenFor } from "@/lib/newsletter/store";
 import { currentTestContext } from "@/lib/testmode/context";
 
 import {
+  pairedAccountEmails,
   pickPhotosPreviewDraft,
   planPhotosMails,
   photosDedupeKey,
@@ -17,8 +18,8 @@ import {
   renderPhotosMail,
   PHOTOS_MAIL_KIND,
   type PhotosMailPlan,
+  type PhotosAccount,
   type PhotosParticipant,
-  type PhotosPreviewSample,
   type PhotoTag,
   authorRankMap,
 } from "./photos-core";
@@ -35,7 +36,7 @@ export async function previewPhotosMails(year: number): Promise<PhotosMailPrevie
     const plan = planPhotosMails({
       year,
       participants: [],
-      registrations: new Map(),
+      accounts: [],
       tags: [],
       optOutEmails: [],
       alreadyQueuedEmails: [],
@@ -103,20 +104,20 @@ export type PhotosPreviewSendResult =
       ok: true;
       status: "sent" | "queued" | "failed";
       to: string;
-      variant: "A" | "B";
-      shared: boolean;
-      runners: number;
+      runnerId: string;
     }
   | {
       ok: false;
       reason: "test_year" | "test_mode" | "no_gallery" | "no_sample" | "invalid_admin_email";
     };
 
-/** Testovací e-mail na adresu přihlášeného admina (ne příjemci), předmět s prefixem [TEST]. */
+/**
+ * Testovací e-mail na adresu přihlášeného admina (ne příjemci), předmět s prefixem [TEST].
+ * Ukáže e-mail zadaného běžce, bez ID vzorového spárovaného běžce.
+ */
 export async function enqueuePhotosPreview(input: {
   year: number;
   adminEmail: string;
-  sample: PhotosPreviewSample;
   runnerId?: string;
 }): Promise<PhotosPreviewSendResult> {
   if (photosMailBlockReason(input.year)) return { ok: false, reason: "test_year" };
@@ -128,7 +129,7 @@ export async function enqueuePhotosPreview(input: {
   const loaded = await loadPhotosMailInput(input.year);
   if (loaded.galleryPhotoCount === 0) return { ok: false, reason: "no_gallery" };
   const plan = planPhotosMails(loaded);
-  const draft = pickPhotosPreviewDraft(plan.eligible, input.sample, input.runnerId);
+  const draft = pickPhotosPreviewDraft(plan.eligible, input.runnerId);
   if (!draft) return { ok: false, reason: "no_sample" };
   const site = await newsletterOrigin();
   await ensureOptOutTokens([adminEmail]);
@@ -155,36 +156,35 @@ export async function enqueuePhotosPreview(input: {
     ok: true,
     status,
     to: adminEmail,
-    variant: draft.variant,
-    shared: draft.shared,
-    runners: draft.runners.length,
+    runnerId: draft.runner.runnerId,
   };
 }
 
 async function loadPhotosMailInput(year: number) {
-  const [results, dnfs, tagRows, galleryPhotoCount, accounts, unsubscribed, authors] =
-    await Promise.all([
-      prisma.result.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
-      prisma.resultDnf.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
-      prisma.runnerPhoto.findMany({
-        where: { photo: { year, hasImage: true } },
-        select: {
-          runnerId: true,
-          photoId: true,
-          photo: { select: { authorId: true, locationId: true } },
-        },
-      }),
-      prisma.photo.count({ where: { year, hasImage: true } }),
-      prisma.user.findMany({ select: { email: true, promotionOptOut: true } }),
-      prisma.newsletterOptOut.findMany({
-        where: { unsubscribedAt: { not: null } },
-        select: { email: true },
-      }),
-      prisma.photoAuthor.findMany({ select: { id: true, desc: true } }),
-    ]);
+  const [results, tagRows, galleryPhotoCount, users, unsubscribed, authors] = await Promise.all([
+    // Jen běžci s výsledkem v cíli; DNF (resultDnf) se do rozesílky nezařazuje.
+    prisma.result.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
+    prisma.runnerPhoto.findMany({
+      where: { photo: { year, hasImage: true } },
+      select: {
+        runnerId: true,
+        photoId: true,
+        photo: { select: { authorId: true, locationId: true } },
+      },
+    }),
+    prisma.photo.count({ where: { year, hasImage: true } }),
+    prisma.user.findMany({
+      select: { email: true, promotionOptOut: true, emailVerified: true, runnerId: true },
+    }),
+    prisma.newsletterOptOut.findMany({
+      where: { unsubscribedAt: { not: null } },
+      select: { email: true },
+    }),
+    prisma.photoAuthor.findMany({ select: { id: true, desc: true } }),
+  ]);
 
   const names = new Map<string, string>();
-  for (const row of [...results, ...dnfs]) {
+  for (const row of results) {
     if (!names.has(row.runnerId)) names.set(row.runnerId, row.runnerName?.trim() ?? "");
   }
   const missing = [...names].filter(([, name]) => !name).map(([id]) => id);
@@ -200,14 +200,6 @@ async function loadPhotosMailInput(year: number) {
     name: name || runnerId,
   }));
 
-  const lines = await prisma.registrationLine.findMany({
-    where: { year, runnerId: { in: participants.map((row) => row.runnerId) } },
-    select: { runnerId: true, registration: { select: { email: true } } },
-  });
-  const registrations = new Map<string, string | null>(
-    lines.map((line) => [line.runnerId, line.registration.email]),
-  );
-
   const tags: PhotoTag[] = tagRows.map((row) => ({
     runnerId: row.runnerId,
     photoId: row.photoId,
@@ -215,12 +207,22 @@ async function loadPhotosMailInput(year: number) {
     locationId: row.photo.locationId,
   }));
 
-  const candidateEmails = new Set<string>();
-  for (const email of registrations.values()) {
-    const normalized = normalizeEmail(email);
-    if (normalized) candidateEmails.add(normalized);
-  }
-  const emailList = [...candidateEmails];
+  // Příjemce je jen spárovaný běžec s ověřeným účtem, e-mail jde na adresu účtu.
+  const accounts: PhotosAccount[] = users
+    .filter((row) => row.runnerId != null)
+    .map((row) => ({
+      email: row.email,
+      emailVerified: row.emailVerified,
+      runnerId: row.runnerId,
+    }));
+  const accountEmails = pairedAccountEmails(accounts);
+  const emailList = [
+    ...new Set(
+      participants
+        .map((participant) => accountEmails.get(participant.runnerId))
+        .filter((email): email is string => Boolean(email)),
+    ),
+  ];
   const [promotions, queued] = await Promise.all([
     emailList.length === 0
       ? Promise.resolve([])
@@ -241,7 +243,7 @@ async function loadPhotosMailInput(year: number) {
   // Stejné pravidlo „neposílat“ jako newsletter: souhlas na účtu, jinak poslední přihláška
   // (promotion = N), plus odhlášení z newsletteru jedním kliknutím.
   const optOut = promotionOptOuts(
-    accounts.map((row) => ({ email: row.email, promotionOptOut: row.promotionOptOut })),
+    users.map((row) => ({ email: row.email, promotionOptOut: row.promotionOptOut })),
     promotions.map((row) => ({
       email: row.email,
       promotion: row.promotion,
@@ -260,7 +262,7 @@ async function loadPhotosMailInput(year: number) {
     year,
     galleryPhotoCount,
     participants,
-    registrations,
+    accounts,
     tags,
     authorRank: authorRankMap(authors),
     optOutEmails: optOut,

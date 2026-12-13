@@ -45,3 +45,17 @@ test("odkaz na kartu přežije uložení do fronty, neplatný se zahodí", () =>
     [],
   );
 });
+
+test("silvestrovský e-mail: v HTML není viditelná holá URL, v TXT zůstává; patička bez kontaktního formuláře", () => {
+  const mail = renderSilvestrMail(base);
+  const visible = mail.html
+    .replace(/<head>[\s\S]*?<\/head>/, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&");
+  assert.ok(!/https?:\/\//i.test(visible), "viditelná URL v HTML");
+  assert.ok(!/mcvv\.org/i.test(visible), "viditelná doména v HTML");
+  assert.ok(mail.html.includes("odhlas se jedním kliknutím</a>."));
+  assert.ok(!mail.html.includes("kontaktní formulář"));
+  assert.ok(!mail.text.includes("kontaktní formulář"));
+  assert.ok(mail.text.includes(base.data.cardUrl));
+});

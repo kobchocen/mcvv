@@ -282,8 +282,19 @@ test("e-mail for one runner: no name, profile link, one photo inline and attache
   assert.doesNotMatch(mail.html, /Jana/);
   assert.match(mail.html, /celkem <strong>1000<\/strong> fotek/);
   assert.match(mail.html, /V galerii jsou 2 fotky, na kterých jsi byla\./);
-  assert.match(mail.html, /https:\/\/mcvv\.org\/cs\/bezec\/19905001/);
-  assert.match(mail.html, /https:\/\/mcvv\.org\/cs\/fotogalerie\?year=2026/);
+  // HTML: odkazy jsou pod textem, holé URL se nezobrazuje
+  assert.match(
+    mail.html,
+    /Najdeš je ve svém <a href="https:\/\/mcvv\.org\/cs\/bezec\/19905001"[^>]*>profilu běžce<\/a>\./,
+  );
+  assert.match(
+    mail.html,
+    /Celou galerii 34\. ročníku najdeš <a href="https:\/\/mcvv\.org\/cs\/fotogalerie\?year=2026"[^>]*>ve fotogalerii<\/a>\./,
+  );
+  assert.deepEqual(visibleTextUrls(mail.html), []);
+  // TXT: URL zůstávají
+  assert.match(mail.text, /https:\/\/mcvv\.org\/cs\/bezec\/19905001/);
+  assert.match(mail.text, /https:\/\/mcvv\.org\/cs\/fotogalerie\?year=2026/);
   assert.match(mail.html, /src="cid:mcvv-logo"/);
   assert.match(mail.html, /src="cid:foto-1"/);
   assert.match(mail.html, /35\. ročník/);
@@ -332,4 +343,38 @@ test("singular and women wording", () => {
   const mail = render(one);
   assert.equal(mail.subject, "Tvoje fotka z 34. ročníku MCVV je v galerii");
   assert.match(mail.html, /V galerii je 1 fotka, na které jsi\./);
+});
+
+/** Text viditelný v HTML (bez značek) a URL, která jsou v něm vidět. */
+function visibleTextUrls(html: string): string[] {
+  const text = html
+    .replace(/<head>[\s\S]*?<\/head>/, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&[a-z]+;/g, " ");
+  return text.match(/(?:https?:\/\/|www\.)\S+|mcvv\.org\/\S+/g) ?? [];
+}
+
+test("HTML shows no bare URL anywhere, one photo uses ji", () => {
+  const one = plan({ tags: [tag(JANA.runnerId, 1)] }).toSend.find(
+    (d) => d.email === "jana@example.com",
+  )!;
+  const mail = render(one, true);
+  assert.deepEqual(visibleTextUrls(mail.html), []);
+  assert.match(mail.html, /Najdeš ji ve svém <a href="[^"]+"[^>]*>profilu běžce<\/a>\./);
+  assert.match(mail.html, /mcvv\.org<\/a>/); // tlačítko s názvem webu, ne holá URL s cestou
+});
+
+test("footer has only the one-click unsubscribe, no contact form, in HTML and TXT", () => {
+  const jana = plan().toSend.find((d) => d.email === "jana@example.com")!;
+  const mail = render(jana);
+  assert.match(
+    mail.html,
+    /Tento e-mail ti přišel, protože ses zúčastnil\/a 34\. ročníku Malé ceny Velké Verandy\. Pokud už od nás nechceš dostávat e-maily, <a href="https:\/\/mcvv\.org\/cs\/newsletter\/odhlasit\?token=abc"[^>]*>odhlas se jedním kliknutím<\/a>\./,
+  );
+  assert.doesNotMatch(mail.html, /kontakt/i);
+  assert.doesNotMatch(mail.text, /kontakt/i);
+  assert.match(
+    mail.text,
+    /Odhlásit e-maily jedním kliknutím: https:\/\/mcvv\.org\/cs\/newsletter\/odhlasit\?token=abc/,
+  );
 });

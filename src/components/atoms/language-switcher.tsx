@@ -154,6 +154,13 @@ export function LanguageSwitcher({ className, compact = false }: LanguageSwitche
       );
       return;
     }
+    if (pathname === "/karta/[token]") {
+      router.replace(
+        { pathname, params: { token: String(params.token ?? "") } },
+        { locale: nextLocale },
+      );
+      return;
+    }
     if (pathname === "/admin/prihlasky/[rok]/[id]") {
       router.replace(
         {

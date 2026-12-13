@@ -1,11 +1,11 @@
 /**
- * E-mail závodníkům o fotogalerii ročníku (čistá logika bez DB a sítě).
+ * E-mail běžcům o fotogalerii ročníku (čistá logika bez DB a sítě).
  *
- * Příjemci jsou všichni účastníci ročníku (v cíli i DNF) podle kontaktního e-mailu přihlášky.
- * Jeden e-mail na adresu: když z jedné adresy startovalo víc běžců, dostane adresa jeden e-mail
- * s odkazem na profil každého z nich. Varianta A = aspoň jeden běžec z adresy má fotku (jedna
- * fotka za běžce v příloze i v těle), varianta B = nikdo fotku nemá (odkaz na galerii).
- * Šablony vycházejí z návrhu MCVV media (oslovení jen „Ahoj,“, bez jmen).
+ * Příjemci jsou jen běžci s výsledkem v cíli ročníku (DNF ne), kteří mají spárovaný účet
+ * s ověřeným e-mailem (User.runnerId + emailVerified) a aspoň jednu fotku v galerii. Každý dostane
+ * e-mail na adresu svého účtu, jen o sobě, s jednou fotkou v příloze i v těle a odkazem na svůj
+ * profil. Adresy z přihlášek, sdílené adresy, DNF a běžci bez fotky se z rozesílky vynechávají.
+ * Šablona vychází z návrhu MCVV media (oslovení jen „Ahoj,“, bez jmen).
  */
 import { createHash } from "node:crypto";
 
@@ -21,10 +21,14 @@ export const PHOTOS_MAIL_BLOCKED = "test_year" as const;
 export const PHOTOS_LOGO_ASSET = "images/mail/logo-bile.png";
 
 export type PhotosMailBlockReason = typeof PHOTOS_MAIL_BLOCKED;
-export type PhotosMailVariant = "A" | "B";
 
 export type PhotosParticipant = { runnerId: string; name: string };
-export type PhotosRegistration = { email: string | null; runnerIds: readonly string[] };
+/** Účet spárovaný s běžcem (User.email, User.emailVerified, User.runnerId). */
+export type PhotosAccount = {
+  email: string;
+  emailVerified: Date | string | boolean | null;
+  runnerId: string | null;
+};
 export type PhotoTag = {
   runnerId: string;
   photoId: number;
@@ -85,26 +89,23 @@ export type PhotosMailRunner = {
 };
 
 export type PhotosMailDraft = {
+  /** Adresa účtu spárovaného běžce (normalizovaná). */
   email: string;
-  variant: PhotosMailVariant;
-  shared: boolean;
-  runners: PhotosMailRunner[];
+  runner: PhotosMailRunner;
 };
 
 export type PhotosMailTotals = {
+  /** E-maily k odeslání (po vynechání opt-outu a již zařazených). */
   toSend: number;
-  variantA: number;
-  variantB: number;
-  /** Sdílené adresy (víc běžců) mezi e-maily k odeslání a počet běžců, které pokrývají. */
-  shared: number;
-  sharedRunners: number;
-  runnersCovered: number;
+  /** Spárovaní běžci v cíli s aspoň jednou fotkou (před vynecháním opt-outu a zařazených). */
+  pairedWithPhoto: number;
+  /** Spárovaní běžci v cíli bez fotky: e-mail nedostanou. */
+  pairedWithoutPhoto: number;
+  /** Běžci v cíli bez spárovaného ověřeného účtu: e-mail nedostanou. */
+  unpaired: number;
   skippedOptOut: number;
-  skippedOptOutRunners: number;
   skippedAlreadyQueued: number;
-  skippedInvalidEmail: number;
-  /** Účastníci bez kontaktního e-mailu v přihlášce. */
-  withoutEmail: number;
+  /** Všichni běžci s výsledkem v cíli ročníku. */
   participants: number;
 };
 
@@ -113,7 +114,7 @@ export type PhotosMailPlan = {
   blocked: boolean;
   reason: PhotosMailBlockReason | null;
   toSend: PhotosMailDraft[];
-  /** Všechny platné adresy bez opt-outu (i už zařazené) – zdroj vzorků pro test. */
+  /** Všichni příjemci bez opt-outu (i už zařazení) – zdroj vzorků pro test. */
   eligible: PhotosMailDraft[];
   totals: PhotosMailTotals;
 };
@@ -147,16 +148,11 @@ export function photosPreviewDedupeKey(
 function emptyTotals(participants = 0): PhotosMailTotals {
   return {
     toSend: 0,
-    variantA: 0,
-    variantB: 0,
-    shared: 0,
-    sharedRunners: 0,
-    runnersCovered: 0,
+    pairedWithPhoto: 0,
+    pairedWithoutPhoto: 0,
+    unpaired: 0,
     skippedOptOut: 0,
-    skippedOptOutRunners: 0,
     skippedAlreadyQueued: 0,
-    skippedInvalidEmail: 0,
-    withoutEmail: 0,
     participants,
   };
 }
@@ -166,6 +162,23 @@ function asEmailSet(values: Iterable<string>): Set<string> {
   for (const value of values) {
     const email = normalizeEmail(value);
     if (email) out.add(email);
+  }
+  return out;
+}
+
+function isEmailVerified(value: PhotosAccount["emailVerified"]): boolean {
+  if (value instanceof Date) return !Number.isNaN(value.getTime());
+  if (typeof value === "string") return value.trim().length > 0;
+  return value === true;
+}
+
+/** Běžec → normalizovaná adresa jeho spárovaného účtu s ověřeným e-mailem. */
+export function pairedAccountEmails(accounts: readonly PhotosAccount[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const account of accounts) {
+    const email = normalizeEmail(account.email);
+    if (!email || !account.runnerId || !isEmailVerified(account.emailVerified)) continue;
+    out.set(account.runnerId, email);
   }
   return out;
 }
@@ -203,10 +216,12 @@ export function pickRunnerPhoto(
 
 export function planPhotosMails(input: {
   year: number;
+  /** Běžci s výsledkem v cíli ročníku (DNF se nepředává). */
   participants: readonly PhotosParticipant[];
-  registrations: ReadonlyMap<string, string | null>;
+  /** Účty spárované s běžci (User.runnerId); bere se jen ověřený e-mail. */
+  accounts: readonly PhotosAccount[];
   tags: readonly PhotoTag[];
-  /** Pořadí fotografů (viz `authorRankMap`); bez něj rozhoduje jen počet označených a id. */
+  /** Pořadí fotografů (viz authorRankMap); bez něj rozhoduje jen počet označených a id. */
   authorRank?: ReadonlyMap<string, number>;
   optOutEmails: Iterable<string>;
   alreadyQueuedEmails: Iterable<string>;
@@ -234,50 +249,46 @@ export function planPhotosMails(input: {
 
   const optOut = asEmailSet(input.optOutEmails);
   const alreadyQueued = asEmailSet(input.alreadyQueuedEmails);
+  const paired = pairedAccountEmails(input.accounts);
   const totals = base;
-  const byEmail = new Map<string, PhotosMailRunner[]>();
+  const drafts = new Map<string, PhotosMailDraft>();
   const seenRunners = new Set<string>();
   for (const participant of input.participants) {
     if (seenRunners.has(participant.runnerId)) continue;
     seenRunners.add(participant.runnerId);
-    const rawEmail = input.registrations.get(participant.runnerId) ?? null;
-    if (!rawEmail || !rawEmail.trim()) {
-      totals.withoutEmail += 1;
-      continue;
-    }
-    const email = normalizeEmail(rawEmail);
+    const email = paired.get(participant.runnerId);
     if (!email) {
-      totals.skippedInvalidEmail += 1;
+      totals.unpaired += 1;
       continue;
     }
     const tags = tagsByRunner.get(participant.runnerId) ?? [];
-    const runner: PhotosMailRunner = {
-      runnerId: participant.runnerId,
-      name: participant.name,
-      sex: runnerSexOf(participant.runnerId),
-      photoCount: new Set(tags.map((tag) => tag.photoId)).size,
-      photoId: pickRunnerPhoto(tags, taggedOnPhoto, input.authorRank),
-    };
-    const list = byEmail.get(email) ?? [];
-    list.push(runner);
-    byEmail.set(email, list);
+    const photoId = pickRunnerPhoto(tags, taggedOnPhoto, input.authorRank);
+    if (photoId == null) {
+      totals.pairedWithoutPhoto += 1;
+      continue;
+    }
+    totals.pairedWithPhoto += 1;
+    // User.email i User.runnerId jsou unikátní, jedna adresa = jeden běžec.
+    drafts.set(email, {
+      email,
+      runner: {
+        runnerId: participant.runnerId,
+        name: participant.name,
+        sex: runnerSexOf(participant.runnerId),
+        photoCount: new Set(tags.map((tag) => tag.photoId)).size,
+        photoId,
+      },
+    });
   }
 
   const eligible: PhotosMailDraft[] = [];
   const toSend: PhotosMailDraft[] = [];
-  for (const email of [...byEmail.keys()].sort()) {
-    const runners = [...byEmail.get(email)!].sort((a, b) => a.name.localeCompare(b.name, "cs"));
+  for (const email of [...drafts.keys()].sort()) {
+    const draft = drafts.get(email)!;
     if (optOut.has(email)) {
       totals.skippedOptOut += 1;
-      totals.skippedOptOutRunners += runners.length;
       continue;
     }
-    const draft: PhotosMailDraft = {
-      email,
-      variant: runners.some((runner) => runner.photoId != null) ? "A" : "B",
-      shared: runners.length > 1,
-      runners,
-    };
     eligible.push(draft);
     if (alreadyQueued.has(email)) {
       totals.skippedAlreadyQueued += 1;
@@ -285,44 +296,18 @@ export function planPhotosMails(input: {
     }
     toSend.push(draft);
     totals.toSend += 1;
-    if (draft.variant === "A") totals.variantA += 1;
-    else totals.variantB += 1;
-    totals.runnersCovered += runners.length;
-    if (draft.shared) {
-      totals.shared += 1;
-      totals.sharedRunners += runners.length;
-    }
   }
 
   return { year: input.year, blocked: false, reason: null, toSend, eligible, totals };
 }
 
-export type PhotosPreviewSample = "A" | "B" | "shared";
-
-/** Vzorek pro testovací e-mail: konkrétní běžec, jinak první adresa požadovaného druhu. */
+/** Vzorek pro testovací e-mail: konkrétní běžec, jinak první příjemce (vzorový spárovaný běžec). */
 export function pickPhotosPreviewDraft(
   drafts: readonly PhotosMailDraft[],
-  sample: PhotosPreviewSample,
   runnerId?: string,
 ): PhotosMailDraft | null {
-  if (runnerId) {
-    return drafts.find((d) => d.runners.some((r) => r.runnerId === runnerId)) ?? null;
-  }
-  if (sample === "shared")
-    return (
-      drafts.find((d) => d.shared && d.variant === "A") ?? drafts.find((d) => d.shared) ?? null
-    );
-  if (sample === "B")
-    return (
-      drafts.find((d) => d.variant === "B" && !d.shared) ??
-      drafts.find((d) => d.variant === "B") ??
-      null
-    );
-  return (
-    drafts.find((d) => d.variant === "A" && !d.shared) ??
-    drafts.find((d) => d.variant === "A") ??
-    null
-  );
+  if (runnerId) return drafts.find((d) => d.runner.runnerId === runnerId) ?? null;
+  return drafts[0] ?? null;
 }
 
 export function photoCountText(count: number): string {
@@ -355,19 +340,14 @@ export function formatRaceDay(date: Date): string {
 
 export function photosSubject(draft: PhotosMailDraft, year: number): string {
   const edition = editionNumber(year);
-  if (draft.variant === "B") return `Fotky z ${edition}. ročníku MCVV jsou venku`;
-  if (draft.shared) return `Fotky z ${edition}. ročníku MCVV jsou v galerii`;
-  const n = draft.runners.find((runner) => runner.photoId != null)?.photoCount ?? 0;
+  const n = draft.runner.photoCount;
   if (n === 1) return `Tvoje fotka z ${edition}. ročníku MCVV je v galerii`;
   if (n >= 2 && n <= 4) return `Tvoje ${n} fotky z ${edition}. ročníku MCVV jsou v galerii`;
   return `Tvých ${n} fotek z ${edition}. ročníku MCVV je v galerii`;
 }
 
-function photosPreheader(draft: PhotosMailDraft, year: number): string {
+function photosPreheader(year: number): string {
   const next = formatRaceDay(raceDay(year + 1));
-  if (draft.variant === "B") {
-    return `Prohlédni si galerii ${editionNumber(year)}. ročníku. Uvidíme se ${next}!`;
-  }
   return `Najdeš je ve svém profilu běžce na mcvv.org. Uvidíme se ${next}!`;
 }
 
@@ -385,19 +365,17 @@ export function photosAttachmentRefs(draft: PhotosMailDraft, year: number): Mail
       inline: true,
     },
   ];
-  const seen = new Set<number>();
-  for (const runner of draft.runners) {
-    if (runner.photoId == null || seen.has(runner.photoId)) continue;
-    seen.add(runner.photoId);
-    const filename = photoFilename(year, runner.photoId);
+  const { photoId } = draft.runner;
+  if (photoId != null) {
+    const filename = photoFilename(year, photoId);
     refs.push({
       type: "photo",
-      photoId: runner.photoId,
+      photoId,
       filename,
-      cid: `foto-${runner.photoId}`,
+      cid: `foto-${photoId}`,
       inline: true,
     });
-    refs.push({ type: "photo", photoId: runner.photoId, filename });
+    refs.push({ type: "photo", photoId, filename });
   }
   return refs;
 }
@@ -444,16 +422,15 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
   const gallery = escapeHtml(`${input.galleryPhotoCount}`);
   const subjectBase = photosSubject(draft, year);
   const subject = input.preview ? `[TEST] ${subjectBase}` : subjectBase;
-  const preheader = photosPreheader(draft, year);
-  const withPhoto = draft.runners.filter((runner) => runner.photoId != null);
-  const singleA = draft.variant === "A" && !draft.shared;
+  const preheader = photosPreheader(year);
+  const runner = draft.runner;
 
   const html: string[] = [];
   const text: string[] = [];
   let previewRow = "";
 
   if (input.preview) {
-    const note = `Toto je testovací e-mail (varianta ${draft.variant}${draft.shared ? ", sdílená adresa" : ""})${input.previewFor ? ` pro ${input.previewFor}` : ""}. Ostrá rozesílka vypadá stejně.`;
+    const note = `Toto je testovací e-mail${input.previewFor ? ` pro ${input.previewFor}` : ""}. Ostrá rozesílka vypadá stejně.`;
     previewRow = `<tr><td style="background:#fff4c2;padding:10px 36px;${FONT}font-size:13px;color:#5b4a00;">${escapeHtml(note)}</td></tr>\n`;
     text.push(note, "");
   }
@@ -469,122 +446,42 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
   );
   text.push("Ahoj,", "", introText, "");
 
-  if (draft.variant === "B") {
-    const gal = `<a href="${escapeHtml(galleryUrl)}" style="${LINK}">${escapeHtml(galleryText)}</a>`;
-    if (draft.shared) {
-      html.push(
-        p(
-          `Fotku nikoho z vás jsme v galerii bohužel nenašli, ale třeba se najdete mezi ostatními záběry: ${gal}`,
-        ),
-      );
-      text.push(
-        "Fotku nikoho z vás jsme v galerii bohužel nenašli, ale třeba se najdete mezi ostatními záběry:",
-        galleryUrl,
-        "",
-      );
-    } else {
-      html.push(
-        p(
-          `Tvoji fotku jsme v galerii bohužel nenašli, ale třeba se najdeš mezi ostatními záběry: ${gal}`,
-        ),
-      );
-      text.push(
-        "Tvoji fotku jsme v galerii bohužel nenašli, ale třeba se najdeš mezi ostatními záběry:",
-        galleryUrl,
-        "",
-      );
-    }
-    html.push(
+  const url = profileUrl(runner.runnerId);
+  const urlText = url.replace(/^https?:\/\//, "");
+  html.push(
+    p(`${escapeHtml(haveSentence(runner))} Najdeš je ve svém profilu běžce:`) +
+      p(`<a href="${escapeHtml(url)}" style="${LINK}">${escapeHtml(urlText)}</a>`, 24) +
+      "</td></tr>",
+  );
+  text.push(`${haveSentence(runner)} Najdeš je ve svém profilu běžce:`, url, "");
+  html.push(
+    photoRow(
+      runner,
+      url,
+      runner.photoCount === 1
+        ? "Tvoje fotka je i v příloze."
+        : "Jednu z tvých fotek najdeš i v příloze.",
+    ),
+  );
+  text.push(`Jednu z fotek najdeš v příloze: ${photoFilename(year, runner.photoId!)}`, "");
+  html.push(
+    `<tr><td style="${MID_TD}">` +
       p(
-        "Když budeš sdílet fotky z letošního ročníku na Instagramu, označ <strong>@velkaveranda</strong> – rádi se podíváme.",
+        "Když se ti fotky líbí, sdílej je na Instagramu a označ <strong>@velkaveranda</strong> – rádi se podíváme.",
+      ) +
+      p(
+        `Celou galerii ${edition}. ročníku najdeš tady: <a href="${escapeHtml(galleryUrl)}" style="${LINK}">${escapeHtml(galleryText)}</a>`,
         0,
-      ) + "</td></tr>",
-    );
-    text.push(
-      "Když budeš sdílet fotky z letošního ročníku na Instagramu, označ @velkaveranda – rádi se podíváme.",
-      "",
-    );
-  } else if (singleA) {
-    const runner = withPhoto[0]!;
-    const url = profileUrl(runner.runnerId);
-    const urlText = url.replace(/^https?:\/\//, "");
-    html.push(
-      p(`${escapeHtml(haveSentence(runner))} Najdeš je ve svém profilu běžce:`) +
-        p(`<a href="${escapeHtml(url)}" style="${LINK}">${escapeHtml(urlText)}</a>`, 24) +
-        "</td></tr>",
-    );
-    text.push(`${haveSentence(runner)} Najdeš je ve svém profilu běžce:`, url, "");
-    html.push(
-      photoRow(
-        runner,
-        url,
-        runner.photoCount === 1
-          ? "Tvoje fotka je i v příloze."
-          : "Jednu z tvých fotek najdeš i v příloze.",
-      ),
-    );
-    text.push(`Jednu z fotek najdeš v příloze: ${photoFilename(year, runner.photoId!)}`, "");
-    html.push(
-      `<tr><td style="${MID_TD}">` +
-        p(
-          "Když se ti fotky líbí, sdílej je na Instagramu a označ <strong>@velkaveranda</strong> – rádi se podíváme.",
-        ) +
-        p(
-          `Celou galerii ${edition}. ročníku najdeš tady: <a href="${escapeHtml(galleryUrl)}" style="${LINK}">${escapeHtml(galleryText)}</a>`,
-          0,
-        ) +
-        "</td></tr>",
-    );
-    text.push(
-      "Když se ti fotky líbí, sdílej je na Instagramu a označ @velkaveranda – rádi se podíváme.",
-      "",
-      `Celou galerii ${edition}. ročníku najdeš tady:`,
-      galleryUrl,
-      "",
-    );
-  } else {
-    // Sdílená adresa s aspoň jednou fotkou: blok za každého běžce.
-    html.push(
-      p("Z této adresy se zúčastnilo víc běžců, každý má v galerii svůj profil:", 0) + "</td></tr>",
-    );
-    text.push("Z této adresy se zúčastnilo víc běžců, každý má v galerii svůj profil:", "");
-    for (const runner of draft.runners) {
-      const url = profileUrl(runner.runnerId);
-      const urlText = url.replace(/^https?:\/\//, "");
-      const has = runner.photoId != null;
-      const line = "Fotku jsme v galerii bohužel nenašli.";
-      html.push(
-        `<tr><td style="padding:16px 36px 4px;${FONT}color:#1d2b20;font-size:17px;line-height:1.55;"><div style="font-size:19px;font-weight:bold;color:#07210e;">${escapeHtml(runner.name)}</div>` +
-          `<div>${escapeHtml(has ? sharedSentence(runner) : line)}</div>` +
-          (has
-            ? `<div style="padding-top:4px;"><a href="${escapeHtml(url)}" style="${LINK}">${escapeHtml(urlText)}</a></div>`
-            : "") +
-          "</td></tr>",
-      );
-      text.push(runner.name, has ? sharedSentence(runner) : line);
-      if (has) text.push(url, `Fotka v příloze: ${photoFilename(year, runner.photoId!)}`);
-      text.push("");
-      if (has) html.push(photoRow(runner, url, "Fotka je i v příloze."));
-    }
-    html.push(
-      `<tr><td style="${MID_TD}">` +
-        p(
-          "Když se vám fotky líbí, sdílejte je na Instagramu a označte <strong>@velkaveranda</strong> – rádi se podíváme.",
-        ) +
-        p(
-          `Celou galerii ${edition}. ročníku najdete tady: <a href="${escapeHtml(galleryUrl)}" style="${LINK}">${escapeHtml(galleryText)}</a>`,
-          0,
-        ) +
-        "</td></tr>",
-    );
-    text.push(
-      "Když se vám fotky líbí, sdílejte je na Instagramu a označte @velkaveranda – rádi se podíváme.",
-      "",
-      `Celou galerii ${edition}. ročníku najdete tady:`,
-      galleryUrl,
-      "",
-    );
-  }
+      ) +
+      "</td></tr>",
+  );
+  text.push(
+    "Když se ti fotky líbí, sdílej je na Instagramu a označ @velkaveranda – rádi se podíváme.",
+    "",
+    `Celou galerii ${edition}. ročníku najdeš tady:`,
+    galleryUrl,
+    "",
+  );
 
   // Pozvánka na další ročník
   html.push(
@@ -636,14 +533,6 @@ ${html.join("\n")}
   };
 
   function photoRow(runner: PhotosMailRunner, url: string, caption: string): string {
-    return `<tr><td align="center" style="padding:0 36px 8px;"><a href="${escapeHtml(url)}" style="text-decoration:none;"><img src="cid:foto-${runner.photoId}" width="400" alt="${escapeHtml(draft.shared ? `Fotka z ${edition}. ročníku MCVV: ${runner.name}` : `Tvoje fotka z ${edition}. ročníku MCVV`)}" style="display:block;width:400px;max-width:100%;height:auto;border:0;border-radius:12px;"></a><div style="${FONT}font-size:14px;line-height:1.4;color:#5d6b5f;padding-top:10px;">${escapeHtml(caption)}</div></td></tr>`;
+    return `<tr><td align="center" style="padding:0 36px 8px;"><a href="${escapeHtml(url)}" style="text-decoration:none;"><img src="cid:foto-${runner.photoId}" width="400" alt="${escapeHtml(`Tvoje fotka z ${edition}. ročníku MCVV`)}" style="display:block;width:400px;max-width:100%;height:auto;border:0;border-radius:12px;"></a><div style="${FONT}font-size:14px;line-height:1.4;color:#5d6b5f;padding-top:10px;">${escapeHtml(caption)}</div></td></tr>`;
   }
-}
-
-function sharedSentence(runner: PhotosMailRunner): string {
-  const n = runner.photoCount;
-  const who = runner.sex === "F" ? "s ní" : "s ním";
-  if (n === 1) return `V galerii je 1 fotka ${who}.`;
-  if (n >= 2 && n <= 4) return `V galerii jsou ${n} fotky ${who}.`;
-  return `V galerii je ${n} fotek ${who}.`;
 }

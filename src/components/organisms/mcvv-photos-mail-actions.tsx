@@ -51,27 +51,11 @@ export function McvvPhotosMailActions({
           <p className="text-sm font-medium">Poslat test na můj e-mail ({adminEmail})</p>
           <p className="mt-1 text-sm text-race-muted">
             Odešle jeden e-mail s předmětem „[TEST] …“ jen na vaši adresu, s přílohou a obrázky jako
-            ostrý e-mail. Vyberte, jaký příjemce se má ukázat; volitelně zadejte ID běžce (8 číslic)
-            a ukáže se e-mail pro jeho adresu. Není to ostrá rozesílka.
+            ostrý e-mail. Zadejte ID běžce (8 číslic) a ukáže se přesně ten e-mail, který by dostal
+            (na adresu jeho účtu); bez ID se vezme vzorový spárovaný běžec. Není to ostrá rozesílka.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            <span className="block text-xs font-semibold uppercase tracking-wide text-race-dim">
-              Vzorek
-            </span>
-            <select
-              name="vzor"
-              defaultValue="A"
-              disabled={disabled}
-              className="mt-1 h-9 border border-race-line bg-background px-2 text-sm"
-              data-testid="photos-mail-sample"
-            >
-              <option value="A">Varianta A (běžec s fotkou)</option>
-              <option value="B">Varianta B (bez fotky)</option>
-              <option value="shared">Sdílená adresa (víc běžců)</option>
-            </select>
-          </label>
           <label className="text-sm">
             <span className="block text-xs font-semibold uppercase tracking-wide text-race-dim">
               ID běžce (volitelné)
@@ -114,7 +98,7 @@ export function McvvPhotosMailActions({
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
           title="Zařadit e-maily o fotogalerii?"
-          description={`Do fronty se zařadí ${toSend} e-mailů ročníku ${year} (jeden na adresu). Odhlášené adresy se přeskočí a stejná adresa nedostane zprávu dvakrát. Odesílání pak probíhá postupně z fronty.`}
+          description={`Do fronty se zařadí ${toSend} e-mailů ročníku ${year} (jeden na spárovaný účet běžce). Odhlášené adresy se přeskočí a stejná adresa nedostane zprávu dvakrát. Odesílání pak probíhá postupně z fronty.`}
           confirmLabel="Zařadit do fronty"
           onConfirm={() => {
             setConfirmOpen(false);

@@ -20,6 +20,7 @@ import {
   type PhotosParticipant,
   type PhotosPreviewSample,
   type PhotoTag,
+  authorRankMap,
 } from "./photos-core";
 
 export type PhotosMailPreview = PhotosMailPlan & {
@@ -161,24 +162,26 @@ export async function enqueuePhotosPreview(input: {
 }
 
 async function loadPhotosMailInput(year: number) {
-  const [results, dnfs, tagRows, galleryPhotoCount, accounts, unsubscribed] = await Promise.all([
-    prisma.result.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
-    prisma.resultDnf.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
-    prisma.runnerPhoto.findMany({
-      where: { photo: { year, hasImage: true } },
-      select: {
-        runnerId: true,
-        photoId: true,
-        photo: { select: { width: true, height: true } },
-      },
-    }),
-    prisma.photo.count({ where: { year, hasImage: true } }),
-    prisma.user.findMany({ select: { email: true, promotionOptOut: true } }),
-    prisma.newsletterOptOut.findMany({
-      where: { unsubscribedAt: { not: null } },
-      select: { email: true },
-    }),
-  ]);
+  const [results, dnfs, tagRows, galleryPhotoCount, accounts, unsubscribed, authors] =
+    await Promise.all([
+      prisma.result.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
+      prisma.resultDnf.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
+      prisma.runnerPhoto.findMany({
+        where: { photo: { year, hasImage: true } },
+        select: {
+          runnerId: true,
+          photoId: true,
+          photo: { select: { authorId: true } },
+        },
+      }),
+      prisma.photo.count({ where: { year, hasImage: true } }),
+      prisma.user.findMany({ select: { email: true, promotionOptOut: true } }),
+      prisma.newsletterOptOut.findMany({
+        where: { unsubscribedAt: { not: null } },
+        select: { email: true },
+      }),
+      prisma.photoAuthor.findMany({ select: { id: true, desc: true } }),
+    ]);
 
   const names = new Map<string, string>();
   for (const row of [...results, ...dnfs]) {
@@ -208,8 +211,7 @@ async function loadPhotosMailInput(year: number) {
   const tags: PhotoTag[] = tagRows.map((row) => ({
     runnerId: row.runnerId,
     photoId: row.photoId,
-    width: row.photo.width,
-    height: row.photo.height,
+    authorId: row.photo.authorId,
   }));
 
   const candidateEmails = new Set<string>();
@@ -259,6 +261,7 @@ async function loadPhotosMailInput(year: number) {
     participants,
     registrations,
     tags,
+    authorRank: authorRankMap(authors),
     optOutEmails: optOut,
     alreadyQueuedEmails: queued,
   };

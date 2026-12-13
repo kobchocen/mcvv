@@ -12,6 +12,7 @@ import {
   photosMailDispatchBlocked,
   photosSubject,
   pickPhotosPreviewDraft,
+  authorRankMap,
   pickRunnerPhoto,
   planPhotosMails,
   raceDay,
@@ -26,11 +27,10 @@ const PETR: PhotosParticipant = { runnerId: "19800001", name: "Petr Svoboda" };
 const KID: PhotosParticipant = { runnerId: "20150002", name: "Adam Svoboda" };
 const GWO: PhotosParticipant = { runnerId: "19700003", name: "Roman Dnfník" };
 
-const tag = (runnerId: string, photoId: number, w = 800, h = 533): PhotoTag => ({
+const tag = (runnerId: string, photoId: number, authorId: string | null = null): PhotoTag => ({
   runnerId,
   photoId,
-  width: w,
-  height: h,
+  authorId,
 });
 
 function plan(overrides: Partial<Parameters<typeof planPhotosMails>[0]> = {}) {
@@ -145,17 +145,65 @@ test("the test year is blocked", () => {
   assert.equal(blocked.toSend.length, 0);
 });
 
-test("photo choice prefers a runner alone in the frame, then portrait, then lowest id", () => {
+const AUTHORS = [
+  { id: "O", desc: "Ondřej Pešek" },
+  { id: "S", desc: "Vojtěch Šimek" },
+  { id: "M", desc: "Martin Křivda" },
+  { id: "V", desc: "Vojtěch Grundman" },
+  { id: "T", desc: "Tomáš Křivda" },
+  { id: "J", desc: "Jiří Čech" },
+];
+
+test("photographer order: both Křivdas first, then Grundman, Pešek, Šimek, unknown last", () => {
+  const rank = authorRankMap(AUTHORS);
+  assert.equal(rank.get("M"), 0);
+  assert.equal(rank.get("T"), 0);
+  assert.equal(rank.get("V"), 1);
+  assert.equal(rank.get("O"), 2);
+  assert.equal(rank.get("S"), 3);
+  assert.equal(rank.has("J"), false);
+});
+
+test("photo choice: fewest other tagged runners, then photographer order, then lowest id", () => {
+  const rank = authorRankMap(AUTHORS);
   const tagged = new Map([
     [10, 3],
     [11, 1],
     [12, 1],
     [13, 1],
+    [14, 2],
+    [15, 1],
   ]);
-  assert.equal(pickRunnerPhoto([tag("x", 10, 600, 900), tag("x", 11, 900, 600)], tagged), 11);
-  assert.equal(pickRunnerPhoto([tag("x", 12, 900, 600), tag("x", 13, 600, 900)], tagged), 13);
-  assert.equal(pickRunnerPhoto([tag("x", 13, 900, 600), tag("x", 12, 900, 600)], tagged), 12);
-  assert.equal(pickRunnerPhoto([], tagged), null);
+  // sám na fotce má přednost před lepším fotografem, který má na snímku další lidi
+  assert.equal(pickRunnerPhoto([tag("x", 10, "M"), tag("x", 11, "S")], tagged, rank), 11);
+  assert.equal(pickRunnerPhoto([tag("x", 14, "M"), tag("x", 10, "M")], tagged, rank), 14);
+  // mezi snímky, kde je sám, rozhoduje pořadí fotografů (Křivda = Křivda)
+  assert.equal(
+    pickRunnerPhoto([tag("x", 12, "O"), tag("x", 13, "V"), tag("x", 15, "S")], tagged, rank),
+    13,
+  );
+  assert.equal(
+    pickRunnerPhoto([tag("x", 12, "V"), tag("x", 13, "T"), tag("x", 15, "M")], tagged, rank),
+    13,
+  );
+  assert.equal(pickRunnerPhoto([tag("x", 15, "M"), tag("x", 13, "T")], tagged, rank), 13);
+  // neznámý nebo chybějící fotograf je až za známými, při shodě nejnižší id
+  assert.equal(pickRunnerPhoto([tag("x", 12, "J"), tag("x", 13, "S")], tagged, rank), 13);
+  assert.equal(pickRunnerPhoto([tag("x", 13, null), tag("x", 12, "J")], tagged, rank), 12);
+  // bez pořadí fotografů jen počet označených a id; orientace snímku se nezohledňuje
+  assert.equal(pickRunnerPhoto([tag("x", 13), tag("x", 12)], tagged), 12);
+  assert.equal(pickRunnerPhoto([], tagged, rank), null);
+});
+
+test("the plan uses the photographer order for the chosen photo", () => {
+  const drafted = plan({
+    participants: [JANA],
+    registrations: new Map([[JANA.runnerId, "jana@example.com"]]),
+    tags: [tag(JANA.runnerId, 1, "S"), tag(JANA.runnerId, 2, "M"), tag(JANA.runnerId, 3, "V")],
+    authorRank: authorRankMap(AUTHORS),
+  });
+  assert.equal(drafted.toSend[0]!.runners[0]!.photoId, 2);
+  assert.equal(drafted.toSend[0]!.runners[0]!.photoCount, 3);
 });
 
 test("dedupe key is per address and year, case-insensitive", () => {

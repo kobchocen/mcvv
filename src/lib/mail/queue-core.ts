@@ -113,7 +113,7 @@ export type QueuedMail = {
   subject: string;
   html: string;
   text: string;
-  /** JSON odkazů na přílohy (`MailAttachmentRef[]›), bajty se načtou až při odeslání. */
+  /** JSON odkazů na přílohy (`MailAttachmentRef[]`), bajty se načtou až při odeslání. */
   attachments?: unknown;
   attempts: number;
 };

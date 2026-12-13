@@ -27,11 +27,12 @@ const PETR: PhotosParticipant = { runnerId: "19800001", name: "Petr Svoboda" };
 const KID: PhotosParticipant = { runnerId: "20150002", name: "Adam Svoboda" };
 const GWO: PhotosParticipant = { runnerId: "19700003", name: "Roman Dnfník" };
 
-const tag = (runnerId: string, photoId: number, authorId: string | null = null): PhotoTag => ({
-  runnerId,
-  photoId,
-  authorId,
-});
+const tag = (
+  runnerId: string,
+  photoId: number,
+  authorId: string | null = null,
+  locationId: string | null = null,
+): PhotoTag => ({ runnerId, photoId, authorId, locationId });
 
 function plan(overrides: Partial<Parameters<typeof planPhotosMails>[0]> = {}) {
   return planPhotosMails({
@@ -193,6 +194,31 @@ test("photo choice: fewest other tagged runners, then photographer order, then l
   // bez pořadí fotografů jen počet označených a id; orientace snímku se nezohledňuje
   assert.equal(pickRunnerPhoto([tag("x", 13), tag("x", 12)], tagged), 12);
   assert.equal(pickRunnerPhoto([], tagged, rank), null);
+});
+
+test("location (finish, course, start, rest) decides after photographer; then lowest id", () => {
+  const rank = authorRankMap(AUTHORS);
+  const alone = new Map([
+    [20, 1],
+    [21, 1],
+    [22, 1],
+    [23, 1],
+    [24, 2],
+  ]);
+  // stejný fotograf: cíl > trať > start > ostatní
+  assert.equal(
+    pickRunnerPhoto(
+      [tag("x", 20, "M", "S"), tag("x", 21, "M", "T"), tag("x", 22, "M", "C")],
+      alone,
+      rank,
+    ),
+    22,
+  );
+  assert.equal(pickRunnerPhoto([tag("x", 20, "M", "A"), tag("x", 21, "M", "S")], alone, rank), 21);
+  assert.equal(pickRunnerPhoto([tag("x", 21, "M", "P"), tag("x", 20, "M", "N")], alone, rank), 20);
+  // fotograf má přednost před místem, běžec sám před oběma
+  assert.equal(pickRunnerPhoto([tag("x", 20, "S", "C"), tag("x", 21, "M", "A")], alone, rank), 21);
+  assert.equal(pickRunnerPhoto([tag("x", 24, "M", "C"), tag("x", 23, "S", "A")], alone, rank), 23);
 });
 
 test("the plan uses the photographer order for the chosen photo", () => {

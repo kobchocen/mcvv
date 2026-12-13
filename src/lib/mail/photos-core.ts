@@ -28,14 +28,29 @@ export type PhotosRegistration = { email: string | null; runnerIds: readonly str
 export type PhotoTag = {
   runnerId: string;
   photoId: number;
-  /** Fotograf (`mcvv_fotky.autor›, číselník `cis_fotka_autor›). */
+  /** Fotograf (`mcvv_fotky.autor`, číselník `cis_fotka_autor`). */
   authorId: string | null;
+  /** Místo focení (`mcvv_fotky.kde_id`, číselník `cis_fotka_kde`): C cíl, T trať, S start … */
+  locationId: string | null;
 };
+
+/**
+ * Přednost místa focení pro výběr fotky do e-mailu (první skupina = nejlepší): nejdřív cíl, pak
+ * trať, pak start; ostatní místa (před startem, atmosféra, po závodě, stupně vítězů, nerozpoznáno)
+ * jdou až za nimi. Kódy jsou ID z `cis_fotka_kde`. Pořadí od Pavla (13. 12. 2026), lze měnit.
+ */
+export const PHOTOS_LOCATION_PRIORITY: readonly (readonly string[])[] = [["C"], ["T"], ["S"]];
+
+function priorityRank(id: string | null, priority: readonly (readonly string[])[]): number {
+  if (!id) return Number.MAX_SAFE_INTEGER;
+  const index = priority.findIndex((group) => group.includes(id));
+  return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+}
 
 /**
  * Pořadí fotografů podle kvality pro výběr fotky do e-mailu (první skupina = nejlepší).
  * Fotografové ve stejné skupině mají stejnou prioritu, neuvedení jdou až za nimi. Porovnává se
- * jméno z číselníku `cis_fotka_autor›. Dočasné pořadí od Pavla (13. 12. 2026), lze měnit.
+ * jméno z číselníku `cis_fotka_autor`. Dočasné pořadí od Pavla (13. 12. 2026), lze měnit.
  */
 export const PHOTOS_AUTHOR_PRIORITY: readonly (readonly string[])[] = [
   ["Martin Křivda", "Tomáš Křivda"],
@@ -156,27 +171,32 @@ function asEmailSet(values: Iterable<string>): Set<string> {
 }
 
 /**
- * Z fotek běžce vybere jednu: 1) s nejméně dalšími označenými běžci (nejlépe sám), 2) od
- * nejlépe hodnoceného fotografa (`PHOTOS_AUTHOR_PRIORITY›, neznámý je poslední), 3) nejnižší id.
+ * Z fotek běžce vybere jednu podle (první rozhoduje): 1) nejméně dalších označených běžců
+ * (nejlépe sám), 2) fotografa (`PHOTOS_AUTHOR_PRIORITY`, neznámý je poslední), 3) místa focení
+ * (`PHOTOS_LOCATION_PRIORITY`: cíl, trať, start, ostatní), 4) nejnižšího id fotky.
  */
+function compareKeys(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return a[i]! < b[i]! ? -1 : 1;
+  }
+  return 0;
+}
+
 export function pickRunnerPhoto(
   tags: readonly PhotoTag[],
   taggedOnPhoto: ReadonlyMap<number, number>,
   authorRank: ReadonlyMap<string, number> = new Map(),
+  locationPriority: readonly (readonly string[])[] = PHOTOS_LOCATION_PRIORITY,
 ): number | null {
-  let best: { id: number; others: number; rank: number } | null = null;
+  let best: { id: number; key: number[] } | null = null;
   for (const tag of tags) {
-    const others = Math.max((taggedOnPhoto.get(tag.photoId) ?? 1) - 1, 0);
-    const rank =
-      (tag.authorId ? authorRank.get(tag.authorId) : undefined) ?? Number.MAX_SAFE_INTEGER;
-    if (
-      !best ||
-      others < best.others ||
-      (others === best.others && rank < best.rank) ||
-      (others === best.others && rank === best.rank && tag.photoId < best.id)
-    ) {
-      best = { id: tag.photoId, others, rank };
-    }
+    const key = [
+      Math.max((taggedOnPhoto.get(tag.photoId) ?? 1) - 1, 0),
+      (tag.authorId ? authorRank.get(tag.authorId) : undefined) ?? Number.MAX_SAFE_INTEGER,
+      priorityRank(tag.locationId, locationPriority),
+      tag.photoId,
+    ];
+    if (!best || compareKeys(key, best.key) < 0) best = { id: tag.photoId, key };
   }
   return best?.id ?? null;
 }
@@ -186,7 +206,7 @@ export function planPhotosMails(input: {
   participants: readonly PhotosParticipant[];
   registrations: ReadonlyMap<string, string | null>;
   tags: readonly PhotoTag[];
-  /** Pořadí fotografů (viz `authorRankMap›); bez něj rozhoduje jen počet označených a id. */
+  /** Pořadí fotografů (viz `authorRankMap`); bez něj rozhoduje jen počet označených a id. */
   authorRank?: ReadonlyMap<string, number>;
   optOutEmails: Iterable<string>;
   alreadyQueuedEmails: Iterable<string>;

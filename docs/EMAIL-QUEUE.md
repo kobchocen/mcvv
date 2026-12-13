@@ -31,6 +31,20 @@ Bounce a stížnosti aplikace nezpracovává.
   zalogují (`[mail] skipped …` s maskovanou adresou) a ve frontě se označí jako vyřízené
   s `provider_id = skipped-allowlist`. Hodnota bez platné položky blokuje vše. Na produkci nenastavovat.
 
+## Přílohy a inline obrázky
+
+Záznam fronty může mít sloupec `attachments` (JSON, `MailAttachmentRef[]`): odkazy na fotku z `mcvv_fotky` nebo na
+statický soubor z `public/images/mail/`. Bajty se do fronty neukládají, načtou se až při odeslání
+(`src/lib/mail/attachments.ts`); chybějící fotka je trvalá chyba záznamu. E-mail s přílohami jde přes
+SES jako `Raw` (MIME sestavuje nodemailer, `src/lib/mail/mime.ts`), přes Resend jako `attachments`
+s `content_id`. Obrázek s `cid` a příznakem `inline` se v HTML odkazuje jako `cid:…`. Cron zpracuje
+v jednom běhu nejvýš 100 e-mailů (dřív 40), SES je navíc omezen na `MAIL_SES_MAX_PER_SECOND`.
+
+Příklad použití: rozesílka e-mailu o fotogalerii ročníku (Administrace → Po závodě → E-maily
+fotogalerie): jeden e-mail na adresu účastníků ročníku, varianta A (jedna fotka běžce v příloze i v
+těle) nebo B (odkaz na galerii), sdílená adresa = jeden e-mail pro všechny běžce z adresy; vynechá
+adresy s příznakem „neposílat“ i odhlášené z newsletteru. Test jde jen na adresu přihlášeného admina.
+
 ## Plánovaný běh
 
 `POST /api/cron/mail` s hlavičkou `Authorization: Bearer $CRON_SECRET` každých 15 min.

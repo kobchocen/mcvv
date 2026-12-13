@@ -14,8 +14,8 @@ export type RawMimeInput = {
 };
 
 /**
- * Sestaví MIME zprávu (multipart/mixed ⊃ related ⊃ alternative) pro SES `Raw›.
- * Obrázek s `cid› + `inline› patří do těla, ostatní jsou běžné přílohy.
+ * Sestaví MIME zprávu (multipart/mixed ⊃ related ⊃ alternative) pro SES `Raw`.
+ * Obrázek s `cid` + `inline` patří do těla, ostatní jsou běžné přílohy.
  */
 export async function buildRawMime(input: RawMimeInput): Promise<Uint8Array> {
   const composer = new MailComposer({

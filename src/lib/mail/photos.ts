@@ -171,7 +171,7 @@ async function loadPhotosMailInput(year: number) {
         select: {
           runnerId: true,
           photoId: true,
-          photo: { select: { authorId: true } },
+          photo: { select: { authorId: true, locationId: true } },
         },
       }),
       prisma.photo.count({ where: { year, hasImage: true } }),
@@ -212,6 +212,7 @@ async function loadPhotosMailInput(year: number) {
     runnerId: row.runnerId,
     photoId: row.photoId,
     authorId: row.photo.authorId,
+    locationId: row.photo.locationId,
   }));
 
   const candidateEmails = new Set<string>();

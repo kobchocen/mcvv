@@ -14,7 +14,7 @@ export type ResolvedAttachments =
   { ok: true; attachments: MailAttachment[] } | { ok: false; error: string };
 
 /**
- * Načte bajty příloh podle odkazů uložených ve frontě (JSON ze sloupce `attachments›).
+ * Načte bajty příloh podle odkazů uložených ve frontě (JSON ze sloupce `attachments`).
  * Chybějící fotka nebo soubor = trvalá chyba e-mailu (e-mail by jinak odešel s rozbitým obrázkem).
  */
 export async function resolveAttachments(value: unknown): Promise<ResolvedAttachments> {

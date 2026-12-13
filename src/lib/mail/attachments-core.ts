@@ -1,8 +1,8 @@
 /**
  * Přílohy a inline obrázky e-mailů ve frontě (čistá logika bez DB a bez disku).
  *
- * Fronta (`mcvv_mail_queue›) neukládá bajty příloh, jen odkazy (`MailAttachmentRef›). Bajty se
- * načtou až při odeslání: fotka z `mcvv_fotky› nebo statický soubor z `public/images/mail›.
+ * Fronta (`mcvv_mail_queue`) neukládá bajty příloh, jen odkazy (`MailAttachmentRef`). Bajty se
+ * načtou až při odeslání: fotka z `mcvv_fotky` nebo statický soubor z `public/images/mail`.
  */
 
 export type MailAttachmentRef =
@@ -10,13 +10,13 @@ export type MailAttachmentRef =
       type: "photo";
       photoId: number;
       filename: string;
-      /** Content-ID bez `cid:›; spolu s `inline› jde o obrázek vložený do těla. */
+      /** Content-ID bez `cid:`; spolu s `inline` jde o obrázek vložený do těla. */
       cid?: string;
       inline?: boolean;
     }
   | {
       type: "asset";
-      /** Cesta uvnitř `public/› (jen `images/mail/…›). */
+      /** Cesta uvnitř `public/` (jen `images/mail/…`). */
       path: string;
       filename: string;
       cid?: string;
@@ -44,7 +44,7 @@ export function isSafeAssetPath(path: string): boolean {
   );
 }
 
-/** Zvaliduje JSON ze sloupce `attachments›; neplatné položky zahodí. */
+/** Zvaliduje JSON ze sloupce `attachments`; neplatné položky zahodí. */
 export function parseAttachmentRefs(value: unknown): MailAttachmentRef[] {
   if (!Array.isArray(value)) return [];
   const out: MailAttachmentRef[] = [];

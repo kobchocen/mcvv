@@ -24,7 +24,7 @@ export type SesMessage = {
   text: string;
   replyTo?: string;
   headers?: Record<string, string>;
-  /** Přílohy a inline obrázky (cid); s nimi jde e-mail jako SES `Raw› (MIME). */
+  /** Přílohy a inline obrázky (cid); s nimi jde e-mail jako SES `Raw` (MIME). */
   attachments?: MailAttachment[];
 };
 
@@ -103,7 +103,7 @@ export function buildSendEmailInput(message: SesMessage, from: string): SendEmai
   };
 }
 
-/** Jednoduchý e-mail jde jako `Simple›; s přílohami se sestaví MIME a jde jako `Raw›. */
+/** Jednoduchý e-mail jde jako `Simple`; s přílohami se sestaví MIME a jde jako `Raw`. */
 export async function buildSesSendInput(
   message: SesMessage,
   from: string,

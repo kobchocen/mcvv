@@ -12,6 +12,8 @@ import {
   type MailKind,
   type MailPolicy,
 } from "./queue-core";
+import { resolveAttachments } from "./attachments";
+import type { MailAttachmentRef } from "./attachments-core";
 import { mailBlockedInTest } from "./test-block";
 import { prismaMailQueueStore } from "./queue-store";
 import { postProviderEmail } from "./provider";
@@ -22,6 +24,8 @@ export type MailInput = {
   html: string;
   text: string;
   replyTo?: string;
+  /** Přílohy a inline obrázky jako odkazy; bajty se načtou při odeslání. */
+  attachments?: MailAttachmentRef[];
 };
 
 /** Denní limit a rezerva: nastavení v administraci → env → 90 / 15 (#190). */
@@ -56,6 +60,9 @@ export async function enqueueMail(
       subject: input.subject.slice(0, 300),
       html: input.html,
       text: input.text,
+      ...(input.attachments?.length
+        ? { attachments: JSON.parse(JSON.stringify(input.attachments)) }
+        : {}),
       dedupeKey: input.dedupeKey ?? null,
       ...(input.notBefore ? { notBefore: input.notBefore } : {}),
     },
@@ -73,17 +80,24 @@ async function drain(ids?: number[], limit = 25): Promise<DrainOutcome> {
     claimToken: randomUUID(),
     limit,
     ids,
-    send: (mail) =>
-      postProviderEmail(
+    send: async (mail) => {
+      const resolved = await resolveAttachments(mail.attachments).catch(() => null);
+      if (!resolved) {
+        return { ok: false, kind: "retryable", error: "příloha: chyba při načtení" };
+      }
+      if (!resolved.ok) return { ok: false, kind: "permanent", error: resolved.error };
+      return postProviderEmail(
         {
           to: mail.toEmail,
           subject: mail.subject,
           html: mail.html,
           text: mail.text,
           replyTo: mail.replyTo ?? undefined,
+          ...(resolved.attachments.length ? { attachments: resolved.attachments } : {}),
         },
         { dryRun, idempotencyKey: `mcvv-mail-${mail.id}` },
-      ),
+      );
+    },
   });
   if (outcome.capReached || outcome.quotaExceeded)
     await alertCapOnce(outcome.quotaExceeded, policy);
@@ -133,7 +147,7 @@ export async function sendMail(
 }
 
 /** Plánovaný běh: odešle čekající e-maily (volá cron route). */
-export async function processMailQueue(limit = 40): Promise<DrainOutcome> {
+export async function processMailQueue(limit = 100): Promise<DrainOutcome> {
   return drain(undefined, limit);
 }
 

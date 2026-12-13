@@ -16,7 +16,9 @@ type SearchParams = {
   preskoceno?: string;
   stav?: string;
   komu?: string;
-  vzor?: string;
+  varianta?: string;
+  sdilena?: string;
+  behu?: string;
 };
 
 type PageProps = Readonly<{
@@ -25,6 +27,11 @@ type PageProps = Readonly<{
 }>;
 
 export const metadata: Metadata = { title: "E-maily fotogalerie" };
+
+const PREVIEW_STATUS: Record<string, string> = {
+  sent: "odeslán",
+  failed: "se nepodařilo odeslat",
+};
 
 const ERRORS: Record<string, string> = {
   test_year: `V testovacím ročníku (${TEST_SHADOW_YEAR}) se e-maily o fotogalerii neodesílají ani nezařazují do fronty.`,
@@ -74,12 +81,13 @@ export default async function AdminPhotosMailsPage({ params, searchParams }: Pag
           E-maily fotogalerie {year}
         </h1>
         <p className="mt-3 max-w-3xl text-sm text-race-muted">
-          Oznámení o dokončené fotogalerii jde spárovaným běžcům, kteří v ročníku mají oficiální
-          výsledek nebo označené fotky. Galerie už váže snímky na běžce (`mcvv_bezec_fotka`): pokud
-          má běžec označené fotky, e-mail uvede jejich počet a přímý odkaz. Vždy je v něm také odkaz
-          na galerii ročníku a na IG kartu s daty ze závodu. Odhlášené adresy a už zařazené e-maily
-          se přeskočí. Rozesílka v testovacím ročníku {TEST_SHADOW_YEAR} a v aktivním testovacím
-          režimu je vypnutá.
+          E-mail o fotkách jde všem účastníkům ročníku (v cíli i DNF) na kontaktní adresu přihlášky,
+          jeden e-mail na adresu. Běžec s označenou fotkou dostane varianta A (jedna jeho fotka v
+          příloze i v těle a odkaz na jeho profil), běžec bez fotky variantu B (odkaz na galerii).
+          Když z jedné adresy startovalo víc běžců, přijde jeden e-mail s odkazem na profil každého
+          z nich. Adresy s příznakem „neposílat“ (nechci informace e-mailem, odhlášení z
+          newsletteru) se vynechají a už zařazené se přeskočí. Rozesílka v testovacím ročníku{" "}
+          {TEST_SHADOW_YEAR} a v aktivním testovacím režimu je vypnutá.
         </p>
 
         {flash ? (
@@ -102,15 +110,26 @@ export default async function AdminPhotosMailsPage({ params, searchParams }: Pag
         ) : null}
 
         <dl className="mt-8 grid gap-4 sm:grid-cols-2" data-testid="photos-mail-counts">
-          <CountCard label="Celkem k odeslání" value={preview.totals.toSend} emphasize />
           <CountCard
-            label="Přeskočeno (opt-out / již zařazeno)"
+            label="Celkem e-mailů k odeslání"
+            value={preview.totals.toSend}
+            emphasize
+            hint={`Pokrývají ${preview.totals.runnersCovered} z ${preview.totals.participants} účastníků. Fotek v galerii: ${preview.galleryPhotoCount}.`}
+          />
+          <CountCard
+            label="Varianta A / varianta B"
+            value={`${preview.totals.variantA} / ${preview.totals.variantB}`}
+            hint="A = má fotku, B = bez fotky (odkaz na galerii)"
+          />
+          <CountCard
+            label="Sdílené adresy (víc běžců)"
+            value={preview.totals.shared}
+            hint={`Pokrývají ${preview.totals.sharedRunners} běžců, jeden e-mail na adresu`}
+          />
+          <CountCard
+            label="Vynecháno (neposílat / již zařazeno)"
             value={preview.totals.skippedOptOut + preview.totals.skippedAlreadyQueued}
-            hint={
-              preview.totals.skippedOptOut || preview.totals.skippedAlreadyQueued
-                ? `Odhlášení: ${preview.totals.skippedOptOut}, již ve frontě: ${preview.totals.skippedAlreadyQueued}`
-                : undefined
-            }
+            hint={`Neposílat: ${preview.totals.skippedOptOut} adres (${preview.totals.skippedOptOutRunners} běžců), již ve frontě: ${preview.totals.skippedAlreadyQueued}. Bez e-mailu v přihlášce: ${preview.totals.withoutEmail}, neplatný e-mail: ${preview.totals.skippedInvalidEmail}.`}
           />
         </dl>
 
@@ -134,7 +153,7 @@ function CountCard({
   hint,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   emphasize?: boolean;
   hint?: string;
 }) {
@@ -162,15 +181,12 @@ function flashMessage(query: SearchParams): string | null {
     return `Do fronty bylo zařazeno ${created} e-mailů o fotogalerii (přeskočeno ${skipped}).`;
   }
   if (query.ok === "preview") {
-    const status =
-      query.stav === "sent"
-        ? "odeslán"
-        : query.stav === "failed"
-          ? "se nepodařilo odeslat"
-          : "zařazen do fronty";
+    const status = PREVIEW_STATUS[query.stav ?? ""] ?? "zařazen do fronty";
     const to = query.komu ? ` na ${query.komu}` : "";
-    const sample = query.vzor ? ` Vzorový příjemce: ${query.vzor}.` : "";
-    return `Testovací náhled e-mailu o fotogalerii byl ${status}${to}.${sample}`;
+    const sample = query.varianta
+      ? ` Ukázka: varianta ${query.varianta}${query.sdilena === "1" ? `, sdílená adresa (${query.behu} běžců)` : ""}.`
+      : "";
+    return `Testovací e-mail o fotogalerii byl ${status}${to}.${sample}`;
   }
   return null;
 }

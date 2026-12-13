@@ -1,126 +1,267 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ORGANIZER_STRAVA_CLUB_NAME, ORGANIZER_STRAVA_URL } from "@/lib/mail/layout";
-import { accountSettingsUrl } from "@/lib/mail/results-core";
 import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 
 import {
-  photoCountLabel,
+  editionNumber,
+  formatRaceDay,
+  photosAttachmentRefs,
   photosDedupeKey,
   photosMailBlockReason,
   photosMailDispatchBlocked,
+  photosSubject,
+  pickPhotosPreviewDraft,
+  pickRunnerPhoto,
   planPhotosMails,
+  raceDay,
   renderPhotosMail,
-  type PhotosMailAccount,
-  type PhotosMailRunner,
+  type PhotoTag,
+  type PhotosParticipant,
 } from "./photos-core";
 
-const JANA: PhotosMailRunner = { runnerId: "19905001", name: "Jana Nováková", photoCount: 3 };
-const PETR: PhotosMailRunner = { runnerId: "19800001", name: "Petr Svoboda", photoCount: 0 };
-const VERIFIED = new Date("2026-01-01T00:00:00Z");
+// 5. znak ID: 0–4 muž, 5–9 žena
+const JANA: PhotosParticipant = { runnerId: "19905001", name: "Jana Nováková" };
+const PETR: PhotosParticipant = { runnerId: "19800001", name: "Petr Svoboda" };
+const KID: PhotosParticipant = { runnerId: "20150002", name: "Adam Svoboda" };
+const GWO: PhotosParticipant = { runnerId: "19700003", name: "Roman Dnfník" };
 
-function account(email: string, opts: Partial<PhotosMailAccount> = {}): PhotosMailAccount {
-  return {
-    email,
-    emailVerified: opts.emailVerified === undefined ? VERIFIED : opts.emailVerified,
-    runnerId: opts.runnerId ?? null,
-  };
-}
+const tag = (runnerId: string, photoId: number, w = 800, h = 533): PhotoTag => ({
+  runnerId,
+  photoId,
+  width: w,
+  height: h,
+});
 
-function plan(
-  overrides: Parameters<typeof planPhotosMails>[0] extends infer T ? Partial<T> : never = {},
-) {
+function plan(overrides: Partial<Parameters<typeof planPhotosMails>[0]> = {}) {
   return planPhotosMails({
     year: 2026,
-    runners: [JANA, PETR],
-    accounts: [
-      account("jana@example.com", { runnerId: JANA.runnerId }),
-      account("petr@example.com", { runnerId: PETR.runnerId }),
-      account("unlinked@example.com"),
+    participants: [JANA, PETR, KID, GWO],
+    registrations: new Map([
+      [JANA.runnerId, "Jana@Example.com "],
+      [PETR.runnerId, "rodina@example.com"],
+      [KID.runnerId, "rodina@example.com"],
+      [GWO.runnerId, "gwo@example.com"],
+    ]),
+    tags: [
+      tag(JANA.runnerId, 1),
+      tag(JANA.runnerId, 2),
+      tag(PETR.runnerId, 3),
+      tag(KID.runnerId, 4),
     ],
     optOutEmails: [],
-    alreadyQueuedRunnerIds: [],
+    alreadyQueuedEmails: [],
     ...overrides,
   });
 }
 
-test("linked runners who raced get a photo-gallery mail; unlinked accounts do not", () => {
+function render(draft: ReturnType<typeof plan>["toSend"][number], preview = false) {
+  return renderPhotosMail({
+    year: 2026,
+    draft,
+    site: "https://mcvv.org",
+    galleryPhotoCount: 1000,
+    unsubscribeUrl: "https://mcvv.org/cs/newsletter/odhlasit?token=abc",
+    preview,
+    previewFor: preview ? "jana@example.com" : undefined,
+  });
+}
+
+test("one e-mail per address: shared address covers every runner, DNF is included", () => {
   const drafted = plan();
   assert.deepEqual(
-    drafted.toSend.map((row) => row.email),
-    ["jana@example.com", "petr@example.com"],
+    drafted.toSend.map((d) => d.email),
+    ["gwo@example.com", "jana@example.com", "rodina@example.com"],
   );
-  assert.equal(drafted.totals.toSend, 2);
+  const shared = drafted.toSend.find((d) => d.email === "rodina@example.com")!;
+  assert.equal(shared.shared, true);
+  assert.deepEqual(shared.runners.map((r) => r.runnerId).sort(), [PETR.runnerId, KID.runnerId]);
+  assert.equal(drafted.totals.toSend, 3);
+  assert.equal(drafted.totals.shared, 1);
+  assert.equal(drafted.totals.sharedRunners, 2);
+  assert.equal(drafted.totals.runnersCovered, 4);
+  assert.equal(drafted.totals.participants, 4);
 });
 
-test("tagged photos include a count and a direct runner link; zero photos still get the year gallery", () => {
+test("variant A when someone on the address has a photo, B when nobody has", () => {
   const drafted = plan();
-  const jana = drafted.toSend.find((row) => row.runner.runnerId === JANA.runnerId)!;
-  const petr = drafted.toSend.find((row) => row.runner.runnerId === PETR.runnerId)!;
-  const janaMail = renderPhotosMail({
-    year: 2026,
-    draft: jana,
-    site: "https://mcvv.org",
-    unsubscribeUrl: "https://mcvv.org/newsletter/odhlasit?t=token",
-  });
-  const petrMail = renderPhotosMail({
-    year: 2026,
-    draft: petr,
-    site: "https://mcvv.org",
-    unsubscribeUrl: "https://mcvv.org/newsletter/odhlasit?t=token",
-  });
-  assert.equal(photoCountLabel(3), "3 fotky");
-  assert.equal(janaMail.subject, "Tvoje fotky z MCVV 2026");
-  assert.match(janaMail.html, /máme v ní 3 fotky s tebou/);
-  assert.ok(janaMail.html.includes("fotogalerie?year=2026"));
-  assert.ok(janaMail.html.includes("bezec=19905001"));
-  assert.match(janaMail.html, /Otevřít moje fotky/);
-  assert.equal(petrMail.subject, "Fotogalerie MCVV 2026 je hotová");
-  assert.doesNotMatch(petrMail.html, /Otevřít moje fotky/);
-  assert.ok(petrMail.html.includes("/cs/fotogalerie?year=2026"));
-  assert.doesNotMatch(petrMail.html, /Stáhnout kartu pro Instagram/);
-  assert.doesNotMatch(petrMail.html, /kartu s tvým výsledkem pro Instagram/);
-  assert.match(petrMail.html, /Prohlédni si snímky ze závodu\./);
+  const byEmail = new Map(drafted.toSend.map((d) => [d.email, d]));
+  assert.equal(byEmail.get("jana@example.com")!.variant, "A");
+  assert.equal(byEmail.get("rodina@example.com")!.variant, "A");
+  assert.equal(byEmail.get("gwo@example.com")!.variant, "B");
+  assert.equal(drafted.totals.variantA, 2);
+  assert.equal(drafted.totals.variantB, 1);
 });
 
-test("opt-out, already-queued runner ids and the 9026 test year block the mailing", () => {
-  const skipped = plan({
-    optOutEmails: ["jana@example.com"],
-    alreadyQueuedRunnerIds: [PETR.runnerId],
+test("opt-out and already queued addresses are skipped, counted separately", () => {
+  const drafted = plan({
+    optOutEmails: ["JANA@example.com"],
+    alreadyQueuedEmails: ["gwo@example.com"],
   });
-  assert.equal(skipped.totals.toSend, 0);
-  assert.equal(skipped.totals.skippedOptOut, 1);
-  assert.equal(skipped.totals.skippedAlreadyQueued, 1);
-  assert.equal(photosDedupeKey(2026, JANA.runnerId), "photos:2026:19905001");
+  assert.deepEqual(
+    drafted.toSend.map((d) => d.email),
+    ["rodina@example.com"],
+  );
+  assert.equal(drafted.totals.skippedOptOut, 1);
+  assert.equal(drafted.totals.skippedOptOutRunners, 1);
+  assert.equal(drafted.totals.skippedAlreadyQueued, 1);
+  // už zařazené zůstává vzorkem pro test, odhlášené ne
+  assert.deepEqual(
+    drafted.eligible.map((d) => d.email),
+    ["gwo@example.com", "rodina@example.com"],
+  );
+});
+
+test("missing and invalid contact e-mails are counted, not sent", () => {
+  const drafted = plan({
+    registrations: new Map<string, string | null>([
+      [JANA.runnerId, null],
+      [PETR.runnerId, "not-an-email"],
+      [KID.runnerId, "rodina@example.com"],
+    ]),
+  });
+  assert.equal(drafted.totals.withoutEmail, 2);
+  assert.equal(drafted.totals.skippedInvalidEmail, 1);
+  assert.deepEqual(
+    drafted.toSend.map((d) => d.email),
+    ["rodina@example.com"],
+  );
+  assert.equal(drafted.toSend[0]!.shared, false);
+});
+
+test("the test year is blocked", () => {
   assert.equal(photosMailBlockReason(TEST_SHADOW_YEAR), "test_year");
-  assert.equal(photosMailDispatchBlocked(TEST_SHADOW_YEAR, false), true);
+  assert.equal(photosMailBlockReason(2026), null);
   assert.equal(photosMailDispatchBlocked(2026, true), true);
-  const blocked = plan({ year: TEST_SHADOW_YEAR });
+  const blocked = planPhotosMails({
+    year: TEST_SHADOW_YEAR,
+    participants: [JANA],
+    registrations: new Map([[JANA.runnerId, "jana@example.com"]]),
+    tags: [],
+    optOutEmails: [],
+    alreadyQueuedEmails: [],
+  });
   assert.equal(blocked.blocked, true);
   assert.equal(blocked.toSend.length, 0);
 });
 
-test("photo-gallery mail footer has unsubscribe, account settings and the Strava club", () => {
-  const drafted = plan().toSend[0]!;
-  const rendered = renderPhotosMail({
-    year: 2026,
-    draft: drafted,
-    site: "https://mcvv.org",
-    unsubscribeUrl: "https://mcvv.org/newsletter/odhlasit?t=token",
-  });
-  assert.match(rendered.html, /newsletter\/odhlasit\?t=token/);
-  assert.ok(rendered.html.includes(accountSettingsUrl("https://mcvv.org")));
-  assert.ok(rendered.html.includes(ORGANIZER_STRAVA_URL));
-  assert.ok(rendered.html.includes(ORGANIZER_STRAVA_CLUB_NAME));
-  assert.doesNotMatch(rendered.html, /Propoj účet/);
-  const blob = `${rendered.html}\n${rendered.text}`;
-  assert.match(blob, /^Ahoj,$/m);
-  assert.match(blob, /Tento e-mail ti posíláme/);
-  assert.match(blob, /Nechceš už e-maily/);
-  assert.match(blob, /spravuješ v sekci/);
-  assert.match(blob, /Sleduj Velkou Verandu/);
-  assert.doesNotMatch(blob, /Dobrý den|Nechcete|jste dostali|máte účet|spravujete|Sledujte/);
-  assert.equal(rendered.html.split("Tento e-mail ti posíláme").length - 1, 1);
-  assert.equal(rendered.text.split("Tento e-mail ti posíláme").length - 1, 1);
+test("photo choice prefers a runner alone in the frame, then portrait, then lowest id", () => {
+  const tagged = new Map([
+    [10, 3],
+    [11, 1],
+    [12, 1],
+    [13, 1],
+  ]);
+  assert.equal(pickRunnerPhoto([tag("x", 10, 600, 900), tag("x", 11, 900, 600)], tagged), 11);
+  assert.equal(pickRunnerPhoto([tag("x", 12, 900, 600), tag("x", 13, 600, 900)], tagged), 13);
+  assert.equal(pickRunnerPhoto([tag("x", 13, 900, 600), tag("x", 12, 900, 600)], tagged), 12);
+  assert.equal(pickRunnerPhoto([], tagged), null);
+});
+
+test("dedupe key is per address and year, case-insensitive", () => {
+  assert.equal(photosDedupeKey(2026, "A@b.cz"), photosDedupeKey(2026, " a@B.cz "));
+  assert.notEqual(photosDedupeKey(2026, "a@b.cz"), photosDedupeKey(2027, "a@b.cz"));
+  assert.equal(photosDedupeKey(2026, "nope"), null);
+  assert.ok((photosDedupeKey(2026, "a@b.cz") ?? "").length <= 120);
+});
+
+test("race day is the first Sunday of December", () => {
+  assert.equal(formatRaceDay(raceDay(2026)), "6. 12. 2026");
+  assert.equal(formatRaceDay(raceDay(2027)), "5. 12. 2027");
+  assert.equal(editionNumber(2026), 34);
+});
+
+test("variant A for one runner: no name, profile link, one photo inline and attached", () => {
+  const drafted = plan();
+  const jana = drafted.toSend.find((d) => d.email === "jana@example.com")!;
+  const mail = render(jana);
+  assert.equal(mail.subject, "Tvoje 2 fotky z 34. ročníku MCVV jsou v galerii");
+  assert.match(mail.html, /Ahoj,/);
+  assert.doesNotMatch(mail.html, /Jana/);
+  assert.match(mail.html, /celkem <strong>1000<\/strong> fotek/);
+  assert.match(mail.html, /V galerii jsou 2 fotky, na kterých jsi byla\./);
+  assert.match(mail.html, /https:\/\/mcvv\.org\/cs\/bezec\/19905001/);
+  assert.match(mail.html, /https:\/\/mcvv\.org\/cs\/fotogalerie\?year=2026/);
+  assert.match(mail.html, /src="cid:mcvv-logo"/);
+  assert.match(mail.html, /src="cid:foto-1"/);
+  assert.match(mail.html, /35\. ročník/);
+  assert.match(mail.html, /5\. 12\. 2027/);
+  assert.match(mail.html, /token=abc/);
+  assert.match(mail.text, /Ahoj,/);
+  assert.match(mail.text, /bezec\/19905001/);
+  assert.match(mail.text, /5\. 12\. 2027/);
+  const refs = mail.attachments;
+  assert.equal(refs.filter((r) => r.type === "photo").length, 2);
+  assert.ok(refs.some((r) => r.type === "photo" && r.inline && r.cid === "foto-1"));
+  assert.ok(refs.some((r) => r.type === "photo" && !r.inline && r.photoId === 1));
+  assert.ok(refs.some((r) => r.type === "asset" && r.cid === "mcvv-logo"));
+  assert.ok(refs.every((r) => !r.filename.includes("Jana")));
+});
+
+test("variant B has the gallery link, no profile link and no photo", () => {
+  const gwo = plan().toSend.find((d) => d.email === "gwo@example.com")!;
+  const mail = render(gwo);
+  assert.equal(mail.subject, "Fotky z 34. ročníku MCVV jsou venku");
+  assert.match(mail.html, /Tvoji fotku jsme v galerii bohužel nenašli/);
+  assert.doesNotMatch(mail.html, /\/bezec\//);
+  assert.doesNotMatch(mail.html, /cid:foto-/);
+  assert.match(mail.html, /35\. ročník/);
+  assert.deepEqual(
+    mail.attachments.map((r) => r.type),
+    ["asset"],
+  );
+});
+
+test("shared address: profile link and one photo per runner, names only to tell them apart", () => {
+  const shared = plan().toSend.find((d) => d.email === "rodina@example.com")!;
+  const mail = render(shared);
+  assert.equal(mail.subject, "Fotky z 34. ročníku MCVV jsou v galerii");
+  assert.match(mail.html, /Petr Svoboda/);
+  assert.match(mail.html, /Adam Svoboda/);
+  assert.match(mail.html, /bezec\/19800001/);
+  assert.match(mail.html, /bezec\/20150002/);
+  assert.match(mail.html, /cid:foto-3/);
+  assert.match(mail.html, /cid:foto-4/);
+  const photos = mail.attachments.filter((r) => r.type === "photo" && !r.inline);
+  assert.equal(photos.length, 2);
+  assert.match(mail.text, /bezec\/19800001/);
+});
+
+test("shared address where nobody has a photo gets variant B wording", () => {
+  const drafted = plan({ tags: [] });
+  const shared = drafted.toSend.find((d) => d.email === "rodina@example.com")!;
+  assert.equal(shared.variant, "B");
+  const mail = render(shared);
+  assert.match(mail.html, /Fotku nikoho z vás jsme v galerii bohužel nenašli/);
+  assert.equal(mail.attachments.length, 1);
+});
+
+test("preview mail has a [TEST] subject prefix and a note, ordinary mail does not", () => {
+  const jana = plan().toSend.find((d) => d.email === "jana@example.com")!;
+  const test = render(jana, true);
+  assert.ok(test.subject.startsWith("[TEST] "));
+  assert.match(test.html, /Toto je testovací e-mail/);
+  assert.match(test.text, /Toto je testovací e-mail/);
+  assert.ok(!render(jana).subject.startsWith("[TEST]"));
+  assert.doesNotMatch(render(jana).html, /testovací e-mail/);
+  assert.equal(photosSubject(jana, 2026), "Tvoje 2 fotky z 34. ročníku MCVV jsou v galerii");
+});
+
+test("preview sample picks A, B or shared, or the address of a given runner", () => {
+  const drafts = plan().eligible;
+  assert.equal(pickPhotosPreviewDraft(drafts, "A")!.email, "jana@example.com");
+  assert.equal(pickPhotosPreviewDraft(drafts, "B")!.email, "gwo@example.com");
+  assert.equal(pickPhotosPreviewDraft(drafts, "shared")!.email, "rodina@example.com");
+  assert.equal(pickPhotosPreviewDraft(drafts, "A", KID.runnerId)!.email, "rodina@example.com");
+  assert.equal(pickPhotosPreviewDraft(drafts, "A", "99999999"), null);
+  assert.equal(photosAttachmentRefs(drafts[0]!, 2026)[0]!.type, "asset");
+});
+
+test("singular and women wording", () => {
+  const one = plan({ tags: [tag(JANA.runnerId, 1)] }).toSend.find(
+    (d) => d.email === "jana@example.com",
+  )!;
+  const mail = render(one);
+  assert.equal(mail.subject, "Tvoje fotka z 34. ročníku MCVV je v galerii");
+  assert.match(mail.html, /V galerii je 1 fotka, na které jsi\./);
 });

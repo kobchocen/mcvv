@@ -7,7 +7,8 @@ import {
   formatTime,
   parseVariant,
   runnerForToken,
-  wrappedLabels,
+  wrappedTexts,
+  cardName,
   wrappedToken,
   WRAPPED_TOKEN_RE,
 } from "./core";
@@ -53,8 +54,9 @@ test("karta: pořadí zvlášť mezi muži, v kategorii, osobák, starty a km", 
   assert.equal(card.pbDiff, -14);
   assert.equal(card.categoryName, "Muži A");
   assert.equal(card.nextEdition.date, "5. 12. 2027");
-  assert.equal(wrappedLabels(card).pbValue, "−0:14");
-  assert.equal(wrappedLabels(card).sexLabel, "mezi muži");
+  assert.equal(wrappedTexts(card).prBig, "−0:14");
+  assert.equal(wrappedTexts(card).prSub, "o 0:14 rychleji než 2024 (18:56)");
+  assert.equal(wrappedTexts(card).sexLabel, "mezi muži");
 });
 
 test("karta: první start, bez výsledku v ročníku", () => {
@@ -67,7 +69,7 @@ test("karta: první start, bez výsledku v ročníku", () => {
   })!;
   assert.equal(card.pbKind, "first");
   assert.equal(card.sexPlace, 1);
-  assert.equal(wrappedLabels(card).sexLabel, "mezi ženami");
+  assert.equal(wrappedTexts(card).sexLabel, "mezi ženami");
   assert.equal(
     computeWrappedCard({
       year: 2025,
@@ -82,7 +84,8 @@ test("karta: první start, bez výsledku v ročníku", () => {
 
 test("formáty a styl", () => {
   assert.equal(formatTime(1122), "18:42");
-  assert.equal(formatTime(3725), "1:02:05");
+  assert.equal(formatTime(3725), "62:05");
+  assert.equal(cardName("Nováková Jana Marie"), "Jana Marie Nováková");
   assert.equal(formatDiff(31), "+0:31");
   assert.equal(parseVariant("c"), "C");
   assert.equal(parseVariant("Z"), "A");

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { enqueueMail, sendMail } from "@/lib/mail/queue";
 import { mailBlockedInTest } from "@/lib/mail/test-block";
-import { promotionOptOuts, unsubscribeUrl } from "@/lib/newsletter/core";
+import { normalizeEmail, promotionOptOuts, unsubscribeUrl } from "@/lib/newsletter/core";
 import { newsletterOrigin } from "@/lib/newsletter/origin";
 import { ensureOptOutTokens, tokenFor } from "@/lib/newsletter/store";
 import { currentTestContext } from "@/lib/testmode/context";
@@ -16,14 +16,17 @@ import {
   photosPreviewDedupeKey,
   renderPhotosMail,
   PHOTOS_MAIL_KIND,
-  type PhotosMailAccount,
   type PhotosMailPlan,
-  type PhotosMailRunner,
+  type PhotosParticipant,
+  type PhotosPreviewSample,
+  type PhotoTag,
+  authorRankMap,
 } from "./photos-core";
 
 export type PhotosMailPreview = PhotosMailPlan & {
   mailBlockedInTest: boolean;
   hasGallery: boolean;
+  galleryPhotoCount: number;
 };
 
 export async function previewPhotosMails(year: number): Promise<PhotosMailPreview> {
@@ -31,16 +34,22 @@ export async function previewPhotosMails(year: number): Promise<PhotosMailPrevie
   if (photosMailBlockReason(year)) {
     const plan = planPhotosMails({
       year,
-      runners: [],
-      accounts: [],
+      participants: [],
+      registrations: new Map(),
+      tags: [],
       optOutEmails: [],
-      alreadyQueuedRunnerIds: [],
+      alreadyQueuedEmails: [],
     });
-    return { ...plan, mailBlockedInTest: mailBlocked, hasGallery: false };
+    return { ...plan, mailBlockedInTest: mailBlocked, hasGallery: false, galleryPhotoCount: 0 };
   }
   const loaded = await loadPhotosMailInput(year);
   const plan = planPhotosMails(loaded);
-  return { ...plan, mailBlockedInTest: mailBlocked, hasGallery: loaded.hasGallery };
+  return {
+    ...plan,
+    mailBlockedInTest: mailBlocked,
+    hasGallery: loaded.galleryPhotoCount > 0,
+    galleryPhotoCount: loaded.galleryPhotoCount,
+  };
 }
 
 export type EnqueuePhotosResult =
@@ -53,7 +62,7 @@ export async function enqueuePhotosMails(year: number): Promise<EnqueuePhotosRes
     return { ok: false, reason: "test_mode" };
   }
   const loaded = await loadPhotosMailInput(year);
-  if (!loaded.hasGallery) return { ok: false, reason: "no_gallery" };
+  if (loaded.galleryPhotoCount === 0) return { ok: false, reason: "no_gallery" };
   const plan = planPhotosMails(loaded);
   if (plan.blocked) return { ok: false, reason: "test_year" };
   const site = await newsletterOrigin();
@@ -61,17 +70,25 @@ export async function enqueuePhotosMails(year: number): Promise<EnqueuePhotosRes
   let created = 0;
   let skipped = 0;
   for (const draft of plan.toSend) {
-    const dedupeKey = photosDedupeKey(year, draft.runner.runnerId);
+    const dedupeKey = photosDedupeKey(year, draft.email);
+    if (!dedupeKey) {
+      skipped += 1;
+      continue;
+    }
     const token = await tokenFor(draft.email);
     const mail = renderPhotosMail({
       year,
       draft,
       site,
+      galleryPhotoCount: loaded.galleryPhotoCount,
       unsubscribeUrl: unsubscribeUrl(site, token),
     });
     const result = await enqueueMail({
-      ...mail,
       to: draft.email,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      attachments: mail.attachments,
       kind: PHOTOS_MAIL_KIND,
       dedupeKey,
     });
@@ -82,29 +99,36 @@ export async function enqueuePhotosMails(year: number): Promise<EnqueuePhotosRes
 }
 
 export type PhotosPreviewSendResult =
-  | { ok: true; status: "sent" | "queued" | "failed"; to: string; scenarioEmail: string }
+  | {
+      ok: true;
+      status: "sent" | "queued" | "failed";
+      to: string;
+      variant: "A" | "B";
+      shared: boolean;
+      runners: number;
+    }
   | {
       ok: false;
       reason: "test_year" | "test_mode" | "no_gallery" | "no_sample" | "invalid_admin_email";
     };
 
+/** Testovací e-mail na adresu přihlášeného admina (ne příjemci), předmět s prefixem [TEST]. */
 export async function enqueuePhotosPreview(input: {
   year: number;
   adminEmail: string;
+  sample: PhotosPreviewSample;
   runnerId?: string;
 }): Promise<PhotosPreviewSendResult> {
   if (photosMailBlockReason(input.year)) return { ok: false, reason: "test_year" };
   if (mailBlockedInTest(PHOTOS_MAIL_KIND) || currentTestContext() != null) {
     return { ok: false, reason: "test_mode" };
   }
-  const adminEmail = input.adminEmail.trim();
-  if (!photosPreviewDedupeKey(input.year, adminEmail, "x")) {
-    return { ok: false, reason: "invalid_admin_email" };
-  }
+  const adminEmail = normalizeEmail(input.adminEmail);
+  if (!adminEmail) return { ok: false, reason: "invalid_admin_email" };
   const loaded = await loadPhotosMailInput(input.year);
-  if (!loaded.hasGallery) return { ok: false, reason: "no_gallery" };
+  if (loaded.galleryPhotoCount === 0) return { ok: false, reason: "no_gallery" };
   const plan = planPhotosMails(loaded);
-  const draft = pickPhotosPreviewDraft(plan.eligible, input.runnerId);
+  const draft = pickPhotosPreviewDraft(plan.eligible, input.sample, input.runnerId);
   if (!draft) return { ok: false, reason: "no_sample" };
   const site = await newsletterOrigin();
   await ensureOptOutTokens([adminEmail]);
@@ -113,53 +137,57 @@ export async function enqueuePhotosPreview(input: {
     year: input.year,
     draft,
     site,
+    galleryPhotoCount: loaded.galleryPhotoCount,
     unsubscribeUrl: unsubscribeUrl(site, token),
     preview: true,
     previewFor: draft.email,
   });
   const status = await sendMail({
-    ...mail,
     to: adminEmail,
+    subject: mail.subject,
+    html: mail.html,
+    text: mail.text,
+    attachments: mail.attachments,
     kind: PHOTOS_MAIL_KIND,
     dedupeKey: photosPreviewDedupeKey(input.year, adminEmail, randomUUID()) ?? undefined,
   });
-  return { ok: true, status, to: adminEmail, scenarioEmail: draft.email };
+  return {
+    ok: true,
+    status,
+    to: adminEmail,
+    variant: draft.variant,
+    shared: draft.shared,
+    runners: draft.runners.length,
+  };
 }
 
 async function loadPhotosMailInput(year: number) {
-  const [official, tags, photoCount, accounts, unsubscribed] = await Promise.all([
-    prisma.result.findMany({
-      where: { year },
-      select: { runnerId: true, runnerName: true },
-    }),
-    prisma.runnerPhoto.findMany({
-      where: { photo: { year, hasImage: true } },
-      select: { runnerId: true, photoId: true },
-    }),
-    prisma.photo.count({ where: { year, hasImage: true } }),
-    prisma.user.findMany({
-      select: { email: true, emailVerified: true, runnerId: true, promotionOptOut: true },
-    }),
-    prisma.newsletterOptOut.findMany({
-      where: { unsubscribedAt: { not: null } },
-      select: { email: true },
-    }),
-  ]);
-
-  const photoCounts = new Map<string, number>();
-  for (const tag of tags) {
-    photoCounts.set(tag.runnerId, (photoCounts.get(tag.runnerId) ?? 0) + 1);
-  }
+  const [results, dnfs, tagRows, galleryPhotoCount, accounts, unsubscribed, authors] =
+    await Promise.all([
+      prisma.result.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
+      prisma.resultDnf.findMany({ where: { year }, select: { runnerId: true, runnerName: true } }),
+      prisma.runnerPhoto.findMany({
+        where: { photo: { year, hasImage: true } },
+        select: {
+          runnerId: true,
+          photoId: true,
+          photo: { select: { authorId: true, locationId: true } },
+        },
+      }),
+      prisma.photo.count({ where: { year, hasImage: true } }),
+      prisma.user.findMany({ select: { email: true, promotionOptOut: true } }),
+      prisma.newsletterOptOut.findMany({
+        where: { unsubscribedAt: { not: null } },
+        select: { email: true },
+      }),
+      prisma.photoAuthor.findMany({ select: { id: true, desc: true } }),
+    ]);
 
   const names = new Map<string, string>();
-  for (const row of official) {
-    if (row.runnerName?.trim()) names.set(row.runnerId, row.runnerName.trim());
+  for (const row of [...results, ...dnfs]) {
+    if (!names.has(row.runnerId)) names.set(row.runnerId, row.runnerName?.trim() ?? "");
   }
-  const runnerIds = new Set<string>([
-    ...official.map((row) => row.runnerId),
-    ...photoCounts.keys(),
-  ]);
-  const missing = [...runnerIds].filter((id) => !names.has(id));
+  const missing = [...names].filter(([, name]) => !name).map(([id]) => id);
   if (missing.length > 0) {
     const extras = await prisma.runner.findMany({
       where: { id: { in: missing } },
@@ -167,23 +195,30 @@ async function loadPhotosMailInput(year: number) {
     });
     for (const row of extras) names.set(row.id, row.name);
   }
-
-  const runners: PhotosMailRunner[] = [...runnerIds].map((runnerId) => ({
+  const participants: PhotosParticipant[] = [...names].map(([runnerId, name]) => ({
     runnerId,
-    name: names.get(runnerId) ?? runnerId,
-    photoCount: photoCounts.get(runnerId) ?? 0,
+    name: name || runnerId,
   }));
 
-  const linkedAccounts: PhotosMailAccount[] = accounts.map((row) => ({
-    email: row.email,
-    emailVerified: row.emailVerified,
+  const lines = await prisma.registrationLine.findMany({
+    where: { year, runnerId: { in: participants.map((row) => row.runnerId) } },
+    select: { runnerId: true, registration: { select: { email: true } } },
+  });
+  const registrations = new Map<string, string | null>(
+    lines.map((line) => [line.runnerId, line.registration.email]),
+  );
+
+  const tags: PhotoTag[] = tagRows.map((row) => ({
     runnerId: row.runnerId,
+    photoId: row.photoId,
+    authorId: row.photo.authorId,
+    locationId: row.photo.locationId,
   }));
 
   const candidateEmails = new Set<string>();
-  for (const account of linkedAccounts) {
-    const email = account.email?.trim().toLowerCase();
-    if (email) candidateEmails.add(email);
+  for (const email of registrations.values()) {
+    const normalized = normalizeEmail(email);
+    if (normalized) candidateEmails.add(normalized);
   }
   const emailList = [...candidateEmails];
   const [promotions, queued] = await Promise.all([
@@ -200,12 +235,11 @@ async function loadPhotosMailInput(year: number) {
             _count: { select: { lines: true } },
           },
         }),
-    loadAlreadyQueuedRunnerIds(
-      year,
-      runners.map((row) => row.runnerId),
-    ),
+    loadAlreadyQueuedEmails(year, emailList),
   ]);
 
+  // Stejné pravidlo „neposílat“ jako newsletter: souhlas na účtu, jinak poslední přihláška
+  // (promotion = N), plus odhlášení z newsletteru jedním kliknutím.
   const optOut = promotionOptOuts(
     accounts.map((row) => ({ email: row.email, promotionOptOut: row.promotionOptOut })),
     promotions.map((row) => ({
@@ -218,32 +252,39 @@ async function loadPhotosMailInput(year: number) {
     })),
   );
   for (const row of unsubscribed) {
-    const email = row.email.trim().toLowerCase();
+    const email = normalizeEmail(row.email);
     if (email) optOut.add(email);
   }
 
   return {
     year,
-    hasGallery: photoCount > 0,
-    runners,
-    accounts: linkedAccounts,
+    galleryPhotoCount,
+    participants,
+    registrations,
+    tags,
+    authorRank: authorRankMap(authors),
     optOutEmails: optOut,
-    alreadyQueuedRunnerIds: queued,
+    alreadyQueuedEmails: queued,
   };
 }
 
-async function loadAlreadyQueuedRunnerIds(year: number, runnerIds: string[]): Promise<string[]> {
-  if (runnerIds.length === 0) return [];
-  const keyToId = new Map(runnerIds.map((id) => [photosDedupeKey(year, id), id]));
+async function loadAlreadyQueuedEmails(year: number, emails: string[]): Promise<string[]> {
+  const keyToEmail = new Map<string, string>();
+  for (const email of emails) {
+    const key = photosDedupeKey(year, email);
+    if (key) keyToEmail.set(key, email);
+  }
+  const keys = [...keyToEmail.keys()];
+  if (keys.length === 0) return [];
   const rows = await prisma.mailQueue.findMany({
-    where: { dedupeKey: { in: [...keyToId.keys()] } },
+    where: { dedupeKey: { in: keys } },
     select: { dedupeKey: true },
   });
   const queued: string[] = [];
   for (const row of rows) {
     if (!row.dedupeKey) continue;
-    const id = keyToId.get(row.dedupeKey);
-    if (id) queued.push(id);
+    const email = keyToEmail.get(row.dedupeKey);
+    if (email) queued.push(email);
   }
   return queued;
 }

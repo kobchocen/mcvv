@@ -8,9 +8,11 @@ import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
 import { loadMyStartInfo } from "@/lib/entries/my-start";
 import { getUnreadCount } from "@/lib/messages/store";
+import { getSiteSettings } from "@/lib/settings/site";
 
 import type { McvvNavbarAccount } from "./navbar-types";
 import { summarizeNavbarRunner } from "./navbar-runner";
+import { navbarStartWindowOpen } from "./navbar-start-window";
 
 /** Data účtu pro `McvvNavbar` (jednou za request). */
 export const loadNavbarAccount = cache(
@@ -64,7 +66,15 @@ export const loadNavbarAccount = cache(
       }),
       loadMyStartInfo(current.year, [user.runnerId], current.startModel),
     ]);
-    const start = starts[user.runnerId];
+    // Karta START jen od zveřejnění startovky do konce dne závodu (Praha); vyhodnocuje se
+    // při každém requestu (menu závisí na session cookies, stránky jsou dynamické).
+    const site = await getSiteSettings();
+    const startWindowOpen = navbarStartWindowOpen({
+      startlistPublished: site.startlistPublished,
+      raceDate: current.raceDate,
+      now: new Date(),
+    });
+    const start = startWindowOpen ? starts[user.runnerId] : undefined;
 
     account.runner = summarizeNavbarRunner(
       user.runnerId,

@@ -38,6 +38,7 @@ const select = {
   subject: true,
   html: true,
   text: true,
+  attachments: true,
   attempts: true,
 } as const;
 

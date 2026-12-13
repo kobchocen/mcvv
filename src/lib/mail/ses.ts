@@ -8,6 +8,8 @@ import { env } from "@/lib/env";
 
 import { mailAllowlist, maskRecipient, recipientAllowed, SKIPPED_PROVIDER_ID } from "./allowlist";
 import { sesConfigured } from "./configured";
+import type { MailAttachment } from "./attachments-core";
+import { buildRawMime } from "./mime";
 import type { SendResult } from "./queue-core";
 import { mailBlockedInTest } from "./test-block";
 
@@ -22,6 +24,8 @@ export type SesMessage = {
   text: string;
   replyTo?: string;
   headers?: Record<string, string>;
+  /** Přílohy a inline obrázky (cid); s nimi jde e-mail jako SES `Raw` (MIME). */
+  attachments?: MailAttachment[];
 };
 
 export type SesClient = {
@@ -99,6 +103,29 @@ export function buildSendEmailInput(message: SesMessage, from: string): SendEmai
   };
 }
 
+/** Jednoduchý e-mail jde jako `Simple`; s přílohami se sestaví MIME a jde jako `Raw`. */
+export async function buildSesSendInput(
+  message: SesMessage,
+  from: string,
+): Promise<SendEmailCommandInput> {
+  if (!message.attachments?.length) return buildSendEmailInput(message, from);
+  const data = await buildRawMime({
+    from,
+    to: message.to,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    replyTo: message.replyTo,
+    headers: message.headers,
+    attachments: message.attachments,
+  });
+  return {
+    FromEmailAddress: from,
+    Destination: { ToAddresses: [message.to] },
+    Content: { Raw: { Data: data } },
+  };
+}
+
 /**
  * Rozliší chybu SES. Throttling / 5xx / síť = opakovat, denní kvóta = počkat do dalšího dne,
  * ostatní 4xx = trvalá chyba. Bez automatického přepnutí na Resend.
@@ -163,7 +190,7 @@ export async function postSesEmail(
   await (options.rateLimit ?? defaultLimiter())();
   try {
     const response = await (options.client ?? defaultClient()).send(
-      new SendEmailCommand(buildSendEmailInput(input, env.MAIL_FROM)),
+      new SendEmailCommand(await buildSesSendInput(input, env.MAIL_FROM)),
     );
     return { ok: true, providerId: response.MessageId ?? null };
   } catch (error) {

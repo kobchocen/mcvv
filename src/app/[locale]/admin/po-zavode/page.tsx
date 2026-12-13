@@ -107,6 +107,13 @@ export default async function AfterRacePage({ params, searchParams }: PageProps)
           >
             {t("christmasEmailsLink")}
           </Link>
+          <Link
+            href={{ pathname: "/admin/po-zavode/emaily/silvestr", query: { rok: String(year) } }}
+            className="ml-3 inline-flex h-10 items-center border border-race-line px-4 font-display text-sm font-semibold text-foreground hover:border-race-accent hover:text-race-accent"
+            data-testid="silvestr-emails"
+          >
+            {t("silvestrEmailsLink")}
+          </Link>
         </p>
 
         <section className="mt-8 border border-race-line/55 bg-race-surface p-5 print:hidden">

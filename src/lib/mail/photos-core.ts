@@ -419,7 +419,6 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
   const galleryUrl = `${site}/${locale}/fotogalerie?year=${year}`;
   const profileUrl = (runnerId: string) =>
     `${site}/${locale}/bezec/${encodeURIComponent(runnerId)}`;
-  const galleryText = `${site}/${locale}/fotogalerie`.replace(/^https?:\/\//, "");
   const gallery = escapeHtml(`${input.galleryPhotoCount}`);
   const subjectBase = photosSubject(draft, year);
   const subject = input.preview ? `[TEST] ${subjectBase}` : subjectBase;
@@ -448,11 +447,13 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
   text.push("Ahoj,", "", introText, "");
 
   const url = profileUrl(runner.runnerId);
-  const urlText = url.replace(/^https?:\/\//, "");
+  const link = (href: string, label: string) =>
+    `<a href="${escapeHtml(href)}" style="${LINK}">${label}</a>`;
   html.push(
-    p(`${escapeHtml(haveSentence(runner))} Najdeš je ve svém profilu běžce:`) +
-      p(`<a href="${escapeHtml(url)}" style="${LINK}">${escapeHtml(urlText)}</a>`, 24) +
-      "</td></tr>",
+    p(
+      `${escapeHtml(haveSentence(runner))} Najdeš ${runner.photoCount === 1 ? "ji" : "je"} ve svém ${link(url, "profilu běžce")}.`,
+      24,
+    ) + "</td></tr>",
   );
   text.push(`${haveSentence(runner)} Najdeš je ve svém profilu běžce:`, url, "");
   html.push(
@@ -470,10 +471,7 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
       p(
         "Když se ti fotky líbí, sdílej je na Instagramu a označ <strong>@velkaveranda</strong> – rádi se podíváme.",
       ) +
-      p(
-        `Celou galerii ${edition}. ročníku najdeš tady: <a href="${escapeHtml(galleryUrl)}" style="${LINK}">${escapeHtml(galleryText)}</a>`,
-        0,
-      ) +
+      p(`Celou galerii ${edition}. ročníku najdeš ${link(galleryUrl, "ve fotogalerii")}.`, 0) +
       "</td></tr>",
   );
   text.push(
@@ -502,16 +500,14 @@ export function renderPhotosMail(input: PhotosMailRenderInput): PhotosMailRender
   text.push("Sportu zdar a lesu zvlášť!", "Tým pořadatelů z K.O.B. Choceň");
 
   // Patička (návrh MCVV media + odhlášení jedním kliknutím)
-  const contactUrl = `${site}/${locale}/kontakt`;
   html.push(
-    `<tr><td style="background:#f0ece4;padding:16px 36px;${FONT}font-size:12px;line-height:1.5;color:#6b7569;">Tento e-mail ti přišel, protože ses zúčastnil/a ${edition}. ročníku Malé ceny Velké Verandy. Pokud už od nás nechceš dostávat e-maily, <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6b7569;">odhlas se jedním kliknutím</a> nebo nám dej vědět přes <a href="${escapeHtml(contactUrl)}" style="color:#6b7569;">kontaktní formulář na mcvv.org</a>.</td></tr>`,
+    `<tr><td style="background:#f0ece4;padding:16px 36px;${FONT}font-size:12px;line-height:1.5;color:#6b7569;">Tento e-mail ti přišel, protože ses zúčastnil/a ${edition}. ročníku Malé ceny Velké Verandy. Pokud už od nás nechceš dostávat e-maily, <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6b7569;">odhlas se jedním kliknutím</a>.</td></tr>`,
   );
   text.push(
     "",
     "--",
     `Tento e-mail ti přišel, protože ses zúčastnil/a ${edition}. ročníku Malé ceny Velké Verandy.`,
     `Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
-    `Nebo nám napiš přes kontaktní formulář: ${contactUrl}`,
     "",
   );
 

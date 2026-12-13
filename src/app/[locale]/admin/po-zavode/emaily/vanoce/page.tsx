@@ -8,6 +8,8 @@ import {
   enqueueChristmasPreviewAction,
 } from "@/lib/admin/christmas-mail-actions";
 import { previewChristmasMails } from "@/lib/mail/christmas";
+import { formatCount, historyText, yearInNumbersText } from "@/lib/mail/christmas-core";
+import { formatRaceTime } from "@/lib/utils";
 import { latestEditionYear } from "@/lib/race/startlist-load";
 import { TEST_SHADOW_YEAR } from "@/lib/testmode/config-core";
 import { Link, type Locale } from "@/i18n/routing";
@@ -36,6 +38,7 @@ const ERRORS: Record<string, string> = {
   no_sample:
     "Tento běžec není mezi příjemci (nemá výsledek v cíli, spárovaný ověřený účet, nebo má příznak „neposílat“).",
   invalid_admin_email: "Váš účet nemá platnou e-mailovou adresu pro náhled.",
+  no_numbers: "Ročník nemá žádné výsledky, čísla do e-mailu nejde spočítat.",
   year: "Neplatný ročník.",
 };
 
@@ -125,6 +128,44 @@ export default async function AdminChristmasMailsPage({ params, searchParams }: 
             hint={`Neposílat: ${t.skippedOptOut}, již ve frontě: ${t.skippedAlreadyQueued}.`}
           />
         </dl>
+
+        {preview.numbers ? (
+          <section
+            className="mt-8 border border-race-line bg-background px-4 py-4"
+            data-testid="christmas-mail-numbers"
+          >
+            <h2 className="font-display text-lg font-semibold text-foreground">
+              Čísla v e-mailu (počítá se z databáze)
+            </h2>
+            <p className="mt-1 text-xs text-race-muted">
+              Stejná logika jako Ročník v číslech a Historické výsledky; nic se nezadává ručně.
+            </p>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+              <CountCard label="Výsledky ročníku" value={formatCount(preview.numbers.results)} />
+              <CountCard label="Nováčci" value={formatCount(preview.numbers.newcomers)} />
+              <CountCard
+                label="Průměrný čas"
+                value={formatRaceTime(preview.numbers.averageSeconds)}
+                hint={
+                  preview.numbers.previousAverageSeconds !== null
+                    ? "Rok předtím: " + formatRaceTime(preview.numbers.previousAverageSeconds)
+                    : undefined
+                }
+              />
+              <CountCard
+                label="Historie: výsledky"
+                value={formatCount(preview.numbers.historyResults)}
+              />
+              <CountCard
+                label="Historie: běžci"
+                value={formatCount(preview.numbers.historyRunners)}
+              />
+              <CountCard label="Historie: ročníky" value={preview.numbers.historyEditions} />
+            </dl>
+            <p className="mt-4 text-sm text-foreground">{yearInNumbersText(preview.numbers)}</p>
+            <p className="mt-2 text-sm text-foreground">{historyText(preview.numbers)}</p>
+          </section>
+        ) : null}
 
         <McvvCampaignMailActions
           year={year}

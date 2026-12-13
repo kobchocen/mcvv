@@ -2,30 +2,141 @@
  * Vánoční e-mail běžcům ročníku (čistá logika bez DB a sítě).
  *
  * Příjemci podle sdíleného pravidla (finisher-recipients-core): běžci v cíli se spárovaným
- * ověřeným účtem, na adresu účtu, jeden e-mail = jeden běžec. Text a čísla jsou z návrhu
- * MCVV media (/workspace/socmed/2026-12-24-vanoce-feature-drop/email/), drží se v CHRISTMAS_COPY,
- * aby šly snadno upravit bez zásahu do logiky.
+ * ověřeným účtem, na adresu účtu, jeden e-mail = jeden běžec. Text je z návrhu MCVV media
+ * (/workspace/socmed/2026-12-24-vanoce-feature-drop/email/), drží se v CHRISTMAS_COPY. Čísla ročníku
+ * a historie se počítají z DB stejnou logikou jako Ročník v číslech a Historické výsledky.
  */
 import { escapeHtml } from "@/lib/mail/layout";
 import type { MailAttachmentRef } from "@/lib/mail/attachments-core";
 import type { MailKind } from "@/lib/mail/queue-core";
+import type { YearNumbers } from "@/lib/stats/year-in-numbers";
+import { formatRaceTime } from "@/lib/utils";
 
 export const CHRISTMAS_MAIL_KIND: MailKind = "other";
 export const CHRISTMAS_DEDUPE_PREFIX = "xmas";
 export const CHRISTMAS_LOGO_ASSET = "images/mail/logo-bile.png";
 
-/** Texty a čísla z podkladů MCVV media (ověřit před odesláním). */
+/** Texty z podkladů MCVV media. Čísla ročníku se NEDRŽÍ tady, počítají se z DB (ChristmasNumbers). */
 export const CHRISTMAS_COPY = {
   subject: "Veselé Vánoce a dárky z Velké Verandy 🎄",
   preheader:
     "Souboj dvou běžců, Ročník v číslech, Historické výsledky a fotky podle klubu a kategorie. Uvidíme se 5. 12. 2027!",
   kicker: "Vánoce 2026 · dárky z Velké Verandy",
-  yearInNumbers:
-    "U každého ročníku v archivu výsledků najdeš jeho shrnutí. 34. ročník měl 315 výsledků a 78 nováčků, průměrný čas byl 25:29, o 58 s rychleji než v roce 2025.",
-  history:
-    "8 121 výsledků ze 34 ročníků (1993–2026) a 2 281 běžců na jedné stránce. Filtruj podle ročníku a věku, hledej běžce nebo klub.",
   nextEdition: { edition: 35, date: "5. 12. 2027", place: "Velká Veranda, Choceň" },
 } as const;
+
+/** Čísla do e-mailu: výsledek logiky Ročníku v číslech a Historických výsledků (viz christmas.ts). */
+export type ChristmasNumbers = {
+  year: number;
+  edition: number;
+  /** Výsledky v cíli ročníku (Ročník v číslech, Účast). */
+  results: number;
+  newcomers: number;
+  averageSeconds: number;
+  previousYear: number | null;
+  previousAverageSeconds: number | null;
+  /** Historické výsledky: všechny výsledky, běžci a ročníky v datech. */
+  historyResults: number;
+  historyRunners: number;
+  historyEditions: number;
+  yearMin: number;
+  yearMax: number;
+};
+
+const NBSP = "\u00a0";
+
+export function formatCount(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+}
+
+function plural(count: number, one: string, few: string, many: string): string {
+  if (count === 1) return one;
+  if (count >= 2 && count <= 4) return few;
+  return many;
+}
+
+/** Spočítá čísla z hotových statistik (YearNumbers ročníku) a řádků Historických výsledků. */
+export function computeChristmasNumbers(
+  year: YearNumbers,
+  history: readonly { runnerId: string; year: number }[],
+): ChristmasNumbers {
+  const runners = new Set<string>();
+  const editions = new Set<number>();
+  for (const row of history) {
+    runners.add(row.runnerId);
+    editions.add(row.year);
+  }
+  const years = [...editions];
+  return {
+    year: year.year,
+    edition: year.edition,
+    results: year.participants.total,
+    newcomers: year.newcomers.total,
+    averageSeconds: year.averageTime.all,
+    previousYear: year.previousYear,
+    previousAverageSeconds: year.averageTime.previous,
+    historyResults: history.length,
+    historyRunners: runners.size,
+    historyEditions: editions.size,
+    yearMin: years.length ? Math.min(...years) : year.year,
+    yearMax: years.length ? Math.max(...years) : year.year,
+  };
+}
+
+export function yearInNumbersText(n: ChristmasNumbers): string {
+  const average = formatRaceTime(n.averageSeconds);
+  let diff = "";
+  if (n.previousAverageSeconds !== null && n.previousYear !== null) {
+    const delta = n.averageSeconds - n.previousAverageSeconds;
+    diff =
+      delta === 0
+        ? ", stejný jako v roce " + n.previousYear
+        : ", o " +
+          formatCount(Math.abs(delta)) +
+          NBSP +
+          "s " +
+          (delta < 0 ? "rychleji" : "pomaleji") +
+          " než v roce " +
+          n.previousYear;
+  }
+  return (
+    "U každého ročníku v archivu výsledků najdeš jeho shrnutí. " +
+    n.edition +
+    ". ročník měl " +
+    formatCount(n.results) +
+    NBSP +
+    plural(n.results, "výsledek", "výsledky", "výsledků") +
+    " a " +
+    formatCount(n.newcomers) +
+    NBSP +
+    plural(n.newcomers, "nováčka", "nováčky", "nováčků") +
+    ", průměrný čas byl " +
+    average +
+    diff +
+    "."
+  );
+}
+
+export function historyText(n: ChristmasNumbers): string {
+  return (
+    formatCount(n.historyResults) +
+    NBSP +
+    plural(n.historyResults, "výsledek", "výsledky", "výsledků") +
+    " z " +
+    n.historyEditions +
+    NBSP +
+    plural(n.historyEditions, "ročníku", "ročníků", "ročníků") +
+    " (" +
+    n.yearMin +
+    "–" +
+    n.yearMax +
+    ") a " +
+    formatCount(n.historyRunners) +
+    NBSP +
+    plural(n.historyRunners, "běžec", "běžci", "běžců") +
+    " na jedné stránce. Filtruj podle ročníku a věku, hledej běžce nebo klub."
+  );
+}
 
 export type ChristmasRival = {
   id: string;
@@ -77,6 +188,7 @@ export function christmasAttachmentRefs(): MailAttachmentRef[] {
 export type ChristmasRenderInput = {
   year: number;
   data: ChristmasMailData;
+  numbers: ChristmasNumbers;
   site: string;
   unsubscribeUrl: string;
   locale?: string;
@@ -106,11 +218,12 @@ export function renderChristmasMail(input: ChristmasRenderInput) {
   const { data, year } = input;
   const edition = year - 1992;
   const c = CHRISTMAS_COPY;
+  const yearText = yearInNumbersText(input.numbers);
+  const historyBlock = historyText(input.numbers);
   const profileUrl = `${site}/${locale}/bezec/${encodeURIComponent(data.runnerId)}`;
   const resultsUrl = `${site}/${locale}/results?year=${year}`;
   const historyUrl = `${site}/${locale}/statistiky/historie`;
   const galleryUrl = `${site}/${locale}/fotogalerie?year=${year}`;
-  const contactUrl = `${site}/${locale}/kontakt`;
   const subject = input.preview ? `[TEST] ${c.subject}` : c.subject;
   const text: string[] = [];
   let previewRow = "";
@@ -120,7 +233,7 @@ export function renderChristmasMail(input: ChristmasRenderInput) {
     text.push(note, "");
   }
 
-  const intro = `přejeme ti klidné a veselé Vánoce! Díky za tvůj letošní start na ${edition}. ročníku Malé ceny Velké Verandy. Pod stromeček ti posíláme dárky: novinky na mcvv.org, se kterými si můžeš projít svoje výsledky, soupeře i fotky.`;
+  const intro = `přejeme ti klidné a veselé Vánoce! Díky za tvůj letošní start na ${edition}. ročníku Malé ceny Velké Verandy. Pod stromeček ti posíláme dárky: novinky na webu závodu, se kterými si můžeš projít svoje výsledky, soupeře i fotky.`;
   const rows: string[] = [];
   rows.push(
     `<tr><td style="padding:36px 36px 8px;"><p style="margin:0 0 10px;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#fb5d1e;font-weight:bold;">${escapeHtml(c.kicker)}</p><h1 style="margin:0 0 20px;font-size:34px;line-height:1.15;color:#07210e;">Veselé Vánoce!</h1><p style="${P}">Ahoj,</p><p style="${P}">${escapeHtml(intro)}</p></td></tr>`,
@@ -150,19 +263,19 @@ export function renderChristmasMail(input: ChristmasRenderInput) {
     gift(
       "🎁 Dárek 2",
       "Ročník v číslech",
-      `<p style="${P16}">${escapeHtml(c.yearInNumbers)}</p><p style="margin:0;font-size:16px;"><a href="${escapeHtml(resultsUrl)}" style="${LINK}">Archiv výsledků ${year} →</a></p>`,
+      `<p style="${P16}">${escapeHtml(yearText)}</p><p style="margin:0;font-size:16px;"><a href="${escapeHtml(resultsUrl)}" style="${LINK}">Archiv výsledků ${year} →</a></p>`,
     ),
   );
-  text.push("🎁 DÁREK 2 · ROČNÍK V ČÍSLECH", c.yearInNumbers, resultsUrl, "");
+  text.push("🎁 DÁREK 2 · ROČNÍK V ČÍSLECH", yearText, resultsUrl, "");
 
   rows.push(
     gift(
       "🎁 Dárek 3",
       "Historické výsledky",
-      `<p style="${P16}">${escapeHtml(c.history)}</p><p style="margin:0;font-size:16px;"><a href="${escapeHtml(historyUrl)}" style="${LINK}">Historické výsledky →</a></p>`,
+      `<p style="${P16}">${escapeHtml(historyBlock)}</p><p style="margin:0;font-size:16px;"><a href="${escapeHtml(historyUrl)}" style="${LINK}">Historické výsledky →</a></p>`,
     ),
   );
-  text.push("🎁 DÁREK 3 · HISTORICKÉ VÝSLEDKY", c.history, historyUrl, "");
+  text.push("🎁 DÁREK 3 · HISTORICKÉ VÝSLEDKY", historyBlock, historyUrl, "");
 
   const photosIntro =
     "V galerii si teď vyfiltruješ fotky svého klubu nebo kategorie a fotky klubu najdeš i na jeho profilu. Svoje fotky máš jako dřív ve svém profilu běžce.";
@@ -180,7 +293,7 @@ export function renderChristmasMail(input: ChristmasRenderInput) {
 
   const next = c.nextEdition;
   rows.push(
-    `<tr><td style="padding:28px 36px 32px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#07210e;border-radius:14px;"><tr><td align="center" style="padding:26px 20px;${FONT}"><p style="margin:0 0 6px;font-size:26px;font-weight:bold;color:#ffffff;">Uvidíme se na ${next.edition}. ročníku!</p><p style="margin:0 0 16px;font-size:17px;line-height:1.5;color:#eef4ee;">Neděle ${escapeHtml(next.date)}<br>${escapeHtml(next.place)}</p><a href="${escapeHtml(site)}/" style="display:inline-block;padding:12px 28px;border-radius:28px;background:#fb5d1e;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">mcvv.org</a></td></tr></table></td></tr>`,
+    `<tr><td style="padding:28px 36px 32px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#07210e;border-radius:14px;"><tr><td align="center" style="padding:26px 20px;${FONT}"><p style="margin:0 0 6px;font-size:26px;font-weight:bold;color:#ffffff;">Uvidíme se na ${next.edition}. ročníku!</p><p style="margin:0 0 16px;font-size:17px;line-height:1.5;color:#eef4ee;">Neděle ${escapeHtml(next.date)}<br>${escapeHtml(next.place)}</p><a href="${escapeHtml(site)}/" style="display:inline-block;padding:12px 28px;border-radius:28px;background:#fb5d1e;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">Přejít na web závodu</a></td></tr></table></td></tr>`,
   );
   text.push(
     `UVIDÍME SE NA ${next.edition}. ROČNÍKU!`,
@@ -191,7 +304,7 @@ export function renderChristmasMail(input: ChristmasRenderInput) {
   );
 
   rows.push(
-    `<tr><td align="center" style="padding:0 36px 26px;"><p style="margin:0 0 12px;font-size:15px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#07210e;">Čtyři kopce. Čtyři seběhy. Žádné výmluvy.</p><p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#07210e;">Sportu zdar a lesu zvlášť!<br>Tým pořadatelů z K.O.B. Choceň<br><a href="${escapeHtml(site)}/" style="color:#07210e;">mcvv.org</a></p><p style="margin:0;font-size:12px;line-height:1.5;color:#5d6f60;">Tento e-mail ti přišel, protože ses zúčastnil/a ${edition}. ročníku Malé ceny Velké Verandy. Pokud už od nás nechceš dostávat e-maily, <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#5d6f60;">odhlas se jedním kliknutím</a> nebo nám napiš přes <a href="${escapeHtml(contactUrl)}" style="color:#5d6f60;">kontaktní formulář</a>.</p></td></tr>`,
+    `<tr><td align="center" style="padding:0 36px 26px;"><p style="margin:0 0 12px;font-size:15px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#07210e;">Čtyři kopce. Čtyři seběhy. Žádné výmluvy.</p><p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#07210e;">Sportu zdar a lesu zvlášť!<br>Tým pořadatelů z K.O.B. Choceň<br><a href="${escapeHtml(site)}/" style="color:#07210e;">Web Malé ceny Velké Verandy</a></p><p style="margin:0;font-size:12px;line-height:1.5;color:#5d6f60;">Tento e-mail ti přišel, protože ses zúčastnil/a ${edition}. ročníku Malé ceny Velké Verandy. Pokud už od nás nechceš dostávat e-maily, <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#5d6f60;">odhlas se jedním kliknutím</a>.</p></td></tr>`,
   );
   text.push(
     "Čtyři kopce. Čtyři seběhy. Žádné výmluvy.",
@@ -202,7 +315,6 @@ export function renderChristmasMail(input: ChristmasRenderInput) {
     "--",
     `Tento e-mail ti přišel, protože ses zúčastnil/a ${edition}. ročníku Malé ceny Velké Verandy.`,
     `Odhlásit e-maily jedním kliknutím: ${input.unsubscribeUrl}`,
-    `Nebo nám napiš přes kontaktní formulář: ${contactUrl}`,
     "",
   );
 

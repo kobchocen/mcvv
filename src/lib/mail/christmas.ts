@@ -7,11 +7,16 @@ import { mailBlockedInTest } from "@/lib/mail/test-block";
 import { normalizeEmail, unsubscribeUrl } from "@/lib/newsletter/core";
 import { newsletterOrigin } from "@/lib/newsletter/origin";
 import { ensureOptOutTokens, tokenFor } from "@/lib/newsletter/store";
+import { getHistoryDataset } from "@/lib/stats/history-query";
+import { yearNumbersOf } from "@/lib/stats/year-in-numbers";
+import { getYearInNumbers } from "@/lib/stats/year-in-numbers-query";
 import { isShadowYear } from "@/lib/testmode/config-core";
 import { currentTestContext } from "@/lib/testmode/context";
 
 import {
   CHRISTMAS_DEDUPE_PREFIX,
+  computeChristmasNumbers,
+  type ChristmasNumbers,
   CHRISTMAS_MAIL_KIND,
   renderChristmasMail,
   type ChristmasMailData,
@@ -31,16 +36,39 @@ export type CampaignMailPreview = FinisherRecipientPlan & {
 };
 
 export type CampaignEnqueueResult =
-  { ok: true; created: number; skipped: number } | { ok: false; reason: "test_year" | "test_mode" };
+  | { ok: true; created: number; skipped: number }
+  | { ok: false; reason: "test_year" | "test_mode" | "no_numbers" };
 
 export type CampaignPreviewResult =
   | { ok: true; status: "sent" | "queued" | "failed"; to: string; runnerId: string }
-  | { ok: false; reason: "test_year" | "test_mode" | "no_sample" | "invalid_admin_email" };
+  | {
+      ok: false;
+      reason: "test_year" | "test_mode" | "no_sample" | "invalid_admin_email" | "no_numbers";
+    };
 
-export async function previewChristmasMails(year: number): Promise<CampaignMailPreview> {
-  const plan = await loadFinisherRecipients(year, CHRISTMAS_DEDUPE_PREFIX);
+/**
+ * Čísla ročníku a historie z DB: stejné zdroje jako stránky Ročník v číslech (getYearInNumbers,
+ * yearNumbersOf) a Historické výsledky (getHistoryDataset). Nic se nedrží natvrdo.
+ */
+export async function loadChristmasNumbers(year: number): Promise<ChristmasNumbers | null> {
+  const [all, history] = await Promise.all([getYearInNumbers(), getHistoryDataset()]);
+  const yearNumbers = yearNumbersOf(all, year);
+  return yearNumbers ? computeChristmasNumbers(yearNumbers, history.rows) : null;
+}
+
+export type ChristmasMailPreview = CampaignMailPreview & {
+  /** Čísla ročníku a historie spočítaná z DB (null = ročník nemá výsledky). */
+  numbers: ChristmasNumbers | null;
+};
+
+export async function previewChristmasMails(year: number): Promise<ChristmasMailPreview> {
+  const [plan, numbers] = await Promise.all([
+    loadFinisherRecipients(year, CHRISTMAS_DEDUPE_PREFIX),
+    loadChristmasNumbers(year),
+  ]);
   return {
     ...plan,
+    numbers,
     blocked: isShadowYear(year),
     mailBlockedInTest: currentTestContext() != null,
   };
@@ -101,6 +129,8 @@ export async function enqueueChristmasMails(year: number): Promise<CampaignEnque
   if (mailBlockedInTest(CHRISTMAS_MAIL_KIND) || currentTestContext() != null) {
     return { ok: false, reason: "test_mode" };
   }
+  const numbers = await loadChristmasNumbers(year);
+  if (!numbers) return { ok: false, reason: "no_numbers" };
   const plan = await loadFinisherRecipients(year, CHRISTMAS_DEDUPE_PREFIX);
   const data = await loadChristmasData(plan.toSend);
   const site = await newsletterOrigin();
@@ -117,6 +147,7 @@ export async function enqueueChristmasMails(year: number): Promise<CampaignEnque
     const mail = renderChristmasMail({
       year,
       data: runnerData,
+      numbers,
       site,
       unsubscribeUrl: unsubscribeUrl(site, await tokenFor(recipient.email)),
     });
@@ -144,6 +175,8 @@ export async function enqueueChristmasPreview(input: {
   }
   const adminEmail = normalizeEmail(input.adminEmail);
   if (!adminEmail) return { ok: false, reason: "invalid_admin_email" };
+  const numbers = await loadChristmasNumbers(input.year);
+  if (!numbers) return { ok: false, reason: "no_numbers" };
   const plan = await loadFinisherRecipients(input.year, CHRISTMAS_DEDUPE_PREFIX);
   const recipient = pickPreviewRecipient(plan.eligible, input.runnerId);
   if (!recipient) return { ok: false, reason: "no_sample" };
@@ -153,6 +186,7 @@ export async function enqueueChristmasPreview(input: {
   const mail = renderChristmasMail({
     year: input.year,
     data,
+    numbers,
     site,
     unsubscribeUrl: unsubscribeUrl(site, await tokenFor(adminEmail)),
     preview: true,

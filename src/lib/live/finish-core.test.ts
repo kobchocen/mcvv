@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   checkStamp,
   finishBatchSchema,
+  finishWindowStart,
   markKept,
   netTime,
   parseFinishClock,
@@ -360,5 +361,41 @@ test("finishBatchSchema accepts the Čísla queue operations and validates them"
   assert.equal(
     finishBatchSchema.safeParse({ ops: [{ kind: "duplicate-punch", id }] }).success,
     false,
+  );
+});
+
+test("finishWindowStart: cílové okno začíná 10 min před nejdřívější nulou (pořadatelé)", () => {
+  const SHIFT = -9000; // nula pořadatelů 7:45, nula ročníku 10:15
+  const at = (h: number, m: number) => Date.UTC(2026, 11, 6, h - 1, m, 0); // Europe/Prague = UTC+1
+  const org = { zero: new Date(ZERO), organizerShiftSeconds: SHIFT };
+  const orgStart = finishWindowStart(org).getTime();
+  assert.equal(orgStart, at(7, 35));
+
+  // klik pořadatele v 8:20 i jeho opsané číslo jsou v okně → spárují se
+  const punchAt = at(8, 20);
+  assert.ok(punchAt >= orgStart);
+  const startOfOrg = (b: number) =>
+    b >= 1 && b <= 40 ? ZERO + SHIFT * 1000 + 15_000 * (b - 1) : startOf(b);
+  const pairs = pairFinish([punch(punchAt)], [bib(3, punchAt)], startOfOrg);
+  assert.equal(pairs.length, 1);
+  assert.equal(pairs[0].bib!.bib, 3);
+  assert.deepEqual(pairs[0].issues, []);
+  // číslo 3 startuje 7:45:30 → čas 34:30
+  assert.equal(pairs[0].time, 34 * 60 + 30);
+
+  // dřív než nejdřívější nula − 10 min: mimo okno (ignoruje se)
+  assert.ok(at(7, 34) < orgStart);
+  assert.ok(at(7, 35) >= orgStart);
+
+  // hlavní závod beze změny: bez posunu pořadatelů okno od 10:05
+  assert.equal(
+    finishWindowStart({ zero: new Date(ZERO), organizerShiftSeconds: 0 }).getTime(),
+    at(10, 5),
+  );
+  assert.equal(finishWindowStart({ zero: new Date(ZERO) }).getTime(), at(10, 5));
+  // kladný posun okno neposouvá později
+  assert.equal(
+    finishWindowStart({ zero: new Date(ZERO), organizerShiftSeconds: 600 }).getTime(),
+    at(10, 5),
   );
 });

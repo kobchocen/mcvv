@@ -2811,6 +2811,31 @@
       "dnf-unknown": "The bib is not on the start list – cannot mark DNF.",
       "dnf-missing": "The bib is not marked DNF."
     },
+    "quick": {
+      "title": "Quick finish entry",
+      "intro": "Bib, Enter, clock time from the paper sheet (h:mm:ss, dots work too), Enter. The time is converted using that bib's start. The entry overwrites the stored finish time (logged with the note \"papír\") and can be reverted with Undo.",
+      "bibLabel": "Bib",
+      "clockLabel": "Finish clock time (h:mm:ss)",
+      "clockPlaceholder": "10:42:17",
+      "save": "Save",
+      "saved": "Saved: {bib} – {time}",
+      "historyTitle": "Latest entries from this panel",
+      "undo": "Undo",
+      "undone": "reverted",
+      "overwrote": "overwritten (was {previous})",
+      "unchanged": "unchanged – time was already stored",
+      "unknownBib": "bib is not in the start list",
+      "orderProblem": "times are out of order",
+      "notFound": "–",
+      "errors": {
+        "bib": "Invalid bib number (1–999).",
+        "time": "Bib {bib}: invalid time. Enter the clock time after that bib's start, e.g. 10:42:17.",
+        "year": "The current edition changed in the meantime – reload the page.",
+        "changed": "Bib {bib}: the time changed in the meantime, check it in the table below.",
+        "missing": "Bib {bib}: the time no longer exists.",
+        "generic": "Bib {bib}: saving failed, please try again."
+      }
+    },
     "clearDone": "Deleted: {splits} splits, {entries} journal entries, {finish} finish station records.",
     "clearTitle": "Clear edition splits",
     "clearIntro": "After a dry run, deletes the splits (mcvv_split) and their journal including conflicts. When the selection includes the finish and the source is “all”, it also deletes the finish station records (stopwatch taps and entered bibs). A snapshot of everything deleted is stored in the audit log. Results (mcvv_time), records and the start list are not touched.",

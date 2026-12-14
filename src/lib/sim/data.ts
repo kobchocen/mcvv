@@ -8,7 +8,9 @@ import {
 } from "@/lib/live/race-context";
 import { loadRecordBaselines } from "@/lib/live/records-live";
 import { durationFromSetting } from "@/lib/live/splits-screen-core";
-import { FINISH_SPLIT } from "@/lib/live/stations";
+import { FINISH_SPLIT, type Station } from "@/lib/live/stations";
+import { loadPointRatios } from "@/lib/live/virtual-splits";
+import { isLegacyYear, LEGACY_POSITIONS } from "@/lib/live/virtual-splits-core";
 import { raceStartFor } from "@/lib/race/phase";
 import { yearStartEntries } from "@/lib/race/roster";
 import { organizerShiftSeconds, startModelFromEdition } from "@/lib/race/start-time";
@@ -23,6 +25,14 @@ import { SIM_MAX_YEAR, SIM_MIN_YEAR } from "./token-core";
  * jakýkoli zápis). Ročník = startovka (`yearStartEntries`: od 2026 přihlášky, starší archiv
  * `mcvv_start`), všechny mezičasy a cíle, záznamy Startu a DNF, model startu ročníku.
  */
+
+/** Mezičasy legacy ročníků (do 2025) – kódy a polohy jako u virtuálních mezičasů. */
+const LEGACY_STATIONS: Station[] = Object.entries(LEGACY_POSITIONS).map(([code, position]) => ({
+  code,
+  label: (position / 10).toLocaleString("cs-CZ") + " km",
+  position,
+  public: true,
+}));
 
 /** Ročníky s aspoň jedním cílovým časem, od nejnovějšího (stínový ročník testu ne). */
 export async function simAvailableYears(): Promise<number[]> {
@@ -75,7 +85,17 @@ export async function loadSimRaw(year: number): Promise<SimRaw | null> {
         }),
       ]);
     if (!splits.some((s) => s.split === FINISH_SPLIT && s.time >= 0)) return null;
-    const baselines = await loadRecordBaselines(year);
+    // Legacy ročníky (jen kódy 1, 3): 1 = 1,3 km, 3 = 2,7 km; novější podle nastavení stanovišť.
+    const codes = new Set(splits.map((s) => s.split));
+    const stations = simStations(
+      isLegacyYear(codes) ? LEGACY_STATIONS : configured,
+      splits,
+      publicMax,
+    );
+    const [baselines, ratios] = await Promise.all([
+      loadRecordBaselines(year),
+      loadPointRatios(stations.public, year),
+    ]);
     const setting = (key: string) => settings.find((row) => row.key === key)?.text;
     return {
       year,
@@ -94,7 +114,8 @@ export async function loadSimRaw(year: number): Promise<SimRaw | null> {
       splits,
       startChecks: startChecks.map((s) => ({ bib: s.bib, at: s.createdAt.getTime() })),
       dnf: dnf.map((d) => ({ bib: d.bib, at: d.createdAt.getTime() })),
-      stations: simStations(configured, splits, publicMax),
+      stations,
+      ratios: ratios.map((r) => r?.ratio ?? null),
       baselines,
       dnsGraceS: durationFromSetting(setting(LIVE_DNS_GRACE_KEY), DEFAULT_DNS_GRACE_S),
       dnsGraceFallbackS: durationFromSetting(

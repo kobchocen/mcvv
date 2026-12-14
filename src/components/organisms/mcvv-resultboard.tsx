@@ -53,6 +53,8 @@ import {
   type PointKey,
 } from "@/lib/live/speaker-core";
 
+import { simApiUrl, type SimClient } from "@/lib/sim/client-core";
+
 import s from "./mcvv-resultboard.module.css";
 
 type Props = Readonly<{
@@ -67,6 +69,11 @@ type Props = Readonly<{
    * `/api/live/resultboard/test`; jediný znak testu je podbarvený nadpis.
    */
   test: boolean;
+  /**
+   * Zpětná simulace (ověřeno na serveru, jen admin): data z `/api/sim/*` s tokenem, virtuální
+   * hodiny simulovaného dne; nadpis podbarvený jako u testu (pruh dodá `McvvSimFrame`).
+   */
+  sim?: SimClient;
   /** QR kód na `/vysledky/online` (SVG vygenerované na serveru) a text pod ním. */
   qrSvg: string;
   qrLabel: string;
@@ -90,11 +97,13 @@ export function McvvResultboard(props: Props) {
     updatedMs,
     stale,
   } = useLiveSnapshot<OnlineWire>(
-    "/api/live/resultboard/test",
+    props.sim ? simApiUrl("online", props.sim.token) : "/api/live/resultboard/test",
     props.initial,
     props.initialEtag,
     props.serverNowMs,
+    props.sim,
   );
+  const marked = props.test || props.sim !== undefined;
   const info = useResultboardInfo(props.initialInfo, props.initialInfoEtag);
   const { config } = info;
   const data = useMemo(() => decodeOnline(wire), [wire]);
@@ -170,10 +179,7 @@ export function McvvResultboard(props: Props) {
             <span>{RACE_WORDMARK_BOTTOM}</span>
           </div>
         </Link>
-        <div
-          className={cx(s.title, props.test && s.testTitle)}
-          data-preview={props.test || undefined}
-        >
+        <div className={cx(s.title, marked && s.testTitle)} data-preview={marked || undefined}>
           {t("title")}
           <small>{t("subtitle")}</small>
         </div>

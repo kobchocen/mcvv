@@ -54,6 +54,7 @@ function raw(overrides: Partial<SimRaw> = {}, publicMax = 3): SimRaw {
     startChecks: [],
     dnf: [],
     stations: simStations(CONFIGURED, SPLITS, publicMax),
+    ratios: [],
     baselines: new Map(),
     dnsGraceS: 300,
     dnsGraceFallbackS: 1800,
@@ -177,6 +178,23 @@ describe("snímky simulace ve virtuálním čase", () => {
     assert.equal(runner(buildSimOnline(p, Z + 605).runners, 641).started, false);
     assert.equal(buildSimOnline(p, Z + 1499).dnf, undefined);
     assert.deepEqual(buildSimOnline(p, Z + 1500).dnf, [641]);
+  });
+
+  it("virtuální mezičasy pro řazení (doběhlý bez mezičasu) až s cílem – jako živě", () => {
+    const p = prepareSim(
+      raw({
+        splits: [...SPLITS, { bib: 601, split: "9", time: 1500 }],
+        ratios: [0.3, 0.45, 0.6],
+      }),
+    );
+    const before = runner(buildSimSpeaker(p, Z - 9000 + 1499).runners, 601);
+    assert.equal(before.vm1, undefined);
+    const after = runner(buildSimSpeaker(p, Z - 9000 + 1500).runners, 601);
+    assert.deepEqual([after.m1, after.vm1, after.vm2, after.vm3], [null, 450, 675, 900]);
+    // kdo mezičas má, virtuální nedostane
+    assert.equal(runner(buildSimSpeaker(p, Z).runners, 1).vm1, undefined);
+    const online = buildSimOnline(p, Z);
+    assert.equal(runner(online.runners, 601).vm1, 450);
   });
 
   it("klientovi neodchází id běžce", () => {

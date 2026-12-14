@@ -2601,6 +2601,31 @@
       "dnf-unknown": "Číslo není ve startovce – DNF nejde označit.",
       "dnf-missing": "Číslo nemá označení DNF."
     },
+    "quick": {
+      "title": "Rychlý zápis cíle",
+      "intro": "Číslo, Enter, denní čas z papíru (h:mm:ss, jde i s tečkami), Enter. Čas se přepočítá podle startu daného čísla. Zápis přepíše uložený čas v cíli (v deníku s poznámkou „papír“) a jde vrátit tlačítkem Zpět.",
+      "bibLabel": "Číslo",
+      "clockLabel": "Čas v cíli (h:mm:ss)",
+      "clockPlaceholder": "10:42:17",
+      "save": "Uložit",
+      "saved": "Uloženo: {bib} – {time}",
+      "historyTitle": "Posledních zápisů z tohoto panelu",
+      "undo": "Zpět",
+      "undone": "vráceno",
+      "overwrote": "přepsáno (bylo {previous})",
+      "unchanged": "beze změny – čas už byl uložený",
+      "unknownBib": "číslo není ve startovce",
+      "orderProblem": "časy nejdou po sobě",
+      "notFound": "–",
+      "errors": {
+        "bib": "Neplatné startovní číslo (1–999).",
+        "time": "Číslo {bib}: neplatný čas. Zadejte denní čas po startu čísla, např. 10:42:17.",
+        "year": "Mezitím se změnil aktuální ročník – načtěte stránku znovu.",
+        "changed": "Číslo {bib}: čas se mezitím změnil, zkontrolujte ho v tabulce níže.",
+        "missing": "Číslo {bib}: čas už neexistuje.",
+        "generic": "Číslo {bib}: zápis se nepodařil, zkuste to znovu."
+      }
+    },
     "clearDone": "Smazáno mezičasů: {splits}, záznamů deníku: {entries}, záznamů stanic v cíli: {finish}.",
     "clearTitle": "Vyčistit mezičasy ročníku",
     "clearIntro": "Po zkoušce nanečisto smaže mezičasy (mcvv_split) i jejich deník včetně konfliktů. Když výběr obsahuje cíl a zdroj je „vše“, smaže i záznamy stanic v cíli (kliky stopek a zapsaná čísla). Do auditu se uloží snímek všeho smazaného. Výsledky (mcvv_time), rekordy ani startovka se nemění.",

@@ -343,7 +343,7 @@ export function McvvFinishLivePrint({
       aria-label={t("livePrintTitle")}
       className={`flex flex-col gap-2 ${desktop ? "w-72 shrink-0 text-sm" : "text-xs"}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-md:gap-1.5">
         <button
           type="button"
           role="switch"
@@ -375,7 +375,7 @@ export function McvvFinishLivePrint({
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          className="h-9 whitespace-nowrap px-2 text-race-muted underline"
+          className="h-9 whitespace-nowrap px-2 text-race-muted underline max-md:px-1"
         >
           {t("livePrintSettings")}
         </button>

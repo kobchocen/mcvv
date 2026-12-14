@@ -4993,5 +4993,19 @@
     "banner": "A new version of the app has been deployed — the page will reload once the queue is sent",
     "bannerStuck": "A new version of the app has been deployed — please reload, the browser is still holding the old one",
     "reloadNow": "Reload now"
+  },
+  "Simulation": {
+    "eyebrow": "Race simulation",
+    "banner": "Simulation – {year} race",
+    "speed": "{speed}×",
+    "clock": "simulated time {time}",
+    "remaining": "ends in {left}",
+    "back": "Back to simulation",
+    "endedTitle": "Simulation finished",
+    "endedText": "The simulation of the {year} race has finished – it ended 5 minutes after the last runner finished. Start a new one on the Simulation page in race admin.",
+    "invalidTitle": "Simulation link is not valid",
+    "invalidText": "The link is invalid or damaged. Start the simulation again on the Simulation page in race admin.",
+    "forbiddenTitle": "Simulation is for administrators only",
+    "forbiddenText": "Screens in the simulation are visible to race administrators only. Sign in with an account that can run the simulation."
   }
 }

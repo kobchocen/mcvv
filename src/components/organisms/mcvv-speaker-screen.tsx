@@ -45,6 +45,7 @@ import {
   type SpeakerSnapshot,
 } from "@/lib/live/speaker-core";
 import type { SpeakerSoundFrame } from "@/lib/live/speaker-events";
+import { simApiUrl, type SimClient } from "@/lib/sim/client-core";
 
 import s from "./mcvv-speaker-screen.module.css";
 
@@ -61,6 +62,11 @@ type Props = Readonly<{
    * `/api/live/speaker`; jediný znak testu je podbarvený nadpis, bez pruhu navíc.
    */
   preview?: boolean;
+  /**
+   * Zpětná simulace (ověřeno na serveru, jen admin): data z `/api/sim/*` s tokenem, virtuální
+   * hodiny simulovaného dne; nadpis podbarvený jako u testu (pruh dodá `McvvSimFrame`).
+   */
+  sim?: SimClient;
 }>;
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
@@ -78,15 +84,17 @@ export function McvvSpeakerScreen({
   initialInfo,
   initialInfoEtag,
   preview = false,
+  sim,
 }: Props) {
   const t = useTranslations("Speaker");
   const { snapshot, nowMs, updatedMs, stale } = useLiveSnapshot(
-    "/api/live/speaker",
+    sim ? simApiUrl("speaker", sim.token) : "/api/live/speaker",
     initial,
     initialEtag,
     serverNowMs,
+    sim,
   );
-  const testMode = preview || snapshot.test;
+  const testMode = preview || snapshot.test || sim !== undefined;
   const { config } = useResultboardInfo(initialInfo, initialInfoEtag);
   const leaderPoints = config.leader.points;
   const alerts = useLeaderAlerts({

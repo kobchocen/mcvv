@@ -33,9 +33,25 @@ function walk(dir: string): string[] {
 
 const SIM_DIR = "src/lib/sim";
 const SIM_IMPORT = /from\s+["'](?:@\/lib\/sim(?:\/[^"']*)?)["']/;
+const SIM_IMPORTS = /from\s+["']@\/lib\/sim\/([\w-]+)["']/g;
 
-/** Kdo smí simulaci importovat (jen brána DB a blok pošty; obrazovky přibydou v dalším PR). */
-const ALLOWED_IMPORTERS = new Set(["src/lib/db/client.ts", "src/lib/mail/test-block.ts"]);
+/**
+ * Kdo smí simulaci importovat a co z ní. Sdílené obrazovky (i na veřejné stránce) smí jen
+ * `client-core` (adresy a hodiny, žádná data); data simulace jen stránky a API simulace.
+ */
+const ALLOWED_IMPORTERS = new Map<string, string[]>([
+  ["src/lib/db/client.ts", ["context", "gate-core"]],
+  ["src/lib/mail/test-block.ts", ["context"]],
+  ["src/components/organisms/mcvv-speaker-screen.tsx", ["client-core"]],
+  ["src/components/organisms/mcvv-resultboard.tsx", ["client-core"]],
+  ["src/components/organisms/mcvv-online-results.tsx", ["client-core"]],
+  ["src/components/organisms/mcvv-sim-frame.tsx", ["client-core", "token-core"]],
+  ["src/components/templates/mcvv-sim-online-results-page.tsx", ["client-core", "page", "start"]],
+  ["src/app/[locale]/mezicasy/speaker/page.tsx", ["page", "start"]],
+  ["src/app/[locale]/resultboard/[tv]/page.tsx", ["page", "start"]],
+  ["src/app/api/sim/speaker/route.ts", ["response"]],
+  ["src/app/api/sim/results/route.ts", ["response"]],
+]);
 
 /** Veřejné výstupy – nikdy nesmí sáhnout na simulaci. */
 const PUBLIC_MODULES = [
@@ -55,7 +71,11 @@ describe("simulace – nic veřejně (statický hlídač importů)", () => {
       .filter((path) => !path.startsWith(SIM_DIR + "/"))
       .filter((path) => SIM_IMPORT.test(read(path)));
     for (const path of importers) {
-      assert.ok(ALLOWED_IMPORTERS.has(path), path + " importuje simulaci a není na seznamu");
+      const allowed = ALLOWED_IMPORTERS.get(path);
+      assert.ok(allowed, path + " importuje simulaci a není na seznamu");
+      for (const [, mod] of read(path).matchAll(SIM_IMPORTS)) {
+        assert.ok(allowed.includes(mod), path + " smí ze simulace jen " + allowed.join(", "));
+      }
     }
   });
 

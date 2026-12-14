@@ -22,6 +22,7 @@ import type {
 } from "@/lib/live/speaker-core";
 import { startInstant } from "@/lib/live/start-time";
 import { FINISH_SPLIT, type Station } from "@/lib/live/stations";
+import { attachVirtualSplits } from "@/lib/live/virtual-splits-core";
 
 import type { SimStations } from "./stations-core";
 import { SIM_TAIL_S } from "./token-core";
@@ -54,6 +55,11 @@ export type SimRaw = {
   /** DNF (okamžik označení, epoch ms). */
   dnf: { bib: number; at: number }[];
   stations: SimStations;
+  /**
+   * Poměry mezičas/cíl veřejných bodů (M1–M3) pro virtuální mezičasy řazení – stejné jako
+   * živé výstupy (#588); null = bez poměru.
+   */
+  ratios: (number | null)[];
   baselines: RecordBaselines;
   dnsGraceS: number;
   dnsGraceFallbackS: number;
@@ -124,7 +130,7 @@ type Base = { runner: SimRunner; row: SpeakerRunner };
 function baseRows(prep: SimPrepared, nowS: number): Base[] {
   const pub: readonly Station[] = prep.raw.stations.public;
   const hasM3 = pub.length >= 3;
-  return prep.runners.map((runner) => ({
+  const plain = prep.runners.map((runner) => ({
     runner,
     row: {
       bib: runner.bib,
@@ -135,8 +141,14 @@ function baseRows(prep: SimPrepared, nowS: number): Base[] {
       m2: timeAt(runner, pub[1]?.code, nowS),
       ...(hasM3 ? { m3: timeAt(runner, pub[2]?.code, nowS) } : {}),
       fin: timeAt(runner, FINISH_SPLIT, nowS),
-    },
+    } as SpeakerRunner,
   }));
+  // Virtuální mezičasy jen pro řazení (doběhlí bez mezičasu, typicky pořadatelé) – jako živě.
+  const rows = attachVirtualSplits(
+    plain.map((p) => p.row),
+    prep.raw.ratios,
+  );
+  return plain.map((p, i) => ({ runner: p.runner, row: rows[i] }));
 }
 
 function shared(prep: SimPrepared, rows: Base[]) {

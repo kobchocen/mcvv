@@ -4993,5 +4993,19 @@
     "banner": "Je nasazená nová verze aplikace — jakmile se fronta odešle, stránka se obnoví",
     "bannerStuck": "Je nasazená nová verze aplikace — obnovte stránku, prohlížeč stále drží tu starou",
     "reloadNow": "Obnovit teď"
+  },
+  "Simulation": {
+    "eyebrow": "Simulace závodu",
+    "banner": "Simulace – ročník {year}",
+    "speed": "{speed}×",
+    "clock": "simulovaný čas {time}",
+    "remaining": "konec za {left}",
+    "back": "Zpět na simulaci",
+    "endedTitle": "Simulace skončila",
+    "endedText": "Simulace ročníku {year} doběhla – skončila 5 minut po doběhu posledního závodníka. Novou spustíš na stránce Simulace ve správě závodu.",
+    "invalidTitle": "Odkaz simulace neplatí",
+    "invalidText": "Odkaz je neplatný nebo poškozený. Spusť simulaci znovu na stránce Simulace ve správě závodu.",
+    "forbiddenTitle": "Simulace jen pro administrátora",
+    "forbiddenText": "Obrazovky v simulaci vidí jen administrátor závodu. Přihlas se účtem s přístupem k simulaci."
   }
 }

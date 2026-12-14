@@ -40,7 +40,27 @@ export type SpeakerRunner = {
   club?: number | null;
   /** Interní mezičasy (kód stanice + čas od startu v s); chybí, když žádný není. */
   ix?: { c: string; t: number }[];
+  /**
+   * Virtuální mezičasy jen pro řazení a pořadí na bodu: dopočet z cíle u závodníka, který má
+   * cíl a daný mezičas nemá. Nikdy se nezobrazují (zobrazený čas zůstává „–“) ani nezapisují.
+   */
+  vm1?: number | null;
+  vm2?: number | null;
+  vm3?: number | null;
 };
+
+const VIRTUAL_KEY = { m1: "vm1", m2: "vm2", m3: "vm3" } as const;
+
+/**
+ * Čas na bodu pro řazení: skutečný mezičas, jinak virtuální (jen u doběhlého bez mezičasu),
+ * jinak null. Cíl virtuální není.
+ */
+export function rankTime(r: SpeakerRunner, key: PointKey): number | null {
+  const v = r[key];
+  if (v != null) return v;
+  if (key === "fin" || r.fin == null) return null;
+  return r[VIRTUAL_KEY[key]] ?? null;
+}
 
 /** Interní stanice pro modal kategorie na speakerboardu. */
 export type SpeakerInternalPoint = { c: string; l: string; p: number | null };
@@ -127,11 +147,11 @@ export function beats(a: SpeakerRunner, x: SpeakerRunner, now: number): boolean 
   if (!k) return false;
   const live = elapsed(a, now);
   for (let l = la + 1; l <= lx; l += 1) {
-    const xv = x[KEY_AT[l] as PointKey];
+    const xv = rankTime(x, KEY_AT[l] as PointKey);
     if (xv != null && live > xv) return false;
   }
-  const av = a[k];
-  const xv = x[k];
+  const av = rankTime(a, k);
+  const xv = rankTime(x, k);
   if (av == null || xv == null) return false;
   return av < xv;
 }
@@ -150,7 +170,7 @@ export function combinedOrder(runners: readonly SpeakerRunner[], now: number): S
     const k = KEY_AT[L] as PointKey;
     const group = runners
       .filter((r) => level(r) === L)
-      .sort((a, b) => (a[k] as number) - (b[k] as number) || a.bib - b.bib);
+      .sort((a, b) => (rankTime(a, k) as number) - (rankTime(b, k) as number) || a.bib - b.bib);
     for (const r of group) {
       const i = list.findIndex((x) => beats(r, x, now));
       if (i < 0) list.push(r);
@@ -164,7 +184,7 @@ export function combinedOrder(runners: readonly SpeakerRunner[], now: number): S
 export function rankAt(runners: readonly SpeakerRunner[], key: PointKey, value: number): number {
   let better = 0;
   for (const r of runners) {
-    const v = r[key];
+    const v = rankTime(r, key);
     if (v != null && v < value) better += 1;
   }
   return 1 + better;

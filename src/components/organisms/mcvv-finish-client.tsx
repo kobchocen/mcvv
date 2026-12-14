@@ -832,7 +832,7 @@ export function McvvFinishClient({
       className={
         desktop
           ? "mx-auto flex min-h-0 w-full max-w-[1800px] flex-1 flex-col gap-3 overflow-hidden px-6 pb-4 pt-3"
-          : "mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 pt-4"
+          : "mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 pt-4 max-md:gap-2 max-md:pb-2 max-md:pt-2"
       }
     >
       <McvvLiveVersionWatcher hasPendingQueue={pendingAll > 0} />
@@ -852,7 +852,7 @@ export function McvvFinishClient({
               {t("title", { year })}
             </h1>
           </div>
-          <p className="max-w-full text-right text-xs text-race-muted">
+          <p className="max-w-full text-right text-xs text-race-muted max-md:text-[11px]">
             {t("operator", { name: userName })}
             {station ? ` · ${t("stationCode", { code: station })}` : ""} ·{" "}
             {offset === null ? t("clockUnknown") : t("clockOffset", { ms: offset })}
@@ -941,7 +941,7 @@ export function McvvFinishClient({
           className={
             desktop
               ? "grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-4"
-              : "flex flex-1 flex-col gap-4"
+              : "flex flex-1 flex-col gap-4 max-md:gap-2"
           }
         >
           <section className="flex shrink-0 flex-col gap-2">
@@ -955,12 +955,18 @@ export function McvvFinishClient({
               className={
                 desktop
                   ? "h-40 w-52 touch-pan-y select-none rounded-xl bg-race-accent-solid font-display text-6xl font-bold leading-none text-white hover:bg-race-accent-solid-hover active:scale-[0.995] active:brightness-110"
-                  : "h-[42vh] min-h-56 w-full touch-pan-y select-none bg-race-accent-solid font-display text-6xl font-bold text-white active:scale-[0.99] active:brightness-110"
+                  : "h-[42vh] min-h-56 w-full touch-pan-y select-none bg-race-accent-solid font-display text-6xl font-bold text-white active:scale-[0.99] active:brightness-110 max-md:h-[28dvh] max-md:min-h-36 max-md:text-5xl max-md:[@media(max-height:740px)]:h-[23dvh] max-md:[@media(max-height:740px)]:min-h-32"
               }
             >
               {t("punch")}
             </button>
-            <p className={desktop ? "max-w-52 text-xs text-race-muted" : "text-xs text-race-muted"}>
+            <p
+              className={
+                desktop
+                  ? "max-w-52 text-xs text-race-muted"
+                  : "text-xs text-race-muted max-md:text-[11px] max-md:leading-snug max-md:[@media(max-height:740px)]:text-[10px] max-md:[@media(max-height:740px)]:leading-tight"
+              }
+            >
               {t("watchHint")}
             </p>
             {desktop ? (
@@ -1616,7 +1622,7 @@ function SummaryTiles({
       className={
         desktop
           ? "grid min-w-0 flex-1 grid-cols-3 gap-2 min-[1280px]:grid-cols-6"
-          : "grid grid-cols-2 gap-1.5 sm:grid-cols-3"
+          : "grid grid-cols-3 gap-1.5"
       }
     >
       {tiles.map((tile) => (
@@ -1728,7 +1734,7 @@ function WatchQueueList({
             className={`grid items-center gap-2 border px-3 ${
               desktop
                 ? "grid-cols-[3.5rem_8.5rem_minmax(0,1fr)_auto] py-2 text-base"
-                : "grid-cols-[2.2rem_auto_minmax(0,1fr)_auto] py-1.5 text-sm"
+                : "grid-cols-[2.2rem_auto_minmax(0,1fr)_auto] py-1.5 text-sm max-md:[@media(max-height:740px)]:py-1"
             } ${row.own ? "border-race-line/60 bg-race-surface" : "border-race-line/40 bg-race-surface/60"}`}
           >
             <span className="tabular-nums text-race-muted">{row.position}.</span>
@@ -1755,12 +1761,14 @@ function WatchQueueList({
                 {row.bib ?? "–"}
               </strong>
               {row.bib !== null ? (
-                <span className="min-w-0 truncate">
-                  <span data-testid="watch-queue-name">{row.runnerName ?? ""}</span>
+                <span className="flex min-w-0 items-baseline">
+                  <span className="min-w-0 truncate" data-testid="watch-queue-name">
+                    {row.runnerName ?? ""}
+                  </span>
                   {row.time !== null ? (
                     <span
                       data-testid="watch-queue-time"
-                      className="ml-2 font-semibold tabular-nums text-foreground dark:text-white"
+                      className="ml-2 shrink-0 font-semibold tabular-nums text-foreground dark:text-white"
                     >
                       {formatRaceTime(row.time)}
                     </span>

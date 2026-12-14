@@ -12,6 +12,19 @@ import { z } from "zod";
 
 import { parsePragueLocal } from "./admin-core";
 
+/**
+ * Okno cílových zápisů (klik ani číslo nemůže být dřív než nula závodu; zbytky testu
+ * z dřívějška se ignorují): od 10 min před nejdřívější nulou. Pořadatelé startují od vlastní
+ * nuly (`organizerShiftSeconds` < 0, např. 7:45 místo 10:15), proto se okno počítá od ní –
+ * jinak by se jejich cílové kliky a čísla ignorovaly.
+ */
+export const FINISH_BEFORE_ZERO_MS = 10 * 60_000;
+
+export function finishWindowStart(plan: { zero: Date; organizerShiftSeconds?: number }): Date {
+  const shiftMs = Math.min(0, plan.organizerShiftSeconds ?? 0) * 1000;
+  return new Date(plan.zero.getTime() + shiftMs - FINISH_BEFORE_ZERO_MS);
+}
+
 /** Kód splitu cíle v `mcvv_split` (legacy). */
 export const FINISH_SPLIT_CODE = "9";
 /** Autor řádku `mcvv_split` zapsaného z párování cíle (VARCHAR(8)). */

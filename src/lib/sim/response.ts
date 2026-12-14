@@ -6,7 +6,7 @@ import { SIM_ERROR_HEADERS, SIM_HEADERS, simAccess } from "./access-core";
 import { SIM_PARAM, type SimKind } from "./client-core";
 import { enterSimContext } from "./context";
 import { simSnapshotBody } from "./snapshot";
-import { verifySimParam } from "./start";
+import { verifySimParamLive } from "./start";
 
 const TEXT: Record<number, string> = {
   401: "Unauthorized",
@@ -23,7 +23,7 @@ const TEXT: Record<number, string> = {
 export async function simApiResponse(request: Request, kind: SimKind): Promise<Response> {
   const session = await getSession();
   const allowed = session !== null && (await canAccess("raceControl.testRun", "read"));
-  const verdict = verifySimParam(new URL(request.url).searchParams.get(SIM_PARAM));
+  const verdict = await verifySimParamLive(new URL(request.url).searchParams.get(SIM_PARAM));
   const access = simAccess({ signedIn: session !== null, allowed, verdict });
   if (!access.ok) {
     return new Response(TEXT[access.status], { status: access.status, headers: SIM_ERROR_HEADERS });

@@ -45,6 +45,7 @@ export type AdminNavLabel =
   | "start"
   | "liveResults"
   | "testMode"
+  | "simulation"
   | "manualTimes"
   | "finish"
   | "finishWatch"
@@ -114,6 +115,7 @@ export type AdminNavHref =
   | "/admin/den-zavodu"
   | "/admin/den-zavodu/start"
   | "/admin/den-zavodu/test-rezim"
+  | "/admin/den-zavodu/simulace"
   | "/admin/den-zavodu/zive"
   | "/admin/den-zavodu/zive/casy"
   | "/admin/den-zavodu/zive/cil"
@@ -266,6 +268,13 @@ export const ADMIN_SECTIONS: readonly AdminGroup[] = [
             id: "raceControl.testRun",
             label: "testMode",
             href: "/admin/den-zavodu/test-rezim",
+            allowed: isAdmin,
+          },
+          {
+            // Zpětná simulace závodu: minulý ročník na obrazovkách, jen admin, nic se nezapisuje.
+            id: "raceControl.simulation",
+            label: "simulation",
+            href: "/admin/den-zavodu/simulace",
             allowed: isAdmin,
           },
           {

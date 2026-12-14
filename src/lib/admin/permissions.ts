@@ -83,6 +83,8 @@ export const SECTION_RULES = {
   "raceControl.live": { read: "staff", write: "admin" },
   "raceControl.resultboard": { read: "staff", write: "staff" },
   "raceControl.testRun": { read: "admin", write: "admin" },
+  /** Zpětná simulace závodu: položka menu; přístup řídí „raceControl.testRun“ (jen admin). */
+  "raceControl.simulation": { read: "admin", write: "admin" },
   "raceControl.manual": { read: "admin", write: "admin" },
   /** Cíl (#252): párování stopek a čísel a jeho opravy (Měření, řízení závodu). */
   "raceControl.finish": { read: "raceday", write: "raceday" },
@@ -140,6 +142,7 @@ export const SYSTEM_ONLY_SECTIONS: readonly SectionId[] = [
   "settings",
   "permissions",
   "raceControl.testRun",
+  "raceControl.simulation",
 ];
 
 export function isSectionId(value: unknown): value is SectionId {

@@ -4262,6 +4262,7 @@
     "start": "Start (record)",
     "liveResults": "Live results",
     "testMode": "Test mode",
+    "simulation": "Race simulation",
     "manualTimes": "Manual times",
     "finish": "Finish – pairing",
     "screens": "Screens",
@@ -5007,5 +5008,38 @@
     "invalidText": "The link is invalid or damaged. Start the simulation again on the Simulation page in race admin.",
     "forbiddenTitle": "Simulation is for administrators only",
     "forbiddenText": "Screens in the simulation are visible to race administrators only. Sign in with an account that can run the simulation."
+  },
+  "SimulationAdmin": {
+    "title": "Race simulation",
+    "intro": "The simulation replays a past race year on the speaker, resultboard and online results screens exactly by the real times (organizers included). Nothing is written to race data and the public site never sees it; the links only work for a signed-in admin.",
+    "toTestMode": "Race test mode (writes on the live year) →",
+    "raceDay": "Today is race day – a simulation cannot be started and running ones are ended.",
+    "startTitle": "Start a simulation",
+    "noYears": "No year with finish times in the database.",
+    "year": "Year",
+    "yearHint": "Defaults to the latest year with finish times. The simulation starts at the year's zero (e.g. 10:15); whatever finished earlier shows at once.",
+    "speed": "Speed",
+    "speedHint": "The simulation ends 5 minutes (simulated time) after the last finisher.",
+    "start": "Start",
+    "nothingWritten": "Starting writes nothing. Links work until the simulation ends or End is used.",
+    "activeTitle": "Simulation running",
+    "activeInfo": "Year {year}, speed {speed}×. Year zero (simulation start) {zero}, simulation end {end}.",
+    "activeHint": "Open the links on the screens (speaker, resultboard); do not share the ?sim= address, only a signed-in admin can use it.",
+    "end": "End simulation",
+    "link": {
+      "speaker": "Speaker",
+      "resultboard": "Resultboard (TV 1)",
+      "online": "Online results"
+    },
+    "endedDone": "Simulations ended, screens show “Simulation ended”.",
+    "endedLink": "The simulation of year {year} has ended.",
+    "invalidLink": "The simulation link is not valid.",
+    "error": {
+      "bad_year": "Invalid year.",
+      "race_day": "Today is race day – a simulation cannot be started.",
+      "no_data": "The year has no data for simulation (finish times).",
+      "no_secret": "The session secret is missing, the simulation cannot be signed.",
+      "unknown": "The simulation could not be started."
+    }
   }
 }

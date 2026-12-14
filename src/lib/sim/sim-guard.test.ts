@@ -49,6 +49,11 @@ const ALLOWED_IMPORTERS = new Map<string, string[]>([
   ["src/components/templates/mcvv-sim-online-results-page.tsx", ["client-core", "page", "start"]],
   ["src/app/[locale]/mezicasy/speaker/page.tsx", ["page", "start"]],
   ["src/app/[locale]/resultboard/[tv]/page.tsx", ["page", "start"]],
+  [
+    "src/app/[locale]/admin/den-zavodu/simulace/page.tsx",
+    ["client-core", "data", "start", "token-core"],
+  ],
+  ["src/lib/admin/sim-actions.ts", ["form-core", "revoke", "start"]],
   ["src/app/api/sim/speaker/route.ts", ["response"]],
   ["src/app/api/sim/results/route.ts", ["response"]],
 ]);

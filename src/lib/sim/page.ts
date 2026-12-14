@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth/session";
 
 import { simClient, type SimClient } from "./client-core";
 import { simSnapshotBody, type SimKind } from "./snapshot";
-import { verifySimParam } from "./start";
+import { verifySimParamLive } from "./start";
 
 /**
  * Stránka obrazovky s `?sim=` (speaker, resultboard, online výsledky simulace): jen
@@ -31,7 +31,7 @@ export async function resolveSimPage(
   if (!(await getSession()) || !(await canAccess("raceControl.testRun", "read"))) {
     return { state: "forbidden" };
   }
-  const verdict = verifySimParam(value, nowMs);
+  const verdict = await verifySimParamLive(value, nowMs);
   if (!verdict.ok) {
     return verdict.reason === "ended"
       ? { state: "ended", year: verdict.token.y }

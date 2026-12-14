@@ -3,7 +3,9 @@ import { currentRaceYear } from "@/lib/entries/year";
 import { env } from "@/lib/env";
 import { isRaceDay } from "@/lib/race/race-day-core";
 
+import { simBlocked } from "./access-core";
 import { simAvailableYears } from "./data";
+import { simGate } from "./revoke";
 import { simVirtualEndMs } from "./snapshot-core";
 import { getSimPrepared } from "./snapshot";
 import { signSimToken, verifySimToken, type SimVerdict } from "./token";
@@ -51,4 +53,20 @@ export async function startSimulation(input: {
 /** Ověří `?sim=` z požadavku (podpis, obsah, konec). */
 export function verifySimParam(raw: string | null | undefined, nowMs = Date.now()): SimVerdict {
   return verifySimToken(raw, simSecret(), nowMs);
+}
+
+/**
+ * Totéž co `verifySimParam` a navíc „Ukončit“ z administrace a den ostrého závodu
+ * (obojí = skončená simulace). Pro API a stránky, které simulaci obsluhují.
+ */
+export async function verifySimParamLive(
+  raw: string | null | undefined,
+  nowMs = Date.now(),
+): Promise<SimVerdict> {
+  const verdict = verifySimParam(raw, nowMs);
+  if (!verdict.ok) return verdict;
+  if (simBlocked(verdict.token, await simGate(nowMs))) {
+    return { ok: false, reason: "ended", token: verdict.token };
+  }
+  return verdict;
 }

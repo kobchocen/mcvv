@@ -1,4 +1,5 @@
 import type { SimVerdict } from "./token";
+import type { SimToken } from "./token-core";
 
 /**
  * Kdo smí data simulace (čistá logika): jen přihlášený s právem k simulaci
@@ -30,3 +31,20 @@ export const SIM_ERROR_HEADERS = {
   Vary: "Cookie",
   "X-Robots-Tag": "noindex, nofollow",
 } as const;
+
+/**
+ * Stav mimo token, který simulaci ukončí dřív: „Ukončit“ v administraci (tokeny spuštěné
+ * před ním) a den ostrého závodu (běžící simulace se tam nesmí dožít).
+ */
+export type SimGate = { revokedBeforeMs: number | null; raceDay: boolean };
+
+export function simBlocked(token: SimToken, gate: SimGate): boolean {
+  return gate.raceDay || (gate.revokedBeforeMs !== null && token.t0 <= gate.revokedBeforeMs);
+}
+
+/** Čas „Ukončit“ uložený v nastavení (ms); cokoli neplatného = nikdy neukončeno. */
+export function parseRevokedBefore(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const value = Number(text.trim());
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+}

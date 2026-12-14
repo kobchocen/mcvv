@@ -4474,6 +4474,7 @@
     "start": "Start (evidence)",
     "liveResults": "Živé výsledky",
     "testMode": "Testovací režim",
+    "simulation": "Simulace závodu",
     "manualTimes": "Ruční časy",
     "finish": "Cíl – párování",
     "screens": "Obrazovky",
@@ -5219,5 +5220,38 @@
     "invalidText": "Odkaz je neplatný nebo poškozený. Spusť simulaci znovu na stránce Simulace ve správě závodu.",
     "forbiddenTitle": "Simulace jen pro administrátora",
     "forbiddenText": "Obrazovky v simulaci vidí jen administrátor závodu. Přihlas se účtem s přístupem k simulaci."
+  },
+  "SimulationAdmin": {
+    "title": "Simulace závodu",
+    "intro": "Zpětná simulace přehraje už proběhlý ročník na obrazovkách speaker, resultboard a online výsledky přesně podle skutečných časů (včetně pořadatelů). Nic se nezapisuje do dat závodu a veřejný web o simulaci nevidí; odkazy fungují jen přihlášenému adminovi.",
+    "toTestMode": "Testovací režim závodu (zápisy na ostrém ročníku) →",
+    "raceDay": "Dnes je den závodu – simulaci nelze spustit a spuštěné simulace jsou ukončené.",
+    "startTitle": "Spustit simulaci",
+    "noYears": "V databázi není žádný ročník s cílovými časy.",
+    "year": "Ročník",
+    "yearHint": "Výchozí je poslední ročník s cílovými časy. Simulace startuje v nule ročníku (např. 10:15), co bylo hotové dřív, je vidět hned.",
+    "speed": "Zrychlení",
+    "speedHint": "Simulace končí 5 minut (simulovaného času) po posledním doběhlém.",
+    "start": "Spustit",
+    "nothingWritten": "Spuštění nic nezapisuje. Odkazy platí do konce simulace nebo do Ukončit.",
+    "activeTitle": "Běží simulace",
+    "activeInfo": "Ročník {year}, zrychlení {speed}×. Nula ročníku (start simulace) {zero}, konec simulace {end}.",
+    "activeHint": "Odkazy otevři na obrazovkách (speaker, resultboard); adresu s ?sim= nikomu neposílej, vidí ji jen přihlášený admin.",
+    "end": "Ukončit simulaci",
+    "link": {
+      "speaker": "Speaker",
+      "resultboard": "Resultboard (TV 1)",
+      "online": "Online výsledky"
+    },
+    "endedDone": "Simulace ukončené, obrazovky ukážou „Simulace skončila“.",
+    "endedLink": "Simulace ročníku {year} skončila.",
+    "invalidLink": "Odkaz simulace není platný.",
+    "error": {
+      "bad_year": "Neplatný ročník.",
+      "race_day": "Dnes je den závodu – simulaci nelze spustit.",
+      "no_data": "Ročník nemá data pro simulaci (cílové časy).",
+      "no_secret": "Chybí tajemství session, simulaci nelze podepsat.",
+      "unknown": "Simulaci se nepodařilo spustit."
+    }
   }
 }

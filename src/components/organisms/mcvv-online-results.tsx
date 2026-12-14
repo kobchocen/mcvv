@@ -69,6 +69,7 @@ import {
   type PointKey,
 } from "@/lib/live/speaker-core";
 import { formatStartOffsetLimit } from "@/lib/live/splits-screen-core";
+import { simApiUrl, simOnlineHref, type SimClient } from "@/lib/sim/client-core";
 import { testPreviewHref } from "@/lib/testmode/preview-core";
 
 import s from "./mcvv-online-results.module.css";
@@ -93,6 +94,11 @@ type Props = Readonly<{
    * URL si parametr drží a jediný znak testu je podbarvený nadpis (layout beze změny).
    */
   preview?: boolean;
+  /**
+   * Zpětná simulace (ověřeno na serveru, jen admin): data z `/api/sim/*` s tokenem, virtuální
+   * hodiny simulovaného dne; nadpis podbarvený jako u testu (pruh dodá `McvvSimFrame`).
+   */
+  sim?: SimClient;
 }>;
 
 const NO_PARTNERS: BoardPartner[] = [];
@@ -164,6 +170,7 @@ export function McvvOnlineResults({
   initialSlug,
   partners = NO_PARTNERS,
   preview = false,
+  sim,
 }: Props) {
   const t = useTranslations("OnlineResults");
   const teamsT = useTranslations("Teams");
@@ -174,10 +181,17 @@ export function McvvOnlineResults({
     updatedMs,
     stale,
   } = useLiveSnapshot<OnlineWire>(
-    preview ? "/api/live/results/test" : "/api/live/results",
+    sim ? simApiUrl("online", sim.token) : preview ? "/api/live/results/test" : "/api/live/results",
     initial,
     initialEtag,
     serverNowMs,
+    sim,
+  );
+  const simToken = sim?.token ?? null;
+  /** Odkaz v rámci stránky: v simulaci `/simulace/vysledky…?sim=`, v náhledu testu `?test=1`. */
+  const pageUrl = useCallback(
+    (url: string) => (simToken ? simOnlineHref(url, simToken) : previewUrl(url, preview)),
+    [simToken, preview],
   );
   const snapshot = useMemo(() => decodeOnline(wire), [wire]);
   // Okno živých výsledků (#337): po zveřejnění oficiálních výsledků otevřená záložka přejde
@@ -291,14 +305,10 @@ export function McvvOnlineResults({
       } catch {
         // soukromý režim – kategorie se jen nezapamatuje
       }
-      window.history.replaceState(
-        null,
-        "",
-        previewUrl(`/${locale}/vysledky/online/${next}`, preview),
-      );
+      window.history.replaceState(null, "", pageUrl(`/${locale}/vysledky/online/${next}`));
       if (scroll) window.scrollTo({ top: 0 });
     },
-    [locale, preview],
+    [locale, pageUrl],
   );
 
   // zapamatovaná kategorie se propíše i do URL (sdílení odkazu)
@@ -307,13 +317,9 @@ export function McvvOnlineResults({
     if (chosen !== null || !remembered || hasView) return;
     const found = findCategoryBySlug(categories, remembered);
     if (found) {
-      window.history.replaceState(
-        null,
-        "",
-        previewUrl(`/${locale}/vysledky/online/${found.slug}`, preview),
-      );
+      window.history.replaceState(null, "", pageUrl(`/${locale}/vysledky/online/${found.slug}`));
     }
-  }, [chosen, remembered, categories, locale, hasView, preview]);
+  }, [chosen, remembered, categories, locale, hasView, pageUrl]);
 
   // sdílený výběr ?f=234,203 → přidat ke sledovaným a ukázat záložku ★ (odkaz se nepřepisuje)
   useEffect(() => {
@@ -477,17 +483,13 @@ export function McvvOnlineResults({
         : next.t === "tymy"
           ? "v=tymy"
           : `klub=${encodeURIComponent(next.slug)}`;
-    window.history.replaceState(null, "", previewUrl(`/${locale}/vysledky/online?${q}`, preview));
+    window.history.replaceState(null, "", pageUrl(`/${locale}/vysledky/online?${q}`));
     window.scrollTo({ top: 0 });
   };
   const closeView = () => {
     setChosenView(null);
     if (cat) {
-      window.history.replaceState(
-        null,
-        "",
-        previewUrl(`/${locale}/vysledky/online/${cat.slug}`, preview),
-      );
+      window.history.replaceState(null, "", pageUrl(`/${locale}/vysledky/online/${cat.slug}`));
     }
   };
   const toggleNotify = () => {
@@ -503,7 +505,7 @@ export function McvvOnlineResults({
       className={cx(s.vbtn, s.ghost)}
       data-testid="online-share"
       onClick={() => {
-        const url = `${window.location.origin}/${locale}/vysledky/online${query}`;
+        const url = `${window.location.origin}${pageUrl(`/${locale}/vysledky/online${query}`)}`;
         void navigator.clipboard?.writeText(url).catch(() => {});
         alerts.info(t("copied"), url);
       }}
@@ -1597,7 +1599,10 @@ export function McvvOnlineResults({
             <span>{RACE_WORDMARK_BOTTOM}</span>
           </div>
         </Link>
-        <h1 className={cx(s.title, preview && s.testTitle)} data-preview={preview || undefined}>
+        <h1
+          className={cx(s.title, (preview || sim !== undefined) && s.testTitle)}
+          data-preview={preview || sim !== undefined || undefined}
+        >
           {t("title")}
           <small>{t("subtitle", { year: snapshot.year })}</small>
         </h1>

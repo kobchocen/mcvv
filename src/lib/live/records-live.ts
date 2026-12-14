@@ -10,7 +10,8 @@ export const RECORD_BASELINES_TTL_MS = 10 * 60_000;
 
 let cached: { year: number; builtAt: number; value: Promise<RecordBaselines> } | null = null;
 
-async function load(year: number): Promise<RecordBaselines> {
+/** Rekordy před ročníkem `year` přímo z DB (bez sdílené cache – simulace jiného ročníku). */
+export async function loadRecordBaselines(year: number): Promise<RecordBaselines> {
   const [categories, results] = await Promise.all([
     prisma.category.findMany({ select: { id: true, sex: true, age: true } }),
     prisma.result.findMany({
@@ -37,7 +38,7 @@ export function getRecordBaselines(year: number, now = Date.now()): Promise<Reco
   if (cached && cached.year === year && now - cached.builtAt < RECORD_BASELINES_TTL_MS) {
     return cached.value;
   }
-  const value = load(year).catch((error: unknown) => {
+  const value = loadRecordBaselines(year).catch((error: unknown) => {
     // bez rekordů se živé výsledky ukážou dál, jen bez TR; příště se zkusí znovu
     console.error("[live] record baselines failed", error);
     cached = null;

@@ -4,6 +4,8 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { currentTestContext } from "@/lib/testmode/context";
 import { lookupVerdict, saleLookupVerdict, testWriteVerdict } from "@/lib/testmode/gate-core";
 import { TestWriteBlockedError } from "@/lib/testmode/context";
+import { currentSimContext, SimWriteBlockedError } from "@/lib/sim/context";
+import { simWriteBlocked } from "@/lib/sim/gate-core";
 import { databaseOptions } from "./options";
 
 declare global {
@@ -21,13 +23,19 @@ const createdTestSales = new WeakMap<object, Set<number>>();
 
 /**
  * Zápisová brána testovacího režimu (B+): mimo testovací kontext nedělá nic. V kontextu
- * pustí jen zápisy do stínového roku a testovacích tabulek, jinak vyhodí chybu.
+ * pustí jen zápisy do stínového roku a testovacích tabulek, jinak vyhodí chybu. V kontextu
+ * zpětné simulace (`sim/context.ts`) odmítne každý zápis.
  */
 export function withTestWriteGate(base: PrismaClient): PrismaClient {
   return base.$extends({
     name: "mcvv-test-write-gate",
     query: {
       async $allOperations({ model, operation, args, query }) {
+        // Zpětná simulace závodu: žádný zápis do žádné tabulky (ani audit).
+        if (currentSimContext() && simWriteBlocked(operation)) {
+          console.error("[sim] write blocked", model ?? "raw", operation);
+          throw new SimWriteBlockedError(model ?? null, operation);
+        }
         const ctx = currentTestContext();
         if (ctx) {
           let verdict = testWriteVerdict(ctx, model, operation, args);

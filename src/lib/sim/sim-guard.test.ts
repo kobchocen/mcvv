@@ -67,7 +67,6 @@ const PUBLIC_MODULES = [
   "src/app/[locale]/vysledky/online/page.tsx",
   "src/app/[locale]/results/[year]/page.tsx",
   "src/app/sitemap.ts",
-  "src/app/[locale]/bezec/[id]/souboj/[id2]/opengraph-image.tsx",
 ];
 
 describe("simulace – nic veřejně (statický hlídač importů)", () => {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Roboto_Condensed } from "next/font/google";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { McvvSimEnded, McvvSimFrame } from "@/components/organisms/mcvv-sim-frame";
 import { McvvSpeakerScreen } from "@/components/organisms/mcvv-speaker-screen";
 import { Link, redirect, type Locale } from "@/i18n/routing";
 import { canAccess } from "@/lib/admin/access";
@@ -10,6 +11,8 @@ import { resultboardInfoCache, type ResultboardInfo } from "@/lib/live/resultboa
 import { speakerCache } from "@/lib/live/speaker";
 import type { SpeakerSnapshot } from "@/lib/live/speaker-core";
 import { speakerTestCache } from "@/lib/live/test-preview-caches";
+import { resolveSimPage, simParamValue, simTitle } from "@/lib/sim/page";
+import { verifySimParam } from "@/lib/sim/start";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 
@@ -25,11 +28,16 @@ type PageProps = Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>;
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { locale } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const [{ locale }, { sim }] = await Promise.all([params, searchParams]);
   const t = await getTranslations({ locale: locale as Locale, namespace: "Speaker" });
-  const ctx = await getLiveRaceContext();
   const title = t("metaTitle");
+  const simVerdict = simParamValue(sim) ? verifySimParam(simParamValue(sim)) : null;
+  if (simVerdict) {
+    const year = simVerdict.ok || simVerdict.reason === "ended" ? simVerdict.token.y : 0;
+    return { title: simTitle(title, year), robots: { index: false, follow: false } };
+  }
+  const ctx = await getLiveRaceContext();
   return {
     title: ctx.testRunId != null ? testPreviewTitle(title) : title,
     robots: { index: false, follow: false },
@@ -37,14 +45,41 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 /** Celoobrazovkové průběžné výsledky pro speakera na TV (#188). Jen admin a pořadatel. */
-export default async function SpeakerPage({ params }: PageProps) {
-  const { locale: requestedLocale } = await params;
+export default async function SpeakerPage({ params, searchParams }: PageProps) {
+  const [{ locale: requestedLocale }, { sim }] = await Promise.all([params, searchParams]);
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
   const session = await getSession();
   if (!session) {
     redirect({ href: { pathname: "/prihlaseni", query: { next: "/mezicasy/speaker" } }, locale });
     return null;
+  }
+  // Zpětná simulace (`?sim=`): jen admin, data simulovaného ročníku, nic veřejně.
+  const simPage = await resolveSimPage(sim, "speaker");
+  if (simPage.state !== "none") {
+    if (simPage.state !== "running") {
+      return (
+        <McvvSimEnded
+          state={simPage.state}
+          year={simPage.state === "ended" ? simPage.year : undefined}
+        />
+      );
+    }
+    const info = await resultboardInfoCache.get();
+    return (
+      <div className={robotoCondensed.variable}>
+        <McvvSimFrame sim={simPage.client}>
+          <McvvSpeakerScreen
+            initial={JSON.parse(simPage.body) as SpeakerSnapshot}
+            initialEtag={simPage.etag}
+            serverNowMs={new Date().getTime()}
+            initialInfo={JSON.parse(info.body) as ResultboardInfo}
+            initialInfoEtag={info.etag}
+            sim={simPage.client}
+          />
+        </McvvSimFrame>
+      </div>
+    );
   }
   const t = await getTranslations({ locale, namespace: "Speaker" });
   if (!(await canAccess("screens.speaker", "read"))) {

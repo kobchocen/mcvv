@@ -10,6 +10,7 @@ import { loadRoster } from "@/lib/race/roster";
 import {
   checkStamp,
   FINISH_AUTHOR,
+  finishWindowStart,
   FINISH_SOURCE,
   FINISH_SPLIT_CODE,
   markKept,
@@ -44,11 +45,8 @@ export type FinishPlan = Pick<
 type Actor = AuditActor & { id: number | null };
 
 const SYNC_LOCK = "mcvv_finish_sync";
-/** Klik ani číslo nemůže být dřív než nula závodu (zbytky testu z dřívějška se ignorují). */
-const BEFORE_ZERO_MS = 10 * 60_000;
-
 function finishWindow(plan: FinishPlan) {
-  return { gte: new Date(plan.zero.getTime() - BEFORE_ZERO_MS) };
+  return { gte: finishWindowStart(plan) };
 }
 
 function punchRow(row: {

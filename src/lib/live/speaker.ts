@@ -16,6 +16,8 @@ import { startInstant } from "./start-time";
 import { FINISH_SPLIT, type Station } from "./stations";
 import { getActiveTestRun } from "./test-run";
 import { clubDictionary } from "./online-results-core";
+import { attachVirtualSplits } from "./virtual-splits-core";
+import { loadPointRatios } from "./virtual-splits";
 
 /** Jak dlouho sdílí všechny obrazovky jeden snímek z DB (polling klienta je 5 s). */
 export const SPEAKER_CACHE_MS = 3000;
@@ -133,7 +135,7 @@ export async function loadRaceRunners(
   }));
   const tr = liveRecordMarks(withIds, categories, baselines, ctx.year);
   // ID běžce (ročník narození, pohlaví) klientovi neposíláme
-  const runners: SpeakerRunner[] = withIds.map((r) => ({
+  const plain: SpeakerRunner[] = withIds.map((r) => ({
     bib: r.bib,
     name: r.name,
     cat: r.cat,
@@ -143,6 +145,16 @@ export async function loadRaceRunners(
     ...(hasM3 ? { m3: r.m3 ?? null } : {}),
     fin: r.fin,
   }));
+  // Virtuální mezičasy jen pro řazení (pořadatelé jen s cílem); zobrazený čas se nemění.
+  const needsVirtual = plain.some(
+    (r) => r.fin != null && (r.m1 == null || r.m2 == null || (hasM3 && r.m3 == null)),
+  );
+  const runners = needsVirtual
+    ? attachVirtualSplits(
+        plain,
+        (await loadPointRatios(publicPoints, ctx.year)).map((x) => x?.ratio ?? null),
+      )
+    : plain;
   const clubs = new Map(
     [...byBib.values()].map((s) => [s.bib, { id: s.clubId, name: s.clubName }]),
   );

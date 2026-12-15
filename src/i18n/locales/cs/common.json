@@ -2601,6 +2601,31 @@
       "dnf-unknown": "Číslo není ve startovce – DNF nejde označit.",
       "dnf-missing": "Číslo nemá označení DNF."
     },
+    "quick": {
+      "title": "Rychlý zápis cíle",
+      "intro": "Číslo, Enter, denní čas z papíru (h:mm:ss, jde i s tečkami), Enter. Čas se přepočítá podle startu daného čísla. Zápis přepíše uložený čas v cíli (v deníku s poznámkou „papír“) a jde vrátit tlačítkem Zpět.",
+      "bibLabel": "Číslo",
+      "clockLabel": "Čas v cíli (h:mm:ss)",
+      "clockPlaceholder": "10:42:17",
+      "save": "Uložit",
+      "saved": "Uloženo: {bib} – {time}",
+      "historyTitle": "Posledních zápisů z tohoto panelu",
+      "undo": "Zpět",
+      "undone": "vráceno",
+      "overwrote": "přepsáno (bylo {previous})",
+      "unchanged": "beze změny – čas už byl uložený",
+      "unknownBib": "číslo není ve startovce",
+      "orderProblem": "časy nejdou po sobě",
+      "notFound": "–",
+      "errors": {
+        "bib": "Neplatné startovní číslo (1–999).",
+        "time": "Číslo {bib}: neplatný čas. Zadejte denní čas po startu čísla, např. 10:42:17.",
+        "year": "Mezitím se změnil aktuální ročník – načtěte stránku znovu.",
+        "changed": "Číslo {bib}: čas se mezitím změnil, zkontrolujte ho v tabulce níže.",
+        "missing": "Číslo {bib}: čas už neexistuje.",
+        "generic": "Číslo {bib}: zápis se nepodařil, zkuste to znovu."
+      }
+    },
     "clearDone": "Smazáno mezičasů: {splits}, záznamů deníku: {entries}, záznamů stanic v cíli: {finish}.",
     "clearTitle": "Vyčistit mezičasy ročníku",
     "clearIntro": "Po zkoušce nanečisto smaže mezičasy (mcvv_split) i jejich deník včetně konfliktů. Když výběr obsahuje cíl a zdroj je „vše“, smaže i záznamy stanic v cíli (kliky stopek a zapsaná čísla). Do auditu se uloží snímek všeho smazaného. Výsledky (mcvv_time), rekordy ani startovka se nemění.",
@@ -4237,6 +4262,7 @@
     "start": "Start (evidence)",
     "liveResults": "Živé výsledky",
     "testMode": "Testovací režim",
+    "simulation": "Simulace závodu",
     "manualTimes": "Ruční časy",
     "finish": "Cíl – párování",
     "screens": "Obrazovky",
@@ -4968,5 +4994,52 @@
     "banner": "Je nasazená nová verze aplikace — jakmile se fronta odešle, stránka se obnoví",
     "bannerStuck": "Je nasazená nová verze aplikace — obnovte stránku, prohlížeč stále drží tu starou",
     "reloadNow": "Obnovit teď"
+  },
+  "Simulation": {
+    "eyebrow": "Simulace závodu",
+    "banner": "Simulace – ročník {year}",
+    "speed": "{speed}×",
+    "clock": "simulovaný čas {time}",
+    "remaining": "konec za {left}",
+    "back": "Zpět na simulaci",
+    "endedTitle": "Simulace skončila",
+    "endedText": "Simulace ročníku {year} doběhla – skončila 5 minut po doběhu posledního závodníka. Novou spustíš na stránce Simulace ve správě závodu.",
+    "invalidTitle": "Odkaz simulace neplatí",
+    "invalidText": "Odkaz je neplatný nebo poškozený. Spusť simulaci znovu na stránce Simulace ve správě závodu.",
+    "forbiddenTitle": "Simulace jen pro administrátora",
+    "forbiddenText": "Obrazovky v simulaci vidí jen administrátor závodu. Přihlas se účtem s přístupem k simulaci."
+  },
+  "SimulationAdmin": {
+    "title": "Simulace závodu",
+    "intro": "Zpětná simulace přehraje už proběhlý ročník na obrazovkách speaker, resultboard a online výsledky přesně podle skutečných časů (včetně pořadatelů). Nic se nezapisuje do dat závodu a veřejný web o simulaci nevidí; odkazy fungují jen přihlášenému adminovi.",
+    "toTestMode": "Testovací režim závodu (zápisy na ostrém ročníku) →",
+    "raceDay": "Dnes je den závodu – simulaci nelze spustit a spuštěné simulace jsou ukončené.",
+    "startTitle": "Spustit simulaci",
+    "noYears": "V databázi není žádný ročník s cílovými časy.",
+    "year": "Ročník",
+    "yearHint": "Výchozí je poslední ročník s cílovými časy. Simulace startuje v nule ročníku (např. 10:15), co bylo hotové dřív, je vidět hned.",
+    "speed": "Zrychlení",
+    "speedHint": "Simulace končí 5 minut (simulovaného času) po posledním doběhlém.",
+    "start": "Spustit",
+    "nothingWritten": "Spuštění nic nezapisuje. Odkazy platí do konce simulace nebo do Ukončit.",
+    "activeTitle": "Běží simulace",
+    "activeInfo": "Ročník {year}, zrychlení {speed}×. Nula ročníku (start simulace) {zero}, konec simulace {end}.",
+    "activeHint": "Odkazy otevři na obrazovkách (speaker, resultboard); adresu s ?sim= nikomu neposílej, vidí ji jen přihlášený admin.",
+    "end": "Ukončit simulaci",
+    "link": {
+      "speaker": "Speaker",
+      "resultboard": "Resultboard (TV 1)",
+      "online": "Online výsledky"
+    },
+    "endedDone": "Simulace ukončené, obrazovky ukážou „Simulace skončila“.",
+    "endedLink": "Simulace ročníku {year} skončila.",
+    "invalidLink": "Odkaz simulace není platný.",
+    "error": {
+      "bad_year": "Neplatný ročník.",
+      "race_day": "Dnes je den závodu – simulaci nelze spustit.",
+      "no_data": "Ročník nemá data pro simulaci (cílové časy).",
+      "no_secret": "Chybí tajemství session, simulaci nelze podepsat.",
+      "unknown": "Simulaci se nepodařilo spustit."
+    }
   }
 }

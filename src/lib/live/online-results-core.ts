@@ -95,6 +95,9 @@ export function gateOnline(snapshot: OnlineSnapshot, state: LiveWindowState): On
       ...("m3" in runner ? { m3: null } : {}),
       fin: null,
       late: null,
+      ...("vm1" in runner ? { vm1: null } : {}),
+      ...("vm2" in runner ? { vm2: null } : {}),
+      ...("vm3" in runner ? { vm3: null } : {}),
     })),
   };
 }
@@ -105,7 +108,7 @@ export function gateOnline(snapshot: OnlineSnapshot, state: LiveWindowState): On
  * pozdní start s | null, index klubu | null]` a číselník klubů `k: [id, název][]`. Proti objektům
  * zhruba poloviční payload; běžící časy si počítá klient z plánovaného startu a mezičasů.
  */
-export type OnlineWireRunner = [
+type OnlineWireBase = [
   number,
   string,
   string,
@@ -116,9 +119,20 @@ export type OnlineWireRunner = [
   0 | 1,
   number | null,
   number | null,
-  /** M3 (#316), jen když je nastavený třetí veřejný mezičas. */
-  (number | null)?,
 ];
+/** Virtuální mezičasy pro řazení [vm1, vm2] nebo [vm1, vm2, vm3]; jen u závodníka, který je má. */
+type OnlineWireVirtual =
+  [number | null, number | null] | [number | null, number | null, number | null];
+
+/**
+ * N-tice závodníka na drátě. Bez virtuálních mezičasů beze změny: 10 položek, nebo 11 s M3.
+ * S virtuálními mezičasy se na konec přidá pole [vm1, vm2, (vm3)].
+ */
+export type OnlineWireRunner =
+  | OnlineWireBase
+  | [...OnlineWireBase, number | null]
+  | [...OnlineWireBase, OnlineWireVirtual]
+  | [...OnlineWireBase, number | null, OnlineWireVirtual];
 
 export type OnlineWire = Omit<OnlineSnapshot, "runners" | "clubs"> & {
   r: OnlineWireRunner[];
@@ -144,6 +158,13 @@ export function encodeOnline({ runners, clubs, ...rest }: OnlineSnapshot): Onlin
       ];
       // M3 (#316) jen při třetím veřejném mezičasu – jinak drát beze změny
       if (x.m3 !== undefined) row.push(x.m3);
+      if (x.vm1 != null || x.vm2 != null || x.vm3 != null) {
+        const vm: OnlineWireVirtual =
+          x.m3 !== undefined
+            ? [x.vm1 ?? null, x.vm2 ?? null, x.vm3 ?? null]
+            : [x.vm1 ?? null, x.vm2 ?? null];
+        (row as unknown as unknown[]).push(vm);
+      }
       return row;
     }),
   };
@@ -154,20 +175,30 @@ export function decodeOnline({ r, k, ...rest }: OnlineWire): OnlineSnapshot {
   return {
     ...rest,
     clubs: (k ?? []).map(([id, name]) => ({ id, name, slug: clubIdSlug(id, name) })),
-    runners: r.map(([bib, name, cat, start, m1, m2, fin, started, late, club, m3]) => ({
-      bib,
-      name,
-      cat,
-      start,
-      m1,
-      m2,
-      ...(m3 !== undefined ? { m3 } : {}),
-      fin,
-      started: started === 1,
-      late,
-      club: club ?? null,
-      ...(dnf.has(bib) ? { dnf: true } : {}),
-    })),
+    runners: r.map((tuple) => {
+      const [bib, name, cat, start, m1, m2, fin, started, late, club] = tuple;
+      const tail = tuple.slice(10) as (number | null | OnlineWireVirtual)[];
+      const last = tail[tail.length - 1];
+      const vm = Array.isArray(last) ? last : undefined;
+      const head = vm ? tail.slice(0, -1) : tail;
+      const m3 = head.length > 0 ? (head[0] as number | null) : undefined;
+      return {
+        bib,
+        name,
+        cat,
+        start,
+        m1,
+        m2,
+        ...(m3 !== undefined ? { m3 } : {}),
+        ...(vm ? { vm1: vm[0] ?? null, vm2: vm[1] ?? null } : {}),
+        ...(vm && vm.length > 2 ? { vm3: vm[2] ?? null } : {}),
+        fin,
+        started: started === 1,
+        late,
+        club: club ?? null,
+        ...(dnf.has(bib) ? { dnf: true } : {}),
+      };
+    }),
   };
 }
 

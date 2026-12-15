@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { McvvTestRunBanner } from "@/components/organisms/mcvv-test-run-banner";
 import { ConfirmSubmitButton } from "@/components/molecules";
+import { McvvQuickFinish } from "@/components/organisms/mcvv-quick-finish";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -181,6 +182,35 @@ export default async function LiveSplitsPage({ params, searchParams }: PageProps
             </p>
           ) : null}
         </div>
+
+        <McvvQuickFinish
+          year={ctx.year}
+          copy={{
+            title: t("quick.title"),
+            intro: t("quick.intro"),
+            bibLabel: t("quick.bibLabel"),
+            clockLabel: t("quick.clockLabel"),
+            clockPlaceholder: t("quick.clockPlaceholder"),
+            save: t("quick.save"),
+            saved: t("quick.saved", { bib: "{bib}", time: "{time}" }),
+            historyTitle: t("quick.historyTitle"),
+            undo: t("quick.undo"),
+            undone: t("quick.undone"),
+            overwrote: t("quick.overwrote", { previous: "{previous}" }),
+            unchanged: t("quick.unchanged"),
+            unknownBib: t("quick.unknownBib"),
+            orderProblem: t("quick.orderProblem"),
+            notFound: t("quick.notFound"),
+            errors: {
+              bib: t("quick.errors.bib"),
+              time: t("quick.errors.time", { bib: "{bib}" }),
+              year: t("quick.errors.year"),
+              changed: t("quick.errors.changed", { bib: "{bib}" }),
+              missing: t("quick.errors.missing", { bib: "{bib}" }),
+              generic: t("quick.errors.generic", { bib: "{bib}" }),
+            },
+          }}
+        />
 
         <fieldset className={box}>
           <legend className={legend}>{live("splitsTitle")}</legend>

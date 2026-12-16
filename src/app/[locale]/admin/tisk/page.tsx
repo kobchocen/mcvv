@@ -212,6 +212,7 @@ export default async function AdminPrintBibsPage({ params }: PageProps) {
                 </tbody>
               </table>
               <p className="mt-4">
+                {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- API route vrací PDF ke stažení, není to stránka Next.js; <a> je správně */}
                 <a
                   href={`${ACTION}?mode=blank&reserve=1`}
                   className="font-medium text-race-accent underline-offset-2 hover:underline"

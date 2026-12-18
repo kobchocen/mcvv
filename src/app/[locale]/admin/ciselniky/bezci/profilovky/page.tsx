@@ -8,6 +8,7 @@ import {
 import { McvvAdminRunnerPortraitsBatch } from "@/components/organisms/mcvv-admin-runner-portraits-batch";
 import type { Locale } from "@/i18n/routing";
 import { canAccess, requireSection } from "@/lib/admin/access";
+import { getLatestPortraitJob } from "@/lib/portraits/job";
 import { previewPortraitBatch } from "@/lib/portraits/service";
 
 type PageProps = Readonly<{
@@ -21,9 +22,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 /**
- * Hromadné přegenerování profilových fotek běžců:
+ * Hromadné přegenerování profilových fotek běžců na pozadí na serveru:
  * 1) dry-run náhled počtu běžců (přibude / aktualizuje se / zamčené / beze změny),
- * 2) dávkové spuštění po 10 běžcích s progress barem a zápisem do AuditLog.
+ * 2) spuštění serverové úlohy v DB, kterou po dávkách dochroustá minutový cron.
  */
 export default async function AdminRunnerPortraitsPage({ params }: PageProps) {
   const { locale: requestedLocale } = await params;
@@ -31,11 +32,12 @@ export default async function AdminRunnerPortraitsPage({ params }: PageProps) {
   setRequestLocale(locale);
   await requireSection("dictionaries.runners", "read");
 
-  const [admin, copy, canWrite, initialPreview] = await Promise.all([
+  const [admin, copy, canWrite, initialPreview, initialJob] = await Promise.all([
     getTranslations({ locale, namespace: "Admin" }),
     getTranslations({ locale, namespace: "AdminRunners" }),
     canAccess("dictionaries.runners", "write"),
     previewPortraitBatch(),
+    getLatestPortraitJob(),
   ]);
 
   return (
@@ -61,6 +63,7 @@ export default async function AdminRunnerPortraitsPage({ params }: PageProps) {
 
         <McvvAdminRunnerPortraitsBatch
           initialPreview={initialPreview}
+          initialJob={initialJob}
           canWrite={canWrite}
           copy={{
             filterYear: copy("portraitsFilterYear"),
@@ -70,8 +73,10 @@ export default async function AdminRunnerPortraitsPage({ params }: PageProps) {
             previewBtn: copy("portraitsPreviewBtn"),
             previewLoading: copy("portraitsPreviewLoading"),
             runBtn: copy("portraitsRunBtn"),
+            starting: copy("portraitsStarting"),
             running: copy("portraitsRunning"),
             stopBtn: copy("portraitsStopBtn"),
+            stopping: copy("portraitsStopping"),
             statCreate: copy("portraitsStatCreate"),
             statUpdate: copy("portraitsStatUpdate"),
             statLocked: copy("portraitsStatLocked"),
@@ -79,10 +84,12 @@ export default async function AdminRunnerPortraitsPage({ params }: PageProps) {
             statTotal: copy("portraitsStatTotal"),
             noWork: copy("portraitsNoWork"),
             no1cNote: copy("portraitsNo1cNote"),
-            progressLabel: copy("portraitsProgress"),
+            bgNotice: copy("portraitsBgNotice"),
+            progressLabel: String(copy.raw("portraitsProgress")),
             doneTitle: copy("portraitsDoneTitle"),
             cancelledTitle: copy("portraitsCancelledTitle"),
-            doneSummary: copy("portraitsDoneSummary"),
+            failedTitle: copy("portraitsFailedTitle"),
+            doneSummary: String(copy.raw("portraitsDoneSummary")),
             errorGeneric: copy("portraitsError"),
             readOnlyHint: copy("portraitsReadOnly"),
           }}

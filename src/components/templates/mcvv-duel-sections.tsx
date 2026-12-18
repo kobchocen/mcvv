@@ -17,6 +17,7 @@ const BORDER_TOP: Record<DuelSide, string> = {
 
 export type DuelHeaderCard = {
   hasPhoto: boolean;
+  photoVersion?: string | null;
   club: string | null;
   startsSpan: string;
 };
@@ -48,7 +49,12 @@ function PersonCard({
       className={`${CARD} flex min-w-0 flex-1 items-center gap-3.5 border-t-4 p-3.5 sm:p-4.5 ${BORDER_TOP[side]}`}
       data-testid={`duel-card-${side}`}
     >
-      <DuelPortrait id={runner.id} name={runner.name} hasPhoto={card.hasPhoto} />
+      <DuelPortrait
+        id={runner.id}
+        name={runner.name}
+        hasPhoto={card.hasPhoto}
+        version={card.photoVersion}
+      />
       <div className="min-w-0">
         <div className={`text-xs font-semibold uppercase tracking-wide ${DUEL_COLOR[side]}`}>
           {label}

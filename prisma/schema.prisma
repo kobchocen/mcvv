@@ -52,6 +52,7 @@ model Runner {
   // Relations
   runnerPhotos      RunnerPhoto[]
   webImages         WebImage[]
+  portraitMeta      RunnerPortraitMeta?
   registrationLines RegistrationLine[]
   startEntries      StartEntry[]
   results           Result[]
@@ -253,6 +254,26 @@ model WebImage {
   newsletterCampaigns NewsletterCampaign[]
 
   @@map("webimages")
+}
+
+/// Metadata k profilové fotce běžce (webimages typ_id = 2): zdroj (auto/manual),
+/// zdrojová fotka, ořez a ruční zámek proti automatické aktualizaci.
+model RunnerPortraitMeta {
+  runnerId  String   @id @map("bezec_id") @db.Char(8)
+  source    String   @map("source") @db.VarChar(16)
+  photoId   Int?     @map("fotka_id") @db.Int
+  year      Int?     @map("rok") @db.SmallInt
+  locked    Boolean  @default(false) @map("locked")
+  cropX     Int?     @map("crop_x") @db.Int
+  cropY     Int?     @map("crop_y") @db.Int
+  cropSize  Int?     @map("crop_size") @db.Int
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  runner Runner @relation(fields: [runnerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([locked])
+  @@index([year])
+  @@map("runner_portrait_meta")
 }
 
 // ============================================

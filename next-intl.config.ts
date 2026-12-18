@@ -62,6 +62,7 @@ export default defineRouting({
     "/admin/ciselniky/kluby/sirotci": "/admin/ciselniky/kluby/sirotci",
     "/admin/ciselniky/bezci/slouceni": "/admin/ciselniky/bezci/slouceni",
     "/admin/ciselniky/bezci/sirotci": "/admin/ciselniky/bezci/sirotci",
+    "/admin/ciselniky/bezci/profilovky": "/admin/ciselniky/bezci/profilovky",
     "/admin/prihlasky": "/admin/prihlasky",
     "/admin/startovka": "/admin/startovka",
     "/admin/startovka/emaily": "/admin/startovka/emaily",

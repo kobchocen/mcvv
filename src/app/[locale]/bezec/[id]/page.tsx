@@ -24,6 +24,7 @@ import { getClubResolver } from "@/lib/clubs/queries";
 import { displayRunnerName } from "@/lib/format/runner-name";
 import { countryName, isCountryCode } from "@/lib/runner/nationality";
 import { prisma } from "@/lib/db/client";
+import { PORTRAIT_WEBIMAGE_TYPE_ID, portraitVersionOf } from "@/lib/portraits/core";
 import { currentRaceYear } from "@/lib/entries/year";
 import { getRunnerPeerIndex, runnerProfileDb } from "@/lib/runner/cached";
 import { courseRecordOf, podiumPlacesOf } from "@/lib/runner/peers";
@@ -87,7 +88,7 @@ export default async function RunnerPage({ params }: PageProps) {
 
   // Only the runner's own rows hit the DB; course records and podium places of all results
   // come from the cached peer index (#199, formerly a full scan of mcvv_time per request).
-  const [runner, results, photoLinks, portrait, peers] = await Promise.all([
+  const [runner, results, photoLinks, portrait, portraitMeta, peers] = await Promise.all([
     loadRunner(id),
     runnerProfileDb(() =>
       prisma.result.findMany({
@@ -116,8 +117,14 @@ export default async function RunnerPage({ params }: PageProps) {
     ),
     runnerProfileDb(() =>
       prisma.webImage.findFirst({
-        where: { runnerId: id, image: { not: null } },
+        where: { runnerId: id, typeId: PORTRAIT_WEBIMAGE_TYPE_ID, image: { not: null } },
         select: { id: true },
+      }),
+    ),
+    runnerProfileDb(() =>
+      prisma.runnerPortraitMeta.findUnique({
+        where: { runnerId: id },
+        select: { updatedAt: true },
       }),
     ),
     getRunnerPeerIndex(),
@@ -253,7 +260,13 @@ export default async function RunnerPage({ params }: PageProps) {
           ) : null}
 
           <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
-            {portrait ? <RunnerPortrait id={id} name={name} /> : null}
+            {portrait ? (
+              <RunnerPortrait
+                id={id}
+                name={name}
+                version={portraitVersionOf(portraitMeta?.updatedAt)}
+              />
+            ) : null}
             <article className="min-w-0 flex-1 self-stretch border border-race-line/55 bg-race-surface p-5">
               {lastClub ? (
                 <h2 className="font-display text-xl font-semibold text-foreground dark:text-white">

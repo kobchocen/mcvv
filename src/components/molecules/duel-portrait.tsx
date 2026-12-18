@@ -7,15 +7,19 @@ export function DuelPortrait({
   id,
   name,
   hasPhoto,
-}: Readonly<{ id: string; name: string; hasPhoto: boolean }>) {
+  version,
+}: Readonly<{ id: string; name: string; hasPhoto: boolean; version?: string | null }>) {
   const [failed, setFailed] = useState(false);
   const size = "size-16 shrink-0 sm:size-24";
   if (hasPhoto && !failed) {
+    const src = version
+      ? `/api/bezec-foto?id=${encodeURIComponent(id)}&v=${encodeURIComponent(version)}`
+      : `/api/bezec-foto?id=${encodeURIComponent(id)}`;
     return (
       // Native img: blob is served by /api/bezec-foto, never loaded in RSC.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={`/api/bezec-foto?id=${encodeURIComponent(id)}`}
+        src={src}
         alt={name}
         width={96}
         height={96}

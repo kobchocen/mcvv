@@ -18,6 +18,7 @@ export const RUNNER_REKEYED_MODELS = [
   "StartEntry",
   "RunnerPhoto",
   "WebImage",
+  "RunnerPortraitMeta",
   "StartLineMeta",
   "SpecialStart",
 ] as const;
@@ -239,6 +240,9 @@ export async function applySexChange(
         ).count,
       };
       // Skrytí v rychlé nabídce účtů (MD-31) jdou s běžcem na nové id (mimo počty v auditu).
+      if (tx.runnerPortraitMeta) {
+        await tx.runnerPortraitMeta.updateMany(from);
+      }
       await moveQuickHidden(tx, oldId, newId);
       // Propojení účtu s ID běžce jde s novým id.
       await moveUserRunnerLinks(tx, oldId, newId);

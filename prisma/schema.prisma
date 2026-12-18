@@ -276,6 +276,35 @@ model RunnerPortraitMeta {
   @@map("runner_portrait_meta")
 }
 
+/// Úloha hromadného přegenerování profilovek běžců na pozadí (řízeno minutovým cronem).
+/// Max 1 aktivní úloha (status = "running"), souběh hlídá atomický lease (lease_until).
+model RunnerPortraitJob {
+  id                    Int       @id @default(autoincrement())
+  /// running | completed | cancelled | failed
+  status                String    @db.VarChar(16)
+  yearFilter            Int?      @map("rok") @db.SmallInt
+  forceUnchanged        Boolean   @default(false) @map("force_unchanged")
+  /// Deterministický kurzor: poslední zpracované cis_bezec.id při řazení ASC.
+  lastRunnerId          String?   @map("last_runner_id") @db.Char(8)
+  totalCount            Int       @default(0) @map("total_count")
+  processedCount        Int       @default(0) @map("processed_count")
+  createdCount          Int       @default(0) @map("created_count")
+  updatedCount          Int       @default(0) @map("updated_count")
+  skippedLockedCount    Int       @default(0) @map("skipped_locked_count")
+  skippedUnchangedCount Int       @default(0) @map("skipped_unchanged_count")
+  failedCount           Int       @default(0) @map("failed_count")
+  lastError             String?   @map("last_error") @db.VarChar(500)
+  startedBy             String?   @map("started_by") @db.VarChar(255)
+  startedAt             DateTime  @default(now()) @map("started_at")
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at")
+  finishedAt            DateTime? @map("finished_at")
+  leaseUntil            DateTime? @map("lease_until")
+
+  @@index([status, id])
+  @@index([startedAt])
+  @@map("runner_portrait_job")
+}
+
 // ============================================
 // Přihlášky a výsledky
 // ============================================

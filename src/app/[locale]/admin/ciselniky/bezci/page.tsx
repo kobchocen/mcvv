@@ -54,6 +54,7 @@ export default async function AdminRunnersPage({ params, searchParams }: PagePro
               search: copy("subnavSearch"),
               merge: copy("subnavMerge"),
               orphans: copy("subnavOrphans"),
+              portraits: copy("subnavPortraits"),
             },
             "search",
           )}

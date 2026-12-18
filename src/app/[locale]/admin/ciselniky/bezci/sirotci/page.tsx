@@ -59,6 +59,7 @@ export default async function RunnerOrphansPage({ params, searchParams }: PagePr
               search: runners("subnavSearch"),
               merge: runners("subnavMerge"),
               orphans: runners("subnavOrphans"),
+              portraits: runners("subnavPortraits"),
             },
             "orphans",
           )}

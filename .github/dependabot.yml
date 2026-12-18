@@ -21,3 +21,10 @@ updates:
       # supports only typescript <6.1. Re-enable once typescript-eslint supports TS 7.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # semantic-release 26 and the next major of its @semantic-release/* plugins
+      # require Node >=26.13; CI and release run on Node 24 (.nvmrc).
+      # Re-enable once the project moves to Node 26.
+      - dependency-name: "semantic-release"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@semantic-release/*"
+        update-types: ["version-update:semver-major"]

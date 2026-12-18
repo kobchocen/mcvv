@@ -6,6 +6,7 @@ import { CountryFlag } from "@/components/atoms";
 import { NationalityFlagSelect } from "@/components/molecules/nationality-flag-select";
 import { McvvAdminPendingSubmit } from "@/components/organisms/mcvv-admin-pending-submit";
 import { McvvAdminRunnerDelete } from "@/components/organisms/mcvv-admin-runner-delete";
+import { McvvAdminRunnerPortraitCard } from "@/components/organisms/mcvv-admin-runner-portrait-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +19,8 @@ import { renameRunnerAction } from "@/lib/admin/runner-rename-actions";
 import { keptOtherNames, RUNNER_NAME_MAX, splitRunnerName } from "@/lib/admin/runner-rename-core";
 import { birthYearOf, runnerSexOf } from "@/lib/admin/runner-sex-core";
 import { saveRunnerNationality } from "@/lib/admin/runner-nationality-actions";
-import { requireSection } from "@/lib/admin/access";
+import { canAccess, requireSection } from "@/lib/admin/access";
+import { loadRunnerPortraitState } from "@/lib/portraits/service";
 import { prisma } from "@/lib/db/client";
 import { currentRaceYear } from "@/lib/entries/year";
 import { countryName, isCountryCode } from "@/lib/runner/nationality";
@@ -76,9 +78,11 @@ export default async function AdminRunnerDetailPage({ params, searchParams }: Pa
       currentRaceYear(),
     ]);
   if (!runner) notFound();
-  const [links, auditEntries] = await Promise.all([
+  const [links, auditEntries, canWritePortrait, portraitState] = await Promise.all([
     loadRunnerLinkCounts(prisma, runner.id),
     countRunnerAuditEntries(prisma, runner.id),
+    canAccess("dictionaries.runners", "write"),
+    loadRunnerPortraitState(runner.id),
   ]);
   const linkTotal = totalLinks(links);
   const deleteError =
@@ -172,6 +176,41 @@ export default async function AdminRunnerDetailPage({ params, searchParams }: Pa
             {copy("profile")} →
           </Link>
         </section>
+
+        <McvvAdminRunnerPortraitCard
+          initialState={portraitState}
+          runnerName={runner.name}
+          canWrite={canWritePortrait}
+          copy={{
+            title: copy("portraitTitle"),
+            hint: copy("portraitHint"),
+            noPortrait: copy("portraitNone"),
+            sourceLabel: copy("portraitSourceLabel"),
+            sourceAuto: copy("portraitSourceAuto"),
+            sourceManual: copy("portraitSourceManual"),
+            sourceLegacy: copy("portraitSourceLegacy"),
+            yearLabel: copy("portraitYearLabel"),
+            photoLabel: copy("portraitPhotoLabel"),
+            lockLabel: copy("portraitLockLabel"),
+            lockedBadge: copy("portraitLockedBadge"),
+            unlockedBadge: copy("portraitUnlockedBadge"),
+            regenerateBtn: copy("portraitRegenerateBtn"),
+            uploadBtn: copy("portraitUploadBtn"),
+            deleteBtn: copy("portraitDeleteBtn"),
+            deleteConfirmBtn: copy("portraitDeleteConfirmBtn"),
+            deleteCancelBtn: copy("cancel"),
+            galleryTitle: copy("portraitGalleryTitle"),
+            galleryEmpty: copy("portraitGalleryEmpty"),
+            usePhotoBtn: copy("portraitUsePhotoBtn"),
+            activePhotoBadge: copy("portraitActivePhotoBadge"),
+            busy: copy("portraitBusy"),
+            savedMsg: copy("portraitSavedMsg"),
+            deletedMsg: copy("portraitDeletedMsg"),
+            errorNoSolo: copy("portraitErrorNoSolo"),
+            errorInvalidFile: copy("portraitErrorInvalidFile"),
+            errorGeneric: copy("portraitsError"),
+          }}
+        />
 
         <section className="mt-8" data-testid="runner-links">
           <h2 className="font-display text-2xl font-semibold text-foreground dark:text-white">

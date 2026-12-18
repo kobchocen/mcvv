@@ -22,6 +22,7 @@ export const RUNNER_LINK_KINDS = [
   "specialPartners",
   "photoTags",
   "webImages",
+  "portraitMeta",
 ] as const;
 export type RunnerLinkKind = (typeof RUNNER_LINK_KINDS)[number];
 
@@ -37,6 +38,7 @@ export const RUNNER_LINK_TABLES: Record<RunnerLinkKind, { table: string; column:
   specialPartners: { table: "mcvv_spec_start", column: "partner_bezec_id" },
   photoTags: { table: "mcvv_bezec_fotka", column: "bezec_id" },
   webImages: { table: "webimages", column: "bezec_id" },
+  portraitMeta: { table: "runner_portrait_meta", column: "bezec_id" },
 };
 
 export type RunnerLinkCounts = Record<RunnerLinkKind, number>;

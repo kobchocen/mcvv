@@ -326,6 +326,7 @@ export default async function RunnerDuelPage({ params }: PageProps) {
     const last = [...duel.rows].reverse().find((row) => row[side])?.[side];
     return {
       hasPhoto: portraits.has(summary.id),
+      photoVersion: portraits.get(summary.id) ?? null,
       club: last?.clubName || null,
       startsSpan: t("startsSpan", {
         count: summary.starts,

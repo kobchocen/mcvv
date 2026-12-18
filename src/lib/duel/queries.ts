@@ -4,6 +4,7 @@ import { cache } from "react";
 import { createClubResolver } from "@/lib/clubs";
 import { getClubIndex } from "@/lib/clubs/cached";
 import { prisma } from "@/lib/db/client";
+import { PORTRAIT_WEBIMAGE_TYPE_ID, portraitVersionOf } from "@/lib/portraits/core";
 import { displayRunnerName } from "@/lib/format/runner-name";
 import { loadDnfRows } from "@/lib/results/dnf";
 import { runnerProfileDb } from "@/lib/runner/cached";
@@ -92,15 +93,34 @@ export const loadDuelSide = cache(async (id: string): Promise<DuelSideInput | nu
   };
 });
 
-/** Kdo z dvojice má portrét (stejně jako profil: webový obrázek s daty). */
-export async function loadDuelPortraits(ids: readonly string[]): Promise<Set<string>> {
-  const rows = await runnerProfileDb(() =>
-    prisma.webImage.findMany({
-      where: { runnerId: { in: [...ids] }, image: { not: null } },
-      select: { runnerId: true },
-    }),
-  );
-  return new Set(rows.flatMap((row) => (row.runnerId ? [row.runnerId] : [])));
+/** Kdo z dvojice má portrét (webimages typ_id = 2) a případnou verzi pro cache-busting. */
+export async function loadDuelPortraits(
+  ids: readonly string[],
+): Promise<Map<string, string | null>> {
+  const [rows, metas] = await Promise.all([
+    runnerProfileDb(() =>
+      prisma.webImage.findMany({
+        where: {
+          runnerId: { in: [...ids] },
+          typeId: PORTRAIT_WEBIMAGE_TYPE_ID,
+          image: { not: null },
+        },
+        select: { runnerId: true },
+      }),
+    ),
+    runnerProfileDb(() =>
+      prisma.runnerPortraitMeta.findMany({
+        where: { runnerId: { in: [...ids] } },
+        select: { runnerId: true, updatedAt: true },
+      }),
+    ),
+  ]);
+  const versions = new Map(metas.map((m) => [m.runnerId, portraitVersionOf(m.updatedAt)]));
+  const out = new Map<string, string | null>();
+  for (const row of rows) {
+    if (row.runnerId) out.set(row.runnerId, versions.get(row.runnerId) ?? null);
+  }
+  return out;
 }
 
 /** Všechny výsledky jako [id běžce, ročník, čas] pro „Nejčastější soupeře“ (tag „stats“). */

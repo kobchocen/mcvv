@@ -140,6 +140,17 @@ export async function applyRunnerMerge(
     }
     await tx.runnerPhoto.updateMany({ where: from, data: to });
     await tx.webImage.updateMany({ where: from, data: to });
+    if (tx.runnerPortraitMeta) {
+      const mainMeta = await tx.runnerPortraitMeta.findUnique({
+        where: { runnerId: mainId },
+        select: { runnerId: true },
+      });
+      if (mainMeta) {
+        await tx.runnerPortraitMeta.deleteMany({ where: from });
+      } else {
+        await tx.runnerPortraitMeta.updateMany({ where: from, data: to });
+      }
+    }
     await tx.registrationLine.updateMany({ where: from, data: to });
     await tx.startEntry.updateMany({ where: from, data: to });
     await tx.result.updateMany({ where: from, data: to });

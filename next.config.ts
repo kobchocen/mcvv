@@ -7,6 +7,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["onnxruntime-web"],
   // PDF doklad a tiskové sestavy čtou přibalené fonty z disku (src/lib/receipts/fonts.ts).
   outputFileTracingIncludes: {
     "/api/prihlasky/[rok]/[id]/doklad": ["./src/assets/fonts/*.ttf"],
@@ -16,6 +17,16 @@ const nextConfig: NextConfig = {
     "/api/statistiky/[slug]/pdf": ["./src/assets/fonts/*.ttf"],
     "/[locale]/bezec/[id]/souboj/[id2]/opengraph-image": ["./src/assets/fonts/*.ttf"],
     "/[locale]/karta/[token]/obrazek": ["./src/assets/fonts/*.ttf", "./src/assets/wrapped/*"],
+    "/api/admin/bezci/profilovky/davka": [
+      "./src/assets/models/face_detection_yunet_2023mar.onnx",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+    ],
+    "/api/admin/bezci/[id]/profilovka": [
+      "./src/assets/models/face_detection_yunet_2023mar.onnx",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+    ],
   },
   poweredByHeader: false,
   experimental: {

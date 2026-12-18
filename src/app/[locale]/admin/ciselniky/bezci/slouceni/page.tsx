@@ -334,6 +334,7 @@ export default async function AdminRunnerMergePage({ params, searchParams }: Pag
               search: runners("subnavSearch"),
               merge: runners("subnavMerge"),
               orphans: runners("subnavOrphans"),
+              portraits: runners("subnavPortraits"),
             },
             "merge",
           )}

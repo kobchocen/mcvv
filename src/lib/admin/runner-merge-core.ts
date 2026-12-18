@@ -17,6 +17,7 @@ export const RUNNER_MERGE_MODELS = [
   "SpecialStart",
   "RunnerPhoto",
   "WebImage",
+  "RunnerPortraitMeta",
 ] as const;
 
 /** Tabulky v náhledu, auditu a počtech (spec. start „spolu s“ zvlášť jako partner). */

@@ -89,11 +89,17 @@ export function clubsSubnav(
 
 /** Záložky číselníku běžců: hledání a úpravy, slučování, úklid běžců bez dat (vše jen admin). */
 export function runnersSubnav(
-  labels: { search: string; merge: string; orphans: string },
-  active: "search" | "merge" | "orphans" | null,
+  labels: { search: string; merge: string; orphans: string; portraits: string },
+  active: "search" | "merge" | "orphans" | "portraits" | null,
 ): McvvAdminDictsSubnavItem[] {
   return [
     { href: "/admin/ciselniky/bezci", label: labels.search, active: active === "search" },
+    {
+      href: "/admin/ciselniky/bezci/profilovky",
+      label: labels.portraits,
+      active: active === "portraits",
+      testId: "subnav-runner-portraits",
+    },
     {
       href: "/admin/ciselniky/bezci/slouceni",
       label: labels.merge,

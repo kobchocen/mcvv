@@ -5,19 +5,24 @@ import { useState } from "react";
 export type RunnerPortraitProps = {
   id: string;
   name: string;
+  version?: string | null;
 };
 
-export function RunnerPortrait({ id, name }: RunnerPortraitProps) {
+export function RunnerPortrait({ id, name, version }: RunnerPortraitProps) {
   const [hidden, setHidden] = useState(false);
   if (hidden) {
     return null;
   }
 
+  const src = version
+    ? `/api/bezec-foto?id=${encodeURIComponent(id)}&v=${encodeURIComponent(version)}`
+    : `/api/bezec-foto?id=${encodeURIComponent(id)}`;
+
   return (
     // Native img: blob is served by /api/bezec-foto, never loaded in RSC.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`/api/bezec-foto?id=${encodeURIComponent(id)}`}
+      src={src}
       alt={name}
       width={180}
       height={180}

@@ -107,6 +107,11 @@ export type AuditAction =
   // řádky cis_bezec (RunnerDeleteAuditDetail) pro ruční obnovení.
   | "runner.deleted"
   | "runner.orphan_cleanup"
+  // Profilové fotky běžců: hromadné přegenerování, ruční/auto nastavení, zámek, smazání.
+  | "runner.portrait_batch"
+  | "runner.portrait_set"
+  | "runner.portrait_lock"
+  | "runner.portrait_deleted"
   // Denní limit e-mailů v Nastavení (#190), detail = před / po.
   | "settings.mail_limit"
   // Citlivé ruční zásahy v administraci (#107), detail = stav před / po (`diffFields`).

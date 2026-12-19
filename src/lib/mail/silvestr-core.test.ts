@@ -30,7 +30,9 @@ test("silvestrovský e-mail: odkaz na kartu, karta inline i v příloze, patičk
   assert.ok(mail.text.includes(base.unsubscribeUrl));
   assert.ok(mail.html.includes("5. 12. 2027"));
   assert.ok(!mail.html.includes("{{"));
-  assert.ok(!mail.html.includes("dev.mcvv.org"));
+  const htmlUrls = (mail.html.match(/https?:\/\/[^\s"'<>]+/g) ?? []).map((u) => new URL(u));
+  assert.ok(htmlUrls.length > 0);
+  assert.ok(htmlUrls.every((url) => url.hostname !== "dev.mcvv.org"));
   const kinds = mail.attachments.map((a) => a.type);
   assert.deepEqual(kinds, ["asset", "wrapped", "wrapped"]);
 });

@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
     "/api/admin/tisk/cisla": ["./src/assets/fonts/*.ttf", "./src/assets/print/*"],
     "/api/admin/tisky": ["./src/assets/fonts/*.ttf", "./src/assets/print/*"],
     "/api/statistiky/[slug]/pdf": ["./src/assets/fonts/*.ttf"],
+    "/[locale]/bezec/[id]/souboj/[id2]/opengraph-image": ["./src/assets/fonts/*.ttf"],
+    "/[locale]/karta/[token]/obrazek": ["./src/assets/fonts/*.ttf", "./src/assets/wrapped/*"],
     "/api/admin/bezci/profilovky/davka": [
       "./src/assets/models/face_detection_yunet_2023mar.onnx",
       "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",

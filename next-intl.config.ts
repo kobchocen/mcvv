@@ -26,8 +26,12 @@ export default defineRouting({
     "/vysledky/online/[kategorie]": "/vysledky/online/[kategorie]",
     "/souteze-tymu": "/souteze-tymu",
     "/statistiky": "/statistiky",
+    "/statistiky/historie": "/statistiky/historie",
     "/statistiky/[slug]": "/statistiky/[slug]",
     "/bezec/[id]": "/bezec/[id]",
+    "/karta/[token]": "/karta/[token]",
+    // souboj dvou běžců (noindex)
+    "/bezec/[id]/souboj/[id2]": "/bezec/[id]/souboj/[id2]",
     // seznam a profily klubů (#105) a jejich sloučení v adminu (#104)
     "/kluby": "/kluby",
     "/kluby/seznam": "/kluby/seznam",
@@ -86,6 +90,8 @@ export default defineRouting({
     "/admin/po-zavode": "/admin/po-zavode",
     // e-maily po dokončení fotogalerie (pod Po závodě)
     "/admin/po-zavode/emaily": "/admin/po-zavode/emaily",
+    "/admin/po-zavode/emaily/vanoce": "/admin/po-zavode/emaily/vanoce",
+    "/admin/po-zavode/emaily/silvestr": "/admin/po-zavode/emaily/silvestr",
     // závodní kancelář: pokladna a prodejky (#207)
     "/kancelar": "/kancelar",
     "/kancelar/prodejky": "/kancelar/prodejky",

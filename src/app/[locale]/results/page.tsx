@@ -2,6 +2,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import NextLink from "next/link";
 
 import { RunnerNameLink } from "@/components/molecules";
+import { YearInNumbersButton } from "@/components/molecules/year-in-numbers-button";
+import { McvvYearInNumbers } from "@/components/organisms/mcvv-year-in-numbers";
+import { McvvYearInNumbersCharts } from "@/components/organisms/mcvv-year-in-numbers-charts";
+import { getPhotoYearCounts } from "@/lib/photos/queries";
 import { loadNationalityMap } from "@/lib/runner/nationality-query";
 import { McvvFooter, McvvPublicNavbar } from "@/components/organisms";
 import {
@@ -22,6 +26,8 @@ import { createClubResolver } from "@/lib/clubs/core";
 import { getResultYearCounts } from "@/lib/results/cached";
 import { runnerNameFor } from "@/lib/format/runner-name";
 import { prisma } from "@/lib/db/client";
+import { galleryHref } from "@/lib/photos/filters";
+import { getCategoryPhotoCounts } from "@/lib/photos/queries";
 import { yearStartEntries } from "@/lib/race/roster";
 import { loadDnfRows } from "@/lib/results/dnf";
 import { formatRaceTime } from "@/lib/utils";
@@ -31,6 +37,8 @@ import { intlTag } from "@/lib/i18n/locale";
 import { publicYears } from "@/lib/testmode/public-year";
 import { formatWeatherLine, weatherView } from "@/lib/editions/weather";
 import { getYearTeamCompetition, isHistoricalTeamYear, winnersOf } from "@/lib/teams";
+import { getYearInNumbers } from "@/lib/stats/year-in-numbers-query";
+import { yearNumbersOf } from "@/lib/stats/year-in-numbers";
 
 type PageProps = {
   params: Promise<{ locale: string }>;
@@ -149,6 +157,11 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const hasSplits = yearHasSplits(splitDefs.length);
   const teamYear = await getYearTeamCompetition(defaultYear);
   const teamWinners = teamYear ? winnersOf(teamYear.competition, defaultYear) : [];
+  // „Ročník v číslech“: stav k ročníku ze všech výsledků (cache „stats“)
+  const allYearNumbers = await getYearInNumbers();
+  const yearNumbers = yearNumbersOf(allYearNumbers, defaultYear);
+  const photoCount =
+    (await getPhotoYearCounts()).find((row) => row.year === defaultYear)?.count ?? 0;
   const showSplits = splitsRequested && hasSplits;
   const splitsByBib = new Map<number, Array<{ split: string; time: number }>>();
   splitsRaw.forEach((s) => {
@@ -171,6 +184,12 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
     where: { id: { in: usedCatIds } },
     orderBy: { sort: "asc" },
   });
+
+  // Photos per category of this edition (link in the category bar; none = no link).
+  const categoryPhotos =
+    view === "categories"
+      ? new Map((await getCategoryPhotoCounts(defaultYear)).map((row) => [row.id, row.count]))
+      : new Map<string, number>();
 
   // Category groups keyed by category id
   const catGroupsArch: Record<string, ResultRow[]> = {};
@@ -236,6 +255,7 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
   const t = await getTranslations({ locale, namespace: "ResultsArchive" });
   const weatherT = await getTranslations({ locale, namespace: "Weather" });
   const teamsT = await getTranslations({ locale, namespace: "Teams" });
+  const numbersT = await getTranslations({ locale, namespace: "YearInNumbers" });
   const labels: McvvResultsTableLabels = {
     name: t("colName"),
     birth: t("colBirth"),
@@ -370,8 +390,11 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
                   <div className="font-display text-4xl font-bold">{defaultYear}</div>
                   <div className="text-xs uppercase text-race-accent">{t("edition")}</div>
                 </div>
-                <div className="bg-race-accent/15 px-4 py-1 text-sm font-semibold text-race-accent dark:text-orange-300">
-                  {t("participants", { count: total })}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {yearNumbers ? <YearInNumbersButton label={numbersT("button")} /> : null}
+                  <div className="bg-race-accent/15 px-4 py-1 text-sm font-semibold text-race-accent dark:text-orange-300">
+                    {t("participants", { count: total })}
+                  </div>
                 </div>
               </div>
 
@@ -493,6 +516,29 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
             </div>
           </div>
 
+          {yearNumbers ? (
+            <McvvYearInNumbers
+              numbers={yearNumbers}
+              t={(key, values) => numbersT(key as never, values as never)}
+              intl={dateLocale}
+              isLatest={defaultYear === years[0]}
+              charts={
+                <McvvYearInNumbersCharts
+                  numbers={yearNumbers}
+                  series={allYearNumbers.series}
+                  t={(key, values) => numbersT(key as never, values as never)}
+                  intl={dateLocale}
+                  photoCount={photoCount}
+                />
+              }
+              teamWinner={
+                isHistoricalTeamYear(defaultYear)
+                  ? null
+                  : teamWinners.map((winner) => winner.team).join(", ") || null
+              }
+            />
+          ) : null}
+
           {/* Full results by categories for selected year (official style) */}
           <div>
             <div className="mb-3 flex items-center justify-between">
@@ -555,6 +601,22 @@ export default async function ResultsArchivePage({ params, searchParams }: PageP
                       id={`cat-${cat.id}`}
                       key={cat.id}
                       title={`${cat.name} (${group.length})`}
+                      barAction={
+                        categoryPhotos.get(cat.id) ? (
+                          <NextLink
+                            href={`/${locale}${galleryHref({ year: defaultYear, categoryId: cat.id })}`}
+                            aria-label={t("categoryPhotosLabel", {
+                              category: cat.name,
+                              year: defaultYear,
+                            })}
+                            data-testid="category-photos-link"
+                            className="whitespace-nowrap font-body text-[13px] font-semibold text-race-accent underline underline-offset-2 hover:text-foreground dark:hover:text-white"
+                          >
+                            <span aria-hidden="true">📷 </span>
+                            {t("categoryPhotos", { count: categoryPhotos.get(cat.id) ?? 0 })}
+                          </NextLink>
+                        ) : undefined
+                      }
                       rows={[
                         ...group.map((r) => toRow(r, r._catRank, false)),
                         ...dnfGroup.map((r) => dnfToRow(r, false)),

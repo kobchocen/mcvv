@@ -14,3 +14,26 @@ export function siteUrl(env: Record<string, string | undefined> = process.env): 
   }
   return DEFAULT_SITE_URL;
 }
+
+/**
+ * Veřejná adresa prostředí pro absolutní URL metadat (`metadataBase`, obrázky z
+ * `opengraph-image`). SITE_URL, jinak AUTH_ORIGIN (na PROD https://mcvv.org, na STG
+ * https://dev.mcvv.org), jinak výchozí https://mcvv.org.
+ */
+export function publicOrigin(env: Record<string, string | undefined> = process.env): string {
+  for (const raw of [env.SITE_URL, env.AUTH_ORIGIN]) {
+    const origin = httpOrigin(raw);
+    if (origin) return origin;
+  }
+  return DEFAULT_SITE_URL;
+}
+
+function httpOrigin(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}

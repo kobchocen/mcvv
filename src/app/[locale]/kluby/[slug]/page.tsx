@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { cache } from "react";
 
-import { PaginationLinks, RunnerNameLink } from "@/components/molecules";
+import { ClubPhotoGrid, PaginationLinks, RunnerNameLink } from "@/components/molecules";
 import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates";
 import { Link, redirect, type Locale } from "@/i18n/routing";
@@ -22,6 +22,7 @@ import {
   loadFreshClubIndex,
 } from "@/lib/clubs/cached";
 import { loadEditionResults } from "@/lib/clubs/queries";
+import { getClubPhotos } from "@/lib/photos/queries";
 import { shortRunnerName } from "@/lib/format/runner-name";
 import { paginate } from "@/lib/site/pagination";
 import { formatRaceTime } from "@/lib/utils";
@@ -237,6 +238,7 @@ export default async function ClubPage({ params, searchParams }: PageProps) {
 
   const home = await getTranslations({ locale, namespace: "Home" });
   const copy = await getTranslations({ locale, namespace: "Club" });
+  const gallery = await getTranslations({ locale, namespace: "PhotoGallery" });
   const maxYear = profile.perYear.reduce((max, row) => Math.max(max, row.starts), 0);
   const summary = [
     { value: String(profile.starts), label: copy("starts") },
@@ -274,6 +276,7 @@ export default async function ClubPage({ params, searchParams }: PageProps) {
           profile.id,
           year,
         );
+  const photos = await getClubPhotos(profile.id);
   const members = paginate(
     profile.members,
     Array.isArray(strana) ? strana[0] : strana,
@@ -527,6 +530,31 @@ export default async function ClubPage({ params, searchParams }: PageProps) {
               clubYearHref={clubYearHref}
             />
           </div>
+
+          {photos.length > 0 ? (
+            <section id="fotky" className="mt-12 scroll-mt-24" data-testid="club-photos">
+              <h2 className="font-display text-2xl font-semibold text-foreground dark:text-white">
+                {copy("photos")}{" "}
+                <span className="text-base font-normal text-race-muted">
+                  · {photos.length.toLocaleString(locale)}
+                </span>
+              </h2>
+              <ClubPhotoGrid
+                photos={photos}
+                clubId={profile.id}
+                clubName={profile.name}
+                labels={{
+                  all: copy("photosAll"),
+                  olderYears: copy("photosOlderYears"),
+                  loadMore: gallery("loadMore"),
+                  galleryLink: copy("photosGalleryLink"),
+                  close: gallery("close"),
+                  previous: gallery("previousPhoto"),
+                  next: gallery("nextPhoto"),
+                }}
+              />
+            </section>
+          ) : null}
 
           <h2
             id="bezci"

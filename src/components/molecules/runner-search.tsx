@@ -13,9 +13,12 @@ type Suggestion = {
 export type RunnerSearchProps = {
   placeholder: string;
   emptyLabel: string;
+  /** Souboj: výběr otevře /bezec/[duelWith]/souboj/[vybraný] místo profilu; duelWith se nenabízí. */
+  duelWith?: string;
+  autoFocus?: boolean;
 };
 
-export function RunnerSearch({ placeholder, emptyLabel }: RunnerSearchProps) {
+export function RunnerSearch({ placeholder, emptyLabel, duelWith, autoFocus }: RunnerSearchProps) {
   const router = useRouter();
   const listId = useId();
   const [query, setQuery] = useState("");
@@ -37,7 +40,8 @@ export function RunnerSearch({ placeholder, emptyLabel }: RunnerSearchProps) {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const response = await fetch(`/api/bezci?q=${encodeURIComponent(trimmed)}`, {
+        const exclude = duelWith ? `&exclude=${encodeURIComponent(duelWith)}` : "";
+        const response = await fetch(`/api/bezci?q=${encodeURIComponent(trimmed)}${exclude}`, {
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -56,10 +60,17 @@ export function RunnerSearch({ placeholder, emptyLabel }: RunnerSearchProps) {
     }, 200);
 
     return () => window.clearTimeout(handle);
-  }, [canSearch, trimmed]);
+  }, [canSearch, trimmed, duelWith]);
 
   const go = (id: string) => {
     setOpen(false);
+    if (duelWith) {
+      router.push({
+        pathname: "/bezec/[id]/souboj/[id2]",
+        params: { id: duelWith, id2: id },
+      } as never);
+      return;
+    }
     router.push({ pathname: "/bezec/[id]", params: { id } } as never);
   };
 
@@ -105,6 +116,7 @@ export function RunnerSearch({ placeholder, emptyLabel }: RunnerSearchProps) {
           }
         }}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         autoComplete="off"
         aria-autocomplete="list"
         aria-controls={listId}

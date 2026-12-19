@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { STATS_OVERVIEW_SLUG, withClubsNavItem } from "@/components/molecules";
+import { STATS_OVERVIEW_SLUG, withClubsNavItem, withHistoryNavItem } from "@/components/molecules";
 import {
   McvvStatsOverview,
   type McvvHomepageContent,
@@ -196,12 +196,15 @@ export default async function StatsIndexPage({ params }: PageProps) {
       statsNav={{
         current: STATS_OVERVIEW_SLUG,
         ariaLabel: stats("navLabel"),
-        items: withClubsNavItem(
-          [
-            { slug: STATS_OVERVIEW_SLUG, label: t("nav") },
-            ...STAT_SLUGS.map((item) => ({ slug: item, label: stats(`${item}.nav`) })),
-          ],
-          stats("overview.clubsNav"),
+        items: withHistoryNavItem(
+          withClubsNavItem(
+            [
+              { slug: STATS_OVERVIEW_SLUG, label: t("nav") },
+              ...STAT_SLUGS.map((item) => ({ slug: item, label: stats(`${item}.nav`) })),
+            ],
+            stats("overview.clubsNav"),
+          ),
+          stats("historie.nav"),
         ),
       }}
     />

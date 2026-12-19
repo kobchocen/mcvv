@@ -8,6 +8,9 @@ export async function GET(request: NextRequest) {
   if (q.length < 2 || q.length > 50) {
     return Response.json([]);
   }
+  // Našeptávač soupeře (souboj) vyřadí běžce profilu.
+  const exclude = request.nextUrl.searchParams.get("exclude") ?? "";
+  const excludeId = /^\d{8}$/.test(exclude) ? exclude : null;
 
   // Match the current name (cis_bezec.jmeno) or any name stored on a result
   // (mcvv_time.bezec_name, e.g. a maiden name). Both columns use utf8mb4_unicode_ci,
@@ -15,6 +18,7 @@ export async function GET(request: NextRequest) {
   const runners = await prisma.runner.findMany({
     where: {
       results: { some: {} },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
       OR: [{ name: { contains: q } }, { results: { some: { runnerName: { contains: q } } } }],
     },
     select: {

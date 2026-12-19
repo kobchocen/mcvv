@@ -14,7 +14,7 @@ import {
   SITE_NAME,
   siteDescription,
 } from "@/lib/site/seo";
-import { siteUrl } from "@/lib/site/url";
+import { publicOrigin, siteUrl } from "@/lib/site/url";
 import { AppProviders } from "@/providers";
 
 type LocaleLayoutProps = Readonly<{
@@ -31,6 +31,9 @@ export async function generateMetadata({
   const { locale } = await params;
   const description = siteDescription(locale);
   return {
+    // Absolutní URL obrázků z opengraph-image (souboj) podle veřejné adresy prostředí,
+    // ne podle interní adresy kontejneru (http://localhost:3001).
+    metadataBase: new URL(publicOrigin()),
     description,
     openGraph: {
       type: "website",

@@ -48,6 +48,7 @@ export const PUBLIC_NAMESPACES = [
   "Leader",
   "Record",
   "Weather",
+  "YearInNumbers",
 ].sort();
 
 /**

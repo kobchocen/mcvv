@@ -188,6 +188,10 @@ export type AuditAction =
   | "finish.email_previewed"
   | "photos.emails_queued"
   | "photos.email_previewed"
+  | "christmas.emails_queued"
+  | "christmas.email_previewed"
+  | "silvestr.emails_queued"
+  | "silvestr.email_previewed"
   // Partneři (#107), cíl `partner:<id>`. Smazání = deaktivace (řádek zůstává).
   | "partner.created"
   | "partner.updated"

@@ -144,6 +144,23 @@ export function LanguageSwitcher({ className, compact = false }: LanguageSwitche
       );
       return;
     }
+    if (pathname === "/bezec/[id]/souboj/[id2]") {
+      router.replace(
+        {
+          pathname,
+          params: { id: String(params.id ?? ""), id2: String(params.id2 ?? "") },
+        },
+        { locale: nextLocale },
+      );
+      return;
+    }
+    if (pathname === "/karta/[token]") {
+      router.replace(
+        { pathname, params: { token: String(params.token ?? "") } },
+        { locale: nextLocale },
+      );
+      return;
+    }
     if (pathname === "/admin/prihlasky/[rok]/[id]") {
       router.replace(
         {

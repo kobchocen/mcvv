@@ -8,6 +8,7 @@ export const SITEMAP_ROUTES: readonly string[] = [
   "/souteze-tymu",
   "/statistiky",
   ...STAT_SLUGS.map((slug) => `/statistiky/${slug}`),
+  "/statistiky/historie",
   "/kluby",
   "/kluby/seznam",
   "/prihlaseni-zavodnici",

@@ -10,6 +10,7 @@ test("sitemap lists the statistics landing page and every statistics subpage", (
   for (const slug of STAT_SLUGS) {
     assert.ok(SITEMAP_ROUTES.includes(`/statistiky/${slug}`), slug);
   }
+  assert.ok(SITEMAP_ROUTES.includes("/statistiky/historie"), "historical results");
   assert.ok(SITEMAP_ROUTES.includes(""));
   assert.ok(SITEMAP_ROUTES.includes("/kluby"), "public club list");
   assert.ok(SITEMAP_ROUTES.includes("/souteze-tymu"), "team competition rules");

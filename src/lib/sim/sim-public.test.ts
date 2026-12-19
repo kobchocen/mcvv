@@ -41,6 +41,7 @@ const PUBLIC = [
   "src/lib/live/test-preview-caches.ts",
   "src/app/sitemap.ts",
   "src/app/robots.ts",
+  "src/app/[locale]/bezec/[id]/souboj/[id2]/opengraph-image.tsx",
 ];
 
 /** Moduly simulace s daty nebo serverem – nikdy do komponent sdílených s veřejnou částí. */

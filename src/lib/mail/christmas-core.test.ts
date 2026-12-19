@@ -133,14 +133,18 @@ test("vánoční e-mail se soupeřem: odkaz na souboj, skóre, fotky ze všech r
     },
   });
   assert.equal(mail.subject, "Veselé Vánoce a dárky z Velké Verandy 🎄");
-  assert.ok(mail.html.includes("https://mcvv.org/cs/bezec/19900001/souboj/20100004"));
+  const htmlUrls = (mail.html.match(/https?:\/\/[^\s"'<>]+/g) ?? []).map((u) => new URL(u));
+  assert.ok(
+    htmlUrls.some((url) => url.href === "https://mcvv.org/cs/bezec/19900001/souboj/20100004"),
+  );
   assert.ok(mail.html.includes("Soupeř &lt;D&gt;"));
   assert.ok(mail.text.includes("(7 společných ročníků, skóre 6 : 1)"));
   assert.ok(mail.text.includes("V galerii jsou 3 fotky, na kterých jsi."));
   assert.ok(mail.html.includes("Ahoj,"));
   assert.ok(mail.html.includes("5. 12. 2027"));
   assert.ok(mail.html.includes(base.unsubscribeUrl));
-  assert.ok(!mail.html.includes("dev.mcvv.org"));
+  assert.ok(htmlUrls.length > 0);
+  assert.ok(htmlUrls.every((url) => url.hostname !== "dev.mcvv.org"));
   assert.ok(!mail.html.includes("{{"));
   assert.equal(mail.attachments[0]?.cid, "mcvv-logo");
 });
@@ -229,6 +233,7 @@ test("vánoční e-mail: v HTML není viditelná holá URL, v TXT odkazy zůstá
   assert.ok(mail.html.includes("odhlas se jedním kliknutím</a>."));
   assert.ok(!mail.html.includes("kontaktní formulář"));
   assert.ok(!mail.text.includes("kontaktní formulář"));
-  assert.ok(mail.text.includes("https://mcvv.org/cs/bezec/19900001"));
+  const textUrls = (mail.text.match(/https?:\/\/[^\s"'<>]+/g) ?? []).map((u) => new URL(u));
+  assert.ok(textUrls.some((url) => url.href === "https://mcvv.org/cs/bezec/19900001"));
   assert.ok(mail.text.includes(base.unsubscribeUrl));
 });

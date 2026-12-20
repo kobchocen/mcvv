@@ -21,7 +21,7 @@ import { Link } from "@/i18n/routing";
 import { clubKey, createClubResolver } from "@/lib/clubs";
 import { getClubIndex } from "@/lib/clubs/cached";
 import { getClubResolver } from "@/lib/clubs/queries";
-import { displayRunnerName } from "@/lib/format/runner-name";
+import { displayRunnerName, givenNameFirst } from "@/lib/format/runner-name";
 import { countryName, isCountryCode } from "@/lib/runner/nationality";
 import { prisma } from "@/lib/db/client";
 import { PORTRAIT_WEBIMAGE_TYPE_ID, portraitVersionOf } from "@/lib/portraits/core";
@@ -67,7 +67,8 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const runner = await loadRunner(id);
   return {
-    title: runner?.name ?? id,
+    // Profil zobrazuje "Jméno Příjmení".
+    title: givenNameFirst(runner?.name) || runner?.name || id,
     // The profile has no query parameters; variants with any are duplicates for crawlers.
     ...(Object.keys(query).length > 0 ? { robots: { index: false, follow: false } } : {}),
   };
@@ -185,7 +186,9 @@ export default async function RunnerPage({ params }: PageProps) {
     .find(
       (row) => row.runnerName && displayRunnerName(row.runnerName, runner?.name) !== row.runnerName,
     )?.runnerName;
-  const name = displayRunnerName(formerName ?? results[0]?.runnerName, runner?.name) || id;
+  // Profil běžce zobrazuje "Jméno Příjmení" (výsledky a ostatní stránky "Příjmení Jméno").
+  const name =
+    givenNameFirst(displayRunnerName(formerName ?? results[0]?.runnerName, runner?.name)) || id;
   const birthYear = id.slice(0, 4);
   const record = stats?.record ?? 0;
   const average = stats?.average ?? 0;

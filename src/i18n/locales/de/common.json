@@ -1050,6 +1050,8 @@
       "podiumsNote": "Kategoriesiege: {a} : {b}",
       "closest": "Knappstes Duell · {year}",
       "biggest": "Größter Abstand · {year}",
+      "commonTotal": "Gesamtzeit (gemeinsame Jahre)",
+      "totalRow": "Gesamt ({count})",
       "diffFaster": "Abstand {diff}, schneller {name}",
       "diffTie": "gleiche Zeit",
       "tableTitle": "Jahrgang für Jahrgang",

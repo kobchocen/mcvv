@@ -11,6 +11,8 @@ export async function GET(request: NextRequest) {
   // Našeptávač soupeře (souboj) vyřadí běžce profilu.
   const exclude = request.nextUrl.searchParams.get("exclude") ?? "";
   const excludeId = /^\d{8}$/.test(exclude) ? exclude : null;
+  // Našeptávač soupeře v souboji (current=1) chce jen aktuální jméno z číselníku.
+  const currentOnly = request.nextUrl.searchParams.get("current") === "1";
 
   // Match the current name (cis_bezec.jmeno) or any name stored on a result
   // (mcvv_time.bezec_name, e.g. a maiden name). Both columns use utf8mb4_unicode_ci,
@@ -38,11 +40,13 @@ export async function GET(request: NextRequest) {
   return Response.json(
     runners.map((runner) => ({
       id: runner.id,
-      name: searchHitName(
-        q,
-        runner.name,
-        runner.results.map((row) => row.runnerName),
-      ),
+      name: currentOnly
+        ? runner.name
+        : searchHitName(
+            q,
+            runner.name,
+            runner.results.map((row) => row.runnerName),
+          ),
       born: runner.id.slice(0, 4),
     })),
   );

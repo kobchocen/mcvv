@@ -8,6 +8,7 @@ import {
   filterHistoryRows,
   formatGap,
   hasActiveFilters,
+  historyRunnerName,
   historyAge,
   historyQueryParams,
   matchesSearch,
@@ -272,5 +273,76 @@ describe("pořadí, ztráta a rozdělení na muže a ženy", () => {
     assert.equal(sortRankedRows(ranked, "bezec", "desc")[0]!.name, "Král Vojtěch");
     assert.equal(sortRankedRows(ranked, "klub", "asc")[0]!.club, "Hvězda Pardubice");
     assert.equal(sortRankedRows(ranked, "vek", "desc")[0]!.age, 37);
+  });
+});
+
+describe("jméno běžce platné v daném ročníku", () => {
+  // Běžkyně se po svatbě přejmenovala: v roce 2015 a 2016 běžela pod dřívějším příjmením,
+  // od roku 2018 pod novým; číselník (cis_bezec) drží aktuální jméno.
+  const stored: [number, number, string | null][] = [
+    [2015, 1071, "Stránská Adéla"],
+    [2016, 1076, "Stránská Adéla"],
+    [2018, 1048, "Vetchá Adéla"],
+  ];
+  const renamed: HistoryRow[] = stored.map(([year, time, storedName]) => ({
+    ...row(
+      "19915009",
+      year,
+      time,
+      historyRunnerName(storedName, "Vetchá Adéla"),
+      "Iscarex Česká Třebová",
+    ),
+    currentName: "Vetchá Adéla",
+  }));
+  const renamedData = buildHistoryDataset(renamed);
+
+  it("historyRunnerName bere jméno uložené u výsledku, aktuální jen když chybí", () => {
+    assert.equal(historyRunnerName("Stránská Adéla", "Vetchá Adéla"), "Stránská Adéla");
+    assert.equal(historyRunnerName("  Vetchá   Adéla ", "Vetchá Adéla"), "Vetchá Adéla");
+    assert.equal(historyRunnerName(null, "Vetchá Adéla"), "Vetchá Adéla");
+    assert.equal(historyRunnerName("", ""), "—");
+  });
+
+  it("u každého ročníku svítí příjmení z toho ročníku", () => {
+    const { women } = computeHistory(renamedData, parseHistoryQuery({}, renamedData));
+    assert.deepEqual(
+      women.rows.map((r) => [r.year, r.name]).sort((a, b) => Number(a[0]) - Number(b[0])),
+      [
+        [2015, "Stránská Adéla"],
+        [2016, "Stránská Adéla"],
+        [2018, "Vetchá Adéla"],
+      ],
+    );
+  });
+
+  it("v režimu nejlepších časů svítí jméno z ročníku nejlepšího výsledku", () => {
+    const { women } = computeHistory(
+      renamedData,
+      parseHistoryQuery({ zobrazeni: "nejlepsi" }, renamedData),
+    );
+    assert.deepEqual(
+      women.rows.map((r) => [r.year, r.name]),
+      [[2018, "Vetchá Adéla"]],
+    );
+  });
+
+  it("hledání najde běžce podle jména z ročníku i podle aktuálního jména", () => {
+    const all = parseHistoryQuery({}, renamedData);
+    const byFormer = computeHistory(renamedData, { ...all, q: "stranska" });
+    assert.deepEqual(byFormer.women.rows.map((r) => r.year).sort(), [2015, 2016]);
+    const byCurrent = computeHistory(renamedData, { ...all, q: "vetcha" });
+    assert.deepEqual(byCurrent.women.rows.map((r) => r.year).sort(), [2015, 2016, 2018]);
+    assert.equal(matchesSearch(renamed[0]!, "stranska adela"), true);
+    assert.equal(matchesSearch(renamed[0]!, "vetcha iscarex"), true);
+    // Slova se nemíchají mezi dřívějším a aktuálním jménem.
+    assert.equal(matchesSearch(renamed[0]!, "stranska vetcha"), false);
+  });
+
+  it("řazení podle jména používá jméno zobrazené u výsledku", () => {
+    const ranked = rankHistoryRows(renamed);
+    assert.deepEqual(
+      sortRankedRows(ranked, "bezec", "asc").map((r) => r.name),
+      ["Stránská Adéla", "Stránská Adéla", "Vetchá Adéla"],
+    );
   });
 });

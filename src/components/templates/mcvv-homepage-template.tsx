@@ -170,7 +170,7 @@ export async function McvvHomepageTemplate({
               : null
         }
       />
-      <McvvNewsBox content={content.news} />
+      {content.news ? <McvvNewsBox content={content.news} /> : null}
       <McvvOverviewSection content={content.overview} />
       <McvvProfileSection content={content.profile} />
       <McvvScheduleSection content={content.schedule} />

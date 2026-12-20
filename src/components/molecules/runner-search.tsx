@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useRouter } from "@/i18n/routing";
+import { givenNameFirst } from "@/lib/format/runner-name";
 
 type Suggestion = {
   id: string;
@@ -40,7 +41,8 @@ export function RunnerSearch({ placeholder, emptyLabel, duelWith, autoFocus }: R
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const exclude = duelWith ? `&exclude=${encodeURIComponent(duelWith)}` : "";
+        // Souboj: jen aktuální jméno soupeře, bez dřívějšího příjmení v závorce.
+        const exclude = duelWith ? `&exclude=${encodeURIComponent(duelWith)}&current=1` : "";
         const response = await fetch(`/api/bezci?q=${encodeURIComponent(trimmed)}${exclude}`, {
           signal: controller.signal,
         });
@@ -142,7 +144,9 @@ export function RunnerSearch({ placeholder, emptyLabel, duelWith, autoFocus }: R
                     index === active ? "bg-race-accent/10" : ""
                   }`}
                 >
-                  <span className="font-semibold text-foreground">{item.name}</span>
+                  <span className="font-semibold text-foreground">
+                    {duelWith ? givenNameFirst(item.name) || item.name : item.name}
+                  </span>
                   <span className="shrink-0 whitespace-nowrap text-xs text-race-dim">
                     * {item.born}
                   </span>

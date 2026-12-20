@@ -1050,6 +1050,8 @@
       "podiumsNote": "zwycięstwa w kategorii: {a} : {b}",
       "closest": "Najbardziej wyrównany pojedynek · {year}",
       "biggest": "Największa różnica · {year}",
+      "commonTotal": "Łączny czas (wspólne lata)",
+      "totalRow": "Razem ({count})",
       "diffFaster": "różnica {diff}, szybciej {name}",
       "diffTie": "ten sam czas",
       "tableTitle": "Edycja po edycji",

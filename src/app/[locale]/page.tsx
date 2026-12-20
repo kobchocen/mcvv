@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { currentRaceYear, editionNumber } from "@/lib/entries/year";
 import { formatRaceDay } from "@/lib/format/date";
 import { getHomeResultsSummary } from "@/lib/home/cached";
+import { getStoredHomeNews, loadHomeNewsDefaults, resolveHomeNews } from "@/lib/settings/home-news";
 import { loadPartners } from "@/lib/partners/logos";
 import { fillPlaceholders, publicStartTextParams } from "@/lib/race/start-text";
 import { pickGalleryPhotoIds } from "@/lib/photos/gallery";
@@ -73,6 +74,10 @@ export default async function Home({ params }: PageProps) {
   }
 
   const raceYear = await currentRaceYear();
+  const [storedNews, newsDefaults] = await Promise.all([
+    getStoredHomeNews(),
+    loadHomeNewsDefaults(editionNumber(raceYear)),
+  ]);
   const { year, raceDate, startModel, slotSettings } = raceYear;
   // Čas startu a interval z modelu ročníku; konec přihlášek na místě veřejně přes publicOnsiteUntilS.
   const startText = publicStartTextParams(year, startModel, slotSettings);
@@ -91,11 +96,13 @@ export default async function Home({ params }: PageProps) {
       ...(t.raw("hero") as McvvHomepageContent["hero"]),
       edition: t("hero.edition", { n: editionNumber(raceYear) }),
     },
-    news: {
-      ...(t.raw("news") as Omit<McvvHomepageContent["news"], "href" | "eyebrow">),
-      eyebrow: t("news.eyebrow", { n: editionNumber(raceYear) }),
-      href: "/souteze-tymu",
-    },
+    // Novinka pod hero: z administrace (klíč home.news), dokud není uložená, výchozí texty z překladů.
+    news: resolveHomeNews(
+      storedNews,
+      locale,
+      newsDefaults,
+      t("news.eyebrow", { n: editionNumber(raceYear) }),
+    ),
     overview: fillPlaceholders(t.raw("overview") as McvvHomepageContent["overview"], startText),
     profile: t.raw("profile") as McvvHomepageContent["profile"],
     schedule,

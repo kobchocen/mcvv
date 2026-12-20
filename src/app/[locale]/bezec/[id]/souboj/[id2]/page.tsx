@@ -18,7 +18,13 @@ import {
   type DuelHeaderCard,
 } from "@/components/templates/mcvv-duel-sections";
 import { type Locale } from "@/i18n/routing";
-import { computeDuel, isDuelRunnerId, yearSpan, type Duel } from "@/lib/duel/core";
+import {
+  computeDuel,
+  formatDuelTotalTime,
+  isDuelRunnerId,
+  yearSpan,
+  type Duel,
+} from "@/lib/duel/core";
 import {
   averageDiff,
   bestSexPlace,
@@ -140,6 +146,17 @@ function duelCopy(t: DuelT, duel: Duel): DuelCopy {
     closestNote: gapNote(duel.closest),
     biggest: duel.biggest ? t("biggest", { year: duel.biggest.year }) : null,
     biggestNote: gapNote(duel.biggest),
+    commonTotal: t("commonTotal"),
+    commonTotalNote: duel.commonTotal
+      ? duel.commonTotal.winner === "tie"
+        ? t("diffTie")
+        : t("diffFaster", {
+            diff: formatDuelTotalTime(Math.abs(duel.commonTotal.diff)),
+            name: nameOf(duel.commonTotal.winner),
+          })
+      : null,
+    yearsTotal: duel.commonTotal ? t("totalRow", { count: duel.commonTotal.count }) : null,
+    sameAgeTotal: duel.sameAgeTotal ? t("totalRow", { count: duel.sameAgeTotal.count }) : null,
     tableTitle: t("tableTitle"),
     colYear: t("colYear"),
     colDiff: t("colDiff"),

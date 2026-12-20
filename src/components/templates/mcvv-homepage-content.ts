@@ -1,3 +1,5 @@
+import type { McvvNewsBoxContent } from "@/components/organisms/mcvv-news-box";
+
 import type { RaceWinner } from "@/components/molecules";
 
 export type NavLink = {
@@ -129,13 +131,8 @@ export type McvvHomepageContent = {
     enrolledAria: string;
     stats: StatItem[];
   };
-  news: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    linkLabel: string;
-    href: "/souteze-tymu";
-  };
+  /** Novinka pod hero; null = vypnutá v administraci (Systém → Nastavení). */
+  news: McvvNewsBoxContent | null;
   overview: {
     eyebrow: string;
     title: string;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { displayRunnerName, runnerNameFor, shortRunnerName } from "./runner-name";
+import { displayRunnerName, givenNameFirst, runnerNameFor, shortRunnerName } from "./runner-name";
 
 test("same name stays unchanged", () => {
   assert.equal(displayRunnerName("Vetchá Adéla", "Vetchá Adéla"), "Vetchá Adéla");
@@ -54,4 +54,25 @@ test("shortRunnerName: initial of the first name and the surname", () => {
   assert.equal(shortRunnerName("  Nová   eva "), "E. Nová");
   assert.equal(shortRunnerName("Horáček"), "Horáček");
   assert.equal(shortRunnerName(null), "");
+});
+
+test("givenNameFirst: duel shows the given name before the surname", () => {
+  assert.equal(givenNameFirst("Švadlena Pavel"), "Pavel Švadlena");
+  assert.equal(givenNameFirst("Šlajs Tomáš"), "Tomáš Šlajs");
+  assert.equal(givenNameFirst("  Novák   Jan  Pavel "), "Jan Pavel Novák");
+});
+
+test("givenNameFirst: profile names with a former name keep the brackets", () => {
+  assert.equal(givenNameFirst("Vetchá (Stránská) Adéla"), "Adéla Vetchá (Stránská)");
+  assert.equal(givenNameFirst("Nováková Jana (Novák Jan)"), "Jana Nováková (Jan Novák)");
+  assert.equal(givenNameFirst("Novák Jan (Novák)"), "Jan Novák (Novák)");
+});
+
+test("givenNameFirst: missing given name or surname stays a single word", () => {
+  assert.equal(givenNameFirst("Horáček"), "Horáček");
+  assert.equal(givenNameFirst("  Eva "), "Eva");
+  assert.equal(givenNameFirst("19750101"), "19750101");
+  assert.equal(givenNameFirst(""), "");
+  assert.equal(givenNameFirst(null), "");
+  assert.equal(givenNameFirst(undefined), "");
 });

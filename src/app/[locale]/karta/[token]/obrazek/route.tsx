@@ -23,6 +23,9 @@ export async function GET(
   return new Response(new Uint8Array(body), {
     headers: {
       ...headers,
+      // Prohlížeč si smí kartu uložit (miniatura vybraného stylu, přepínání stylů);
+      // private = žádná sdílená cache ani CDN osobní kartu neuloží.
+      "Cache-Control": "private, max-age=3600",
       "Content-Type": "image/png",
       "Content-Disposition":
         'inline; filename="MCVV-Wrapped-' + card.year + "-" + variant + '.png"',

@@ -5,7 +5,7 @@ import { createClubResolver } from "@/lib/clubs";
 import { getClubIndex } from "@/lib/clubs/cached";
 import { prisma } from "@/lib/db/client";
 import { PORTRAIT_WEBIMAGE_TYPE_ID, portraitVersionOf } from "@/lib/portraits/core";
-import { displayRunnerName, givenNameFirst } from "@/lib/format/runner-name";
+import { givenNameFirst, runnerNameFor } from "@/lib/format/runner-name";
 import { loadDnfRows } from "@/lib/results/dnf";
 import { runnerProfileDb } from "@/lib/runner/cached";
 import { STATS_CACHE_TAG } from "@/lib/stats/overview-query";
@@ -62,15 +62,9 @@ export const loadDuelSide = cache(async (id: string): Promise<DuelSideInput | nu
   const dnfCategoryName = new Map(dnfCategories.map((row) => [row.id, row.name]));
   const clubs = createClubResolver(clubIndex);
 
-  // Jméno jako na profilu: aktuální, případně s dřívějším (např. za svobodna).
-  const formerName = [...results]
-    .reverse()
-    .find(
-      (row) => row.runnerName && displayRunnerName(row.runnerName, runner.name) !== row.runnerName,
-    )?.runnerName;
-  // Souboj zobrazuje "Jméno Příjmení" (profil a výsledky zůstávají "Příjmení Jméno").
-  const name =
-    givenNameFirst(displayRunnerName(formerName ?? results[0]?.runnerName, runner.name)) || id;
+  // Souboj zobrazuje jen aktuální jméno, bez dřívějšího příjmení v závorce,
+  // a to jako "Jméno Příjmení" (profil a výsledky zůstávají "Příjmení Jméno").
+  const name = givenNameFirst(runnerNameFor("stats", results[0]?.runnerName, runner.name)) || id;
 
   return {
     id,

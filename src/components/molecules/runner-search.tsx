@@ -41,7 +41,8 @@ export function RunnerSearch({ placeholder, emptyLabel, duelWith, autoFocus }: R
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const exclude = duelWith ? `&exclude=${encodeURIComponent(duelWith)}` : "";
+        // Souboj: jen aktuální jméno soupeře, bez dřívějšího příjmení v závorce.
+        const exclude = duelWith ? `&exclude=${encodeURIComponent(duelWith)}&current=1` : "";
         const response = await fetch(`/api/bezci?q=${encodeURIComponent(trimmed)}${exclude}`, {
           signal: controller.signal,
         });

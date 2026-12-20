@@ -20,6 +20,9 @@ const CRAWL_DISALLOW = [
   "/*/kluby?*razeni=",
   "/*/startovka?*q=",
   "/*/startovka?*kat=",
+  // Runner duel combinations grow quadratically with the number of runners; the pages
+  // already carry noindex, so keep crawlers out of them entirely.
+  "/*/bezec/*/souboj/",
 ];
 
 /** Crawlers that honour Crawl-delay (Bing, Yandex, Seznam…) wait this many seconds. */

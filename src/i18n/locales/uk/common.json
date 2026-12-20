@@ -1048,6 +1048,8 @@
       "podiumsNote": "перемоги в категорії: {a} : {b}",
       "closest": "Найрівніша дуель · {year}",
       "biggest": "Найбільша різниця · {year}",
+      "commonTotal": "Загальний час (спільні роки)",
+      "totalRow": "Разом ({count})",
       "diffFaster": "різниця {diff}, швидше {name}",
       "diffTie": "однаковий час",
       "tableTitle": "Рік за роком",

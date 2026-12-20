@@ -3,6 +3,7 @@
  * „jen nejlepší čas běžce“, pořadí a ztráta zvlášť pro muže a ženy, řazení a parametry URL.
  */
 import { runnerBirthYear, runnerSex } from "./core";
+import { runnerNameFor } from "@/lib/format/runner-name";
 import { formatRaceTime } from "@/lib/utils";
 
 export type HistorySex = "M" | "F";
@@ -21,7 +22,13 @@ export type HistoryRow = {
   /** Čas v sekundách. */
   time: number;
   runnerId: string;
+  /** Jméno platné v daném ročníku (jako ve výsledcích ročníku). */
   name: string;
+  /**
+   * Aktuální jméno běžce z číselníku, jen pro hledání: najde běžce i podle dnešního
+   * jména, i když výsledek nese dřívější (např. dívčí) jméno.
+   */
+  currentName?: string | null;
   /** Název klubu v daném ročníku („" = bez klubu). */
   club: string;
   /** Slug profilu klubu; null = bez klubu. */
@@ -203,12 +210,31 @@ export function normalizeSearch(value: string): string {
     .trim();
 }
 
-/** Každé slovo hledaného textu musí být obsaženo ve jménu běžce nebo v názvu klubu. */
-export function matchesSearch(row: Pick<HistoryRow, "name" | "club">, q: string): boolean {
+/**
+ * Každé slovo hledaného textu musí být obsaženo ve jménu běžce nebo v názvu klubu.
+ * Hledá se ve jménu z daného ročníku i v aktuálním jménu běžce.
+ */
+export function matchesSearch(
+  row: Pick<HistoryRow, "name" | "club"> & Partial<Pick<HistoryRow, "currentName">>,
+  q: string,
+): boolean {
   const tokens = normalizeSearch(q).split(" ").filter(Boolean);
   if (tokens.length === 0) return true;
-  const haystack = `${normalizeSearch(row.name)} ${normalizeSearch(row.club)}`;
-  return tokens.every((token) => haystack.includes(token));
+  const club = normalizeSearch(row.club);
+  const names = [row.name, row.currentName ?? ""].map((name) => `${normalizeSearch(name)} ${club}`);
+  return names.some((haystack) => tokens.every((token) => haystack.includes(token)));
+}
+
+/**
+ * Jméno v Historických výsledcích = stejné pravidlo jako ve výsledcích ročníku
+ * (runnerNameFor("results")): jméno uložené u výsledku (mcvv_time.bezec_name), tedy
+ * platné v daném roce, a jen když chybí, aktuální jméno z číselníku (cis_bezec.jmeno).
+ */
+export function historyRunnerName(
+  storedName: string | null | undefined,
+  currentName: string | null | undefined,
+): string {
+  return runnerNameFor("results", storedName, currentName) || "—";
 }
 
 export function filterHistoryRows(

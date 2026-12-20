@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import type { Duel, DuelSide, DuelWinner } from "@/lib/duel/core";
-import { yearSpan } from "@/lib/duel/core";
+import type { Duel, DuelSide, DuelTotal, DuelWinner } from "@/lib/duel/core";
+import { formatDuelTotalTime, yearSpan } from "@/lib/duel/core";
 import { formatRaceTime } from "@/lib/utils";
 
 /** Barvy běžců: A = akcent webu, B = modrá jako modrá část grafu výkonnosti na profilu. */
@@ -35,6 +35,13 @@ export type DuelCopy = {
   closestNote: string | null;
   biggest: string | null;
   biggestNote: string | null;
+  /** Popisek řádku „Celkový čas (společné)“ ve Srovnání. */
+  commonTotal: string;
+  /** Poznámka pod ním ve stylu diffFaster / diffTie. */
+  commonTotalNote: string | null;
+  /** Popisek součtového řádku tabulek, „Celkem (5)“; null = řádek se nezobrazí. */
+  yearsTotal: string | null;
+  sameAgeTotal: string | null;
   tableTitle: string;
   colYear: string;
   colDiff: string;
@@ -105,6 +112,41 @@ export function DuelCompareRow({
       >
         {b}
       </td>
+    </tr>
+  );
+}
+
+/** Barva rozdílu podle rychlejšího běžce, při shodě tlumená. */
+function diffColor(winner: DuelWinner): string {
+  return winner === "tie" ? "text-race-muted" : DUEL_COLOR[winner];
+}
+
+/**
+ * Součtový řádek pod tabulkou „Ročník po ročníku“ nebo „Souboj ve stejném věku“:
+ * Celkem (n) | celkový čas A | celkový čas B | celkový rozdíl v barvě rychlejšího.
+ * `fasterColumn` přidá 5. buňku pro sloupec „Rychlejší“ (jen na desktopu).
+ */
+export function DuelTotalRow({
+  label,
+  total,
+  fasterColumn = false,
+}: Readonly<{ label: string; total: DuelTotal; fasterColumn?: boolean }>) {
+  return (
+    <tr className="border-t-2 border-race-line font-semibold" data-testid="duel-total-row">
+      <td className="px-2 py-2 whitespace-nowrap sm:px-3">{label}</td>
+      <td className={`px-2 py-2 font-display sm:px-3 ${DUEL_COLOR.a}`}>
+        {formatDuelTotalTime(total.aTime)}
+      </td>
+      <td className={`px-2 py-2 font-display sm:px-3 ${DUEL_COLOR.b}`}>
+        {formatDuelTotalTime(total.bTime)}
+      </td>
+      <td
+        className={`px-2 py-2 text-right whitespace-nowrap sm:px-3 ${diffColor(total.winner)}`}
+        data-testid="duel-total-diff"
+      >
+        {formatDuelTotalTime(Math.abs(total.diff))}
+      </td>
+      {fasterColumn ? <td className="hidden px-3 py-2 sm:table-cell" /> : null}
     </tr>
   );
 }
@@ -264,6 +306,23 @@ export function McvvDuelPage({
                   b={formatRaceTime(duel.rows.find((r) => r.year === duel.biggest!.year)!.b!.time)}
                 />
               ) : null}
+              {duel.commonTotal ? (
+                <DuelCompareRow
+                  label={copy.commonTotal}
+                  note={
+                    copy.commonTotalNote ? (
+                      <span
+                        className={diffColor(duel.commonTotal.winner)}
+                        data-testid="duel-common-total-note"
+                      >
+                        {copy.commonTotalNote}
+                      </span>
+                    ) : null
+                  }
+                  a={formatDuelTotalTime(duel.commonTotal.aTime)}
+                  b={formatDuelTotalTime(duel.commonTotal.bTime)}
+                />
+              ) : null}
               {extra.compareRows}
             </tbody>
           </table>
@@ -346,6 +405,11 @@ export function McvvDuelPage({
                 );
               })}
             </tbody>
+            {duel.commonTotal && copy.yearsTotal ? (
+              <tfoot>
+                <DuelTotalRow label={copy.yearsTotal} total={duel.commonTotal} fasterColumn />
+              </tfoot>
+            ) : null}
           </table>
         </div>
         <p className="mt-2 text-xs text-race-dim">{copy.placeNote}</p>
@@ -400,6 +464,11 @@ export function McvvDuelPage({
                     </tr>
                   ))}
                 </tbody>
+                {duel.sameAgeTotal && copy.sameAgeTotal ? (
+                  <tfoot>
+                    <DuelTotalRow label={copy.sameAgeTotal} total={duel.sameAgeTotal} />
+                  </tfoot>
+                ) : null}
               </table>
             </>
           ) : (

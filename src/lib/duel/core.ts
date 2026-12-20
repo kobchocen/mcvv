@@ -146,6 +146,18 @@ export type DuelSameAge = {
 
 export type DuelScore = { a: number; b: number; ties: number };
 
+/**
+ * Celkový čas obou běžců přes víc porovnání (společné ročníky nebo stejný věk).
+ * `diff` = aTime − bTime (záporné = rychlejší A).
+ */
+export type DuelTotal = {
+  aTime: number;
+  bTime: number;
+  diff: number;
+  winner: DuelWinner;
+  count: number;
+};
+
 export type Duel = {
   a: DuelSummary;
   b: DuelSummary;
@@ -159,6 +171,10 @@ export type Duel = {
   biggest: DuelGap | null;
   sameAge: DuelSameAge[];
   sameAgeScore: DuelScore;
+  /** Součet časů ve společných ročnících; null při méně než 2 společných ročnících. */
+  commonTotal: DuelTotal | null;
+  /** Součet časů ve stejném věku; null při méně než 2 shodných věcích. */
+  sameAgeTotal: DuelTotal | null;
 };
 
 export function winnerOf(diff: number): DuelWinner {
@@ -199,6 +215,29 @@ function summarize(side: DuelSideInput, byYear: Map<number, DuelEntry>): DuelSum
     categoryPodiums: list.filter((row) => row.categoryPlace >= 1 && row.categoryPlace <= 3).length,
     categoryWins: list.filter((row) => row.categoryPlace === 1).length,
   };
+}
+
+/** Celkový čas; zobrazuje se až od 2 porovnání (u jednoho je shodný s tím rozdílem). */
+function totalOf(pairs: readonly (readonly [number, number])[]): DuelTotal | null {
+  if (pairs.length < 2) return null;
+  const aTime = pairs.reduce((sum, [a]) => sum + a, 0);
+  const bTime = pairs.reduce((sum, [, b]) => sum + b, 0);
+  const diff = aTime - bTime;
+  return { aTime, bTime, diff, winner: winnerOf(diff), count: pairs.length };
+}
+
+/**
+ * Součet nebo rozdíl časů přes víc běhů: pod hodinu M:SS jako `formatRaceTime`,
+ * od hodiny H:MM:SS (např. 21000 → "5:50:00", 3912 → "1:05:12").
+ */
+export function formatDuelTotalTime(seconds: number): string {
+  const total = Math.abs(Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const ss = String(secs).padStart(2, "0");
+  if (hours === 0) return `${minutes}:${ss}`;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${ss}`;
 }
 
 function scoreOf(diffs: readonly number[]): DuelScore {
@@ -273,6 +312,9 @@ export function computeDuel(
     biggest: pick((x, y) => Math.abs(x.diff) > Math.abs(y.diff)),
     sameAge,
     sameAgeScore: scoreOf(sameAge.map((row) => row.diff)),
+    // commonRows mají čas obou, DNF ani chybějící start se nepočítá.
+    commonTotal: totalOf(commonRows.map((row) => [row.a!.time, row.b!.time] as const)),
+    sameAgeTotal: totalOf(sameAge.map((row) => [row.aTime, row.bTime] as const)),
   };
 }
 

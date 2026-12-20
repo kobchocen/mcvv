@@ -1050,6 +1050,8 @@
       "podiumsNote": "výhry v kategorii: {a} : {b}",
       "closest": "Nejtěsnější souboj · {year}",
       "biggest": "Největší rozdíl · {year}",
+      "commonTotal": "Celkový čas (společné)",
+      "totalRow": "Celkem ({count})",
       "diffFaster": "rozdíl {diff}, rychlejší {name}",
       "diffTie": "shodný čas",
       "tableTitle": "Ročník po ročníku",

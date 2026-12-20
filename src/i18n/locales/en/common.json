@@ -1050,6 +1050,8 @@
       "podiumsNote": "category wins: {a} : {b}",
       "closest": "Closest duel · {year}",
       "biggest": "Biggest gap · {year}",
+      "commonTotal": "Total time (common years)",
+      "totalRow": "Total ({count})",
       "diffFaster": "gap {diff}, {name} faster",
       "diffTie": "equal time",
       "tableTitle": "Edition by edition",

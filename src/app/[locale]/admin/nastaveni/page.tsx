@@ -5,11 +5,12 @@ import { getAccess, requireSection } from "@/lib/admin/access";
 import { saveSettings } from "@/lib/admin/settings";
 import { formatStartClock } from "@/lib/date/race-schedule";
 import { getFreeEntryEmailsText } from "@/lib/entries/settings";
-import { currentRaceYear } from "@/lib/entries/year";
+import { currentRaceYear, editionNumber } from "@/lib/entries/year";
 import { getOrganizerRegistrationEmailText } from "@/lib/entries/organizer-registration";
 import { DEFAULT_ORGANIZER_REGISTRATION_EMAIL } from "@/lib/entries/organizer-registration-core";
 import { getSiteSettings, ONLINE_RESULTS_URL_MAX, STATS_MOMENT_MAX } from "@/lib/settings/site";
-import { type Locale } from "@/i18n/routing";
+import { defaultHomeNews, getStoredHomeNews, loadHomeNewsDefaults } from "@/lib/settings/home-news";
+import { localeLabels, type Locale } from "@/i18n/routing";
 import { env } from "@/lib/env";
 import { getMessageSettings, resolveOrganizerEmail } from "@/lib/settings/messages";
 import {
@@ -26,6 +27,7 @@ import {
 } from "@/lib/settings/mail";
 import { mailStats } from "@/lib/mail/queue-store";
 import { AdminField } from "@/components/organisms/mcvv-admin-field";
+import { McvvAdminHomeNews } from "@/components/organisms/mcvv-admin-home-news";
 import { McvvAdminSectionFrame } from "@/components/organisms/mcvv-admin-section-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,17 +54,30 @@ export default async function AdminSettingsPage({ params, searchParams }: PagePr
   const copy = await getTranslations({ locale, namespace: "Admin" });
   const navCopy = await getTranslations({ locale, namespace: "AdminSectionNav" });
   const access = await getAccess();
-  const [emails, site, messages, receipt, organizerRegEmail, mail, mailToday, raceYear] =
-    await Promise.all([
-      getFreeEntryEmailsText(),
-      getSiteSettings(),
-      getMessageSettings(),
-      getStoredReceiptIssuer(),
-      getOrganizerRegistrationEmailText(),
-      getMailSettings(),
-      mailStats().catch(() => null),
-      currentRaceYear(),
-    ]);
+  const [
+    emails,
+    site,
+    messages,
+    receipt,
+    organizerRegEmail,
+    mail,
+    mailToday,
+    raceYear,
+    storedHomeNews,
+  ] = await Promise.all([
+    getFreeEntryEmailsText(),
+    getSiteSettings(),
+    getMessageSettings(),
+    getStoredReceiptIssuer(),
+    getOrganizerRegistrationEmailText(),
+    getMailSettings(),
+    mailStats().catch(() => null),
+    currentRaceYear(),
+    getStoredHomeNews(),
+  ]);
+  // Novinka na úvodní stránce: dokud není uložená, formulář ukazuje dnešní texty z překladů.
+  const homeNews =
+    storedHomeNews ?? defaultHomeNews(await loadHomeNewsDefaults(editionNumber(raceYear)));
   const mailFallback = envMailPolicy(env);
   const mailPolicyNow = resolveMailPolicy(mail, env);
   const organizerFallback = resolveOrganizerEmail(null, env.CONTACT_TO);
@@ -104,6 +119,14 @@ export default async function AdminSettingsPage({ params, searchParams }: PagePr
           ) : error === "mailReserve" ? (
             <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
               {copy("settingsMailReserveInvalid")}
+            </p>
+          ) : error === "homeNewsTitle" ? (
+            <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
+              {copy("settingsHomeNewsTitleRequired")}
+            </p>
+          ) : error === "homeNewsHref" ? (
+            <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
+              {copy("settingsHomeNewsHrefInvalid")}
             </p>
           ) : error === "email" ? (
             <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
@@ -178,6 +201,38 @@ export default async function AdminSettingsPage({ params, searchParams }: PagePr
               <p id="statsMomentHint" className="-mt-2 text-xs text-race-muted">
                 {copy("settingsStatsMomentHint")}
               </p>
+            </fieldset>
+
+            <fieldset
+              id="novinka"
+              className="grid gap-4 scroll-mt-16 border border-race-line/60 bg-race-surface/40 p-4"
+            >
+              <legend className="px-1 font-display text-lg font-semibold">
+                {copy("settingsHomeNews")}
+              </legend>
+              <McvvAdminHomeNews
+                initial={homeNews}
+                serverError={error === "homeNewsTitle" || error === "homeNewsHref" ? error : null}
+                labels={{
+                  enabled: copy("settingsHomeNewsEnabled"),
+                  enabledHint: copy("settingsHomeNewsEnabledHint"),
+                  href: copy("settingsHomeNewsHref"),
+                  hrefHint: copy("settingsHomeNewsHrefHint"),
+                  languages: copy("settingsHomeNewsLanguages"),
+                  filled: copy("settingsHomeNewsFilled"),
+                  empty: copy("settingsHomeNewsEmpty"),
+                  eyebrow: copy("settingsHomeNewsEyebrow"),
+                  eyebrowHint: copy("settingsHomeNewsEyebrowHint", { n: editionNumber(raceYear) }),
+                  title: copy("settingsHomeNewsTitle"),
+                  titleHint: copy("settingsHomeNewsTitleHint"),
+                  body: copy("settingsHomeNewsBody"),
+                  cta: copy("settingsHomeNewsCta"),
+                  ctaHint: copy("settingsHomeNewsCtaHint"),
+                  titleRequired: copy("settingsHomeNewsTitleRequired"),
+                  hrefInvalid: copy("settingsHomeNewsHrefInvalid"),
+                  localeNames: localeLabels,
+                }}
+              />
             </fieldset>
 
             <fieldset

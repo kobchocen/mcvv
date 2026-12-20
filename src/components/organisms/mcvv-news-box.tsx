@@ -1,6 +1,8 @@
 import { ArrowRight } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { SectionEyebrow } from "@/components/atoms";
+import { isExternalHomeNewsHref } from "@/lib/settings/home-news-core";
 import { Link } from "@/i18n/routing";
 
 /** Public homepage news / announcement box (outside the hero CTAs). */
@@ -9,7 +11,8 @@ export type McvvNewsBoxContent = {
   title: string;
   body: string;
   linkLabel: string;
-  href: "/souteze-tymu";
+  /** Internal path ("/…", rendered with the app Link) or external "https://…" (new tab). Empty = no link. */
+  href: string;
 };
 
 export type McvvNewsBoxProps = {
@@ -17,6 +20,9 @@ export type McvvNewsBoxProps = {
 };
 
 export function McvvNewsBox({ content }: McvvNewsBoxProps) {
+  const showLink = Boolean(content.href && content.linkLabel);
+  const linkClassName =
+    "mt-4 inline-flex items-center gap-2 font-display text-sm font-semibold text-race-accent hover:text-race-accent-solid-hover";
   return (
     <section
       aria-labelledby="home-news-title"
@@ -32,16 +38,30 @@ export function McvvNewsBox({ content }: McvvNewsBoxProps) {
           >
             {content.title}
           </h2>
-          <p className="mt-3 max-w-3xl text-sm leading-6 text-race-muted sm:text-base sm:leading-7">
+          <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-6 text-race-muted sm:text-base sm:leading-7">
             {content.body}
           </p>
-          <Link
-            href={content.href}
-            className="mt-4 inline-flex items-center gap-2 font-display text-sm font-semibold text-race-accent hover:text-race-accent-solid-hover"
-          >
-            {content.linkLabel}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+          {showLink ? (
+            isExternalHomeNewsHref(content.href) ? (
+              <a
+                href={content.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={linkClassName}
+              >
+                {content.linkLabel}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </a>
+            ) : (
+              <Link
+                href={content.href as ComponentProps<typeof Link>["href"]}
+                className={linkClassName}
+              >
+                {content.linkLabel}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            )
+          ) : null}
         </article>
       </div>
     </section>

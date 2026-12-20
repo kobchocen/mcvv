@@ -7,6 +7,7 @@ import { requireSection } from "@/lib/admin/access";
 import { saveFreeEntryEmails } from "@/lib/entries/settings";
 import { saveOrganizerRegistrationEmail } from "@/lib/entries/organizer-registration";
 import { normalizeMoment, parseHttpUrl, saveSiteSettings } from "@/lib/settings/site";
+import { parseHomeNewsForm, saveHomeNews } from "@/lib/settings/home-news";
 import { parseEmail, saveMessageSettings } from "@/lib/settings/messages";
 import { saveReceiptIssuer } from "@/lib/settings/receipt";
 import {
@@ -64,6 +65,16 @@ export async function saveSettings(formData: FormData): Promise<void> {
       locale,
     });
   }
+  // Novinka na úvodní stránce: formulář ji posílá vždy; bez pole (starší formulář) se nemění.
+  const homeNews = formData.has("homeNewsHref")
+    ? parseHomeNewsForm((name) => {
+        const value = formData.get(name);
+        return typeof value === "string" ? value : null;
+      })
+    : null;
+  if (homeNews && !homeNews.ok) {
+    redirect({ href: { pathname: "/admin/nastaveni", query: { error: homeNews.error } }, locale });
+  }
   const mail = parseMailSettingsInput(
     {
       dailyCap: String(formData.get("mailDailyCap") ?? ""),
@@ -86,6 +97,9 @@ export async function saveSettings(formData: FormData): Promise<void> {
     onlineResultsUrl,
     statsMoment: normalizeMoment(String(formData.get("statsMoment") ?? "")),
   });
+  if (homeNews?.ok) {
+    await saveHomeNews(homeNews.value);
+  }
   await saveMessageSettings({
     enabled: formData.get("messagesEnabled") === "on",
     notifyOrganizer: formData.get("messagesNotifyOrganizer") === "on",

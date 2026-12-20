@@ -1074,6 +1074,7 @@
       "startsSpan": "{count, plural, one {# start} other {# starts}} · {span}",
       "swap": "⇄ swap",
       "changeOpponent": "Change opponent",
+      "loading": "Loading duel…",
       "share": "Share link",
       "linkCopied": "Link copied",
       "copyFailed": "Could not copy the link",

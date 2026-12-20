@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { DuelLoadingLink } from "@/components/molecules/duel-loading";
 import { DuelPicker } from "@/components/molecules/duel-picker";
 import { DuelPortrait } from "@/components/molecules/duel-portrait";
 import { PhotoShareButton } from "@/components/molecules/photo-share-button";
@@ -103,13 +104,13 @@ export function DuelHeader({
         <PersonCard runner={a} side="a" label={copy.sideA} card={cards.a} />
         <div className="flex items-center justify-center gap-2 sm:flex-col">
           <span className="font-display text-2xl font-bold text-race-muted">VS</span>
-          <Link
+          <DuelLoadingLink
             href={{ pathname: "/bezec/[id]/souboj/[id2]", params: { id: b.id, id2: a.id } }}
             className="whitespace-nowrap border border-race-line/70 px-2.5 py-1 text-xs font-semibold text-foreground hover:border-race-accent dark:text-white"
             data-testid="duel-swap"
           >
             {copy.swap}
-          </Link>
+          </DuelLoadingLink>
         </div>
         <PersonCard runner={b} side="b" label={copy.sideB} card={cards.b} />
       </div>

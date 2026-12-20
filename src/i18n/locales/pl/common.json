@@ -1074,6 +1074,7 @@
       "startsSpan": "{count, plural, one {# start} few {# starty} many {# startów} other {# startu}} · {span}",
       "swap": "⇄ zamień",
       "changeOpponent": "Zmień rywala",
+      "loading": "Ładowanie pojedynku…",
       "share": "Udostępnij link",
       "linkCopied": "Link skopiowany",
       "copyFailed": "Nie udało się skopiować linku",

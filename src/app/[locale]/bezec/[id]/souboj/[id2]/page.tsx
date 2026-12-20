@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { DuelLoadingProvider } from "@/components/molecules/duel-loading";
 import { McvvPublicNavbar } from "@/components/organisms";
 import type { McvvHomepageContent } from "@/components/templates";
 import {
@@ -353,74 +354,76 @@ export default async function RunnerDuelPage({ params }: PageProps) {
   };
 
   return (
-    <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvPublicNavbar
-        content={{
-          brand: home.raw("brand") as McvvHomepageContent["brand"],
-          nav: home.raw("nav") as McvvHomepageContent["nav"],
-        }}
-        variant="solid"
-      />
-      <section className="px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <McvvDuelPage
-          duel={duel}
-          copy={duelCopy(t, duel)}
-          extra={{
-            header: (
-              <DuelHeader
-                duel={duel}
-                cards={{ a: headerCard("a"), b: headerCard("b") }}
-                sharePath={`/${locale}/bezec/${duel.a.id}/souboj/${duel.b.id}`}
-                copy={{
-                  eyebrow: t("eyebrow"),
-                  vs: t("vs"),
-                  sideA: t("sideA"),
-                  sideB: t("sideB"),
-                  swap: t("swap"),
-                  changeOpponent: t("changeOpponent"),
-                  pickerPlaceholder: t("pickerPlaceholder"),
-                  pickerEmpty: t("pickerEmpty"),
-                  pickerHint: t("pickerHint"),
-                  share: t("share"),
-                  linkCopied: t("linkCopied"),
-                  copyFailed: t("copyFailed"),
-                  shareTitle: t("metaTitle", { a: duel.a.name, b: duel.b.name }),
-                }}
-              />
-            ),
-            afterScore: trend,
-            compareRows,
-            sameAgeBadge: gap ? <GenerationBadge label={t("generation", { gap })} /> : null,
-            sameAgeHighlight: gap !== null,
-            afterSameAge: (
-              <DuelPhotos
-                title={t("photosTitle")}
-                photos={photos}
-                name={t("metaTitle", { a: duel.a.name, b: duel.b.name })}
-                labels={{
-                  loadMore: runnerT("loadMore"),
-                  close: runnerT("close"),
-                  previous: runnerT("previousPhoto"),
-                  next: runnerT("nextPhoto"),
-                }}
-              />
-            ),
-            afterCompare: (
-              <>
-                <DuelChart
-                  duel={duel}
-                  title={t("chartTitle")}
-                  marks={t("chartMarks")}
-                  note={t("chartNote")}
-                />
-                {clubs}
-              </>
-            ),
-            footer: <DuelProfileLinks duel={duel} label={(name) => t("profileLink", { name })} />,
+    <DuelLoadingProvider>
+      <main className="min-h-screen bg-race-deep text-foreground">
+        <McvvPublicNavbar
+          content={{
+            brand: home.raw("brand") as McvvHomepageContent["brand"],
+            nav: home.raw("nav") as McvvHomepageContent["nav"],
           }}
+          variant="solid"
         />
-      </section>
-    </main>
+        <section className="px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+          <McvvDuelPage
+            duel={duel}
+            copy={duelCopy(t, duel)}
+            extra={{
+              header: (
+                <DuelHeader
+                  duel={duel}
+                  cards={{ a: headerCard("a"), b: headerCard("b") }}
+                  sharePath={`/${locale}/bezec/${duel.a.id}/souboj/${duel.b.id}`}
+                  copy={{
+                    eyebrow: t("eyebrow"),
+                    vs: t("vs"),
+                    sideA: t("sideA"),
+                    sideB: t("sideB"),
+                    swap: t("swap"),
+                    changeOpponent: t("changeOpponent"),
+                    pickerPlaceholder: t("pickerPlaceholder"),
+                    pickerEmpty: t("pickerEmpty"),
+                    pickerHint: t("pickerHint"),
+                    share: t("share"),
+                    linkCopied: t("linkCopied"),
+                    copyFailed: t("copyFailed"),
+                    shareTitle: t("metaTitle", { a: duel.a.name, b: duel.b.name }),
+                  }}
+                />
+              ),
+              afterScore: trend,
+              compareRows,
+              sameAgeBadge: gap ? <GenerationBadge label={t("generation", { gap })} /> : null,
+              sameAgeHighlight: gap !== null,
+              afterSameAge: (
+                <DuelPhotos
+                  title={t("photosTitle")}
+                  photos={photos}
+                  name={t("metaTitle", { a: duel.a.name, b: duel.b.name })}
+                  labels={{
+                    loadMore: runnerT("loadMore"),
+                    close: runnerT("close"),
+                    previous: runnerT("previousPhoto"),
+                    next: runnerT("nextPhoto"),
+                  }}
+                />
+              ),
+              afterCompare: (
+                <>
+                  <DuelChart
+                    duel={duel}
+                    title={t("chartTitle")}
+                    marks={t("chartMarks")}
+                    note={t("chartNote")}
+                  />
+                  {clubs}
+                </>
+              ),
+              footer: <DuelProfileLinks duel={duel} label={(name) => t("profileLink", { name })} />,
+            }}
+          />
+        </section>
+      </main>
+    </DuelLoadingProvider>
   );
 }
 

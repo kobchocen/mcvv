@@ -14,6 +14,7 @@ import {
   perfBarSegments,
   RecordBadge,
 } from "@/components/molecules";
+import { DuelLoadingLink, DuelLoadingProvider } from "@/components/molecules/duel-loading";
 import { DuelPicker } from "@/components/molecules/duel-picker";
 import { topRivals } from "@/lib/duel/extras";
 import { getDuelResultRows, loadRunnerNames } from "@/lib/duel/queries";
@@ -229,274 +230,276 @@ export default async function RunnerPage({ params }: PageProps) {
       : [];
 
   return (
-    <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvPublicNavbar
-        content={{
-          brand: home.raw("brand") as McvvHomepageContent["brand"],
-          nav: home.raw("nav") as McvvHomepageContent["nav"],
-        }}
-        variant="solid"
-      />
-      <section className="px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <div className="mx-auto max-w-4xl">
-          <div className="flex items-center gap-3">
-            <span className="h-0.5 w-7 bg-race-accent" />
-            <p className="font-display text-xs font-semibold uppercase tracking-[0.14em] text-race-accent">
-              {copy("eyebrow", { sex })}
-            </p>
-          </div>
-          <h1 className="mt-5 font-display text-4xl font-bold text-foreground dark:text-white sm:text-5xl">
-            {name}
-            <span className="ml-3 text-2xl font-semibold text-race-muted sm:text-3xl">
-              * {birthYear}
-            </span>
-          </h1>
-          {runner?.nationality && isCountryCode(runner.nationality) ? (
-            <p
-              className="mt-2 flex items-center gap-2 text-base text-race-muted"
-              data-testid="runner-nationality"
-            >
-              <span className="sr-only">{nationalityCopy("label")}: </span>
-              <CountryFlag code={runner.nationality} />
-              {countryName(runner.nationality, locale)}
-            </p>
-          ) : null}
-
-          <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
-            {portrait ? (
-              <RunnerPortrait
-                id={id}
-                name={name}
-                version={portraitVersionOf(portraitMeta?.updatedAt)}
-              />
-            ) : null}
-            <article className="min-w-0 flex-1 self-stretch border border-race-line/55 bg-race-surface p-5">
-              {lastClub ? (
-                <h2 className="font-display text-xl font-semibold text-foreground dark:text-white">
-                  <ClubLink slug={lastClubResolved?.slug} name={lastClub} />
-                </h2>
-              ) : null}
-              {summary.length > 0 ? (
-                <dl
-                  className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${lastClub ? "mt-4" : ""}`}
-                >
-                  {summary.map((item) => (
-                    <div key={item.label}>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-race-dim">
-                        {item.label}
-                      </dt>
-                      <dd className="mt-1 font-display text-3xl font-bold text-foreground dark:text-white">
-                        {item.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <div className={lastClub ? "mt-4" : ""}>
-                  {registeredCategory ? (
-                    <p className="text-sm text-race-muted">
-                      {copy("category")}: {registeredCategory}
-                    </p>
-                  ) : null}
-                  <p className="mt-2 font-display text-lg font-semibold text-race-accent">
-                    {registration && raceYear
-                      ? copy("registeredFirstStart", { year: raceYear.year, sex })
-                      : copy("empty", { sex })}
-                  </p>
-                </div>
-              )}
-              <Link
-                href="/statistiky"
-                className="mt-4 inline-block text-sm font-semibold text-race-accent hover:underline"
+    <DuelLoadingProvider>
+      <main className="min-h-screen bg-race-deep text-foreground">
+        <McvvPublicNavbar
+          content={{
+            brand: home.raw("brand") as McvvHomepageContent["brand"],
+            nav: home.raw("nav") as McvvHomepageContent["nav"],
+          }}
+          variant="solid"
+        />
+        <section className="px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+          <div className="mx-auto max-w-4xl">
+            <div className="flex items-center gap-3">
+              <span className="h-0.5 w-7 bg-race-accent" />
+              <p className="font-display text-xs font-semibold uppercase tracking-[0.14em] text-race-accent">
+                {copy("eyebrow", { sex })}
+              </p>
+            </div>
+            <h1 className="mt-5 font-display text-4xl font-bold text-foreground dark:text-white sm:text-5xl">
+              {name}
+              <span className="ml-3 text-2xl font-semibold text-race-muted sm:text-3xl">
+                * {birthYear}
+              </span>
+            </h1>
+            {runner?.nationality && isCountryCode(runner.nationality) ? (
+              <p
+                className="mt-2 flex items-center gap-2 text-base text-race-muted"
+                data-testid="runner-nationality"
               >
-                {copy("statsLink")} →
-              </Link>
-              {stats ? (
-                <div className="mt-4">
-                  <DuelPicker
-                    runnerId={id}
-                    buttonLabel={duelCopy("entryButton")}
-                    placeholder={duelCopy("pickerPlaceholder")}
-                    emptyLabel={duelCopy("pickerEmpty")}
-                    hint={duelCopy("pickerHint")}
-                  />
-                  {rivals.length > 0 ? (
-                    <div className="mt-4" data-testid="duel-rivals">
-                      <h3 className="text-xs font-semibold uppercase tracking-wide text-race-dim">
-                        {duelCopy("rivalsTitle")}
-                      </h3>
-                      <ul className="mt-2 space-y-1 text-sm">
-                        {rivals.map((rival) => (
-                          <li key={rival.id}>
-                            <Link
-                              href={{
-                                pathname: "/bezec/[id]/souboj/[id2]",
-                                params: { id, id2: rival.id },
-                              }}
-                              className="font-semibold text-race-accent hover:underline"
-                            >
-                              {rivalNames.get(rival.id) ?? rival.id}
-                            </Link>{" "}
-                            <span className="text-race-muted">
-                              {duelCopy("rivalLine", {
-                                count: rival.common,
-                                wins: rival.wins,
-                                losses: rival.losses,
-                              })}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </article>
-          </div>
+                <span className="sr-only">{nationalityCopy("label")}: </span>
+                <CountryFlag code={runner.nationality} />
+                {countryName(runner.nationality, locale)}
+              </p>
+            ) : null}
 
-          {history.length > 0 ? (
-            <div className="mt-10 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
-                    <th className="py-2 pr-4">{copy("year")}</th>
-                    <th className="py-2 pr-4">{copy("time")}</th>
-                    <th className="hidden py-2 pr-4 md:table-cell">{copy("graph")}</th>
-                    <th className="py-2 pr-4">{copy("loss")}</th>
-                    <th className="py-2 pr-4">{copy("club")}</th>
-                    <th className="py-2">{copy("category")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((item) => {
-                    if (item.kind === "dnf") {
-                      const dnf = item.dnf;
+            <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
+              {portrait ? (
+                <RunnerPortrait
+                  id={id}
+                  name={name}
+                  version={portraitVersionOf(portraitMeta?.updatedAt)}
+                />
+              ) : null}
+              <article className="min-w-0 flex-1 self-stretch border border-race-line/55 bg-race-surface p-5">
+                {lastClub ? (
+                  <h2 className="font-display text-xl font-semibold text-foreground dark:text-white">
+                    <ClubLink slug={lastClubResolved?.slug} name={lastClub} />
+                  </h2>
+                ) : null}
+                {summary.length > 0 ? (
+                  <dl
+                    className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${lastClub ? "mt-4" : ""}`}
+                  >
+                    {summary.map((item) => (
+                      <div key={item.label}>
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-race-dim">
+                          {item.label}
+                        </dt>
+                        <dd className="mt-1 font-display text-3xl font-bold text-foreground dark:text-white">
+                          {item.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <div className={lastClub ? "mt-4" : ""}>
+                    {registeredCategory ? (
+                      <p className="text-sm text-race-muted">
+                        {copy("category")}: {registeredCategory}
+                      </p>
+                    ) : null}
+                    <p className="mt-2 font-display text-lg font-semibold text-race-accent">
+                      {registration && raceYear
+                        ? copy("registeredFirstStart", { year: raceYear.year, sex })
+                        : copy("empty", { sex })}
+                    </p>
+                  </div>
+                )}
+                <Link
+                  href="/statistiky"
+                  className="mt-4 inline-block text-sm font-semibold text-race-accent hover:underline"
+                >
+                  {copy("statsLink")} →
+                </Link>
+                {stats ? (
+                  <div className="mt-4">
+                    <DuelPicker
+                      runnerId={id}
+                      buttonLabel={duelCopy("entryButton")}
+                      placeholder={duelCopy("pickerPlaceholder")}
+                      emptyLabel={duelCopy("pickerEmpty")}
+                      hint={duelCopy("pickerHint")}
+                    />
+                    {rivals.length > 0 ? (
+                      <div className="mt-4" data-testid="duel-rivals">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-race-dim">
+                          {duelCopy("rivalsTitle")}
+                        </h3>
+                        <ul className="mt-2 space-y-1 text-sm">
+                          {rivals.map((rival) => (
+                            <li key={rival.id}>
+                              <DuelLoadingLink
+                                href={{
+                                  pathname: "/bezec/[id]/souboj/[id2]",
+                                  params: { id, id2: rival.id },
+                                }}
+                                className="font-semibold text-race-accent hover:underline"
+                              >
+                                {rivalNames.get(rival.id) ?? rival.id}
+                              </DuelLoadingLink>{" "}
+                              <span className="text-race-muted">
+                                {duelCopy("rivalLine", {
+                                  count: rival.common,
+                                  wins: rival.wins,
+                                  losses: rival.losses,
+                                })}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
+            </div>
+
+            {history.length > 0 ? (
+              <div className="mt-10 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-race-line text-xs font-semibold uppercase tracking-wide text-race-dim">
+                      <th className="py-2 pr-4">{copy("year")}</th>
+                      <th className="py-2 pr-4">{copy("time")}</th>
+                      <th className="hidden py-2 pr-4 md:table-cell">{copy("graph")}</th>
+                      <th className="py-2 pr-4">{copy("loss")}</th>
+                      <th className="py-2 pr-4">{copy("club")}</th>
+                      <th className="py-2">{copy("category")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((item) => {
+                      if (item.kind === "dnf") {
+                        const dnf = item.dnf;
+                        return (
+                          <tr
+                            key={`${dnf.year}-${dnf.runnerId}-dnf`}
+                            className="border-b border-race-line/40"
+                            data-testid="runner-dnf-row"
+                          >
+                            <td className="py-2.5 pr-4">
+                              <Link
+                                href={`/results/${dnf.year}#${id}` as never}
+                                className="font-medium text-race-accent hover:underline"
+                              >
+                                {dnf.year}
+                              </Link>
+                            </td>
+                            <td className="py-2.5 pr-4 font-display font-semibold text-race-muted">
+                              DNF
+                            </td>
+                            <td className="hidden py-2.5 pr-4 md:table-cell" />
+                            <td className="py-2.5 pr-4 text-race-muted">–</td>
+                            <td className="py-2.5 pr-4 text-race-muted">
+                              <ClubLink
+                                slug={clubs.resolve(dnf.clubId, dnf.year, dnf.clubName ?? "")?.slug}
+                                name={clubs.display(dnf.clubId, dnf.year, dnf.clubName ?? "")}
+                              />
+                            </td>
+                            <td className="py-2.5 text-race-muted">
+                              {dnfCatName.get(dnf.categoryId) ?? dnf.categoryId}
+                            </td>
+                          </tr>
+                        );
+                      }
+                      const { row, index } = item;
+                      const bar = bars[index];
+                      const places = podiumPlacesOf(peers, row.year, id);
+                      const absRank = places.absolute;
+                      const ageRank = row.category.age > 0 ? places.category : undefined;
+                      const isCourseRecord = row.time <= sexRecord;
+                      const graph = isCourseRecord ? (
+                        <RecordBadge kind="course" label={copy("courseRecord")} />
+                      ) : (
+                        <RunnerPerfBar
+                          blue={bar.blue}
+                          green={bar.green}
+                          red={bar.red}
+                          max={barMax}
+                          title={copy("graphTitle", {
+                            course: formatRaceTime(Math.max(0, row.time - sexRecord)),
+                            pb: formatRaceTime(Math.max(0, row.time - record)),
+                            avg: formatRaceTime(Math.max(0, row.time - average)),
+                          })}
+                        />
+                      );
                       return (
                         <tr
-                          key={`${dnf.year}-${dnf.runnerId}-dnf`}
+                          key={`${row.year}-${row.runnerId}`}
                           className="border-b border-race-line/40"
-                          data-testid="runner-dnf-row"
                         >
                           <td className="py-2.5 pr-4">
                             <Link
-                              href={`/results/${dnf.year}#${id}` as never}
+                              href={`/results/${row.year}#${id}` as never}
                               className="font-medium text-race-accent hover:underline"
                             >
-                              {dnf.year}
+                              {row.year}
                             </Link>
-                          </td>
-                          <td className="py-2.5 pr-4 font-display font-semibold text-race-muted">
-                            DNF
-                          </td>
-                          <td className="hidden py-2.5 pr-4 md:table-cell" />
-                          <td className="py-2.5 pr-4 text-race-muted">–</td>
-                          <td className="py-2.5 pr-4 text-race-muted">
-                            <ClubLink
-                              slug={clubs.resolve(dnf.clubId, dnf.year, dnf.clubName ?? "")?.slug}
-                              name={clubs.display(dnf.clubId, dnf.year, dnf.clubName ?? "")}
+                            <RunnerPodiumBadges
+                              absoluteRank={absRank}
+                              categoryRank={ageRank}
+                              absoluteLabel={copy("medalAbs", { rank: absRank ?? 0 })}
+                              categoryLabel={copy("medalAge", { rank: ageRank ?? 0 })}
                             />
                           </td>
-                          <td className="py-2.5 text-race-muted">
-                            {dnfCatName.get(dnf.categoryId) ?? dnf.categoryId}
+                          <td className="py-2.5 pr-4 font-display font-semibold text-race-accent">
+                            {formatRaceTime(row.time)}
+                            <div className="mt-1 md:hidden">{graph}</div>
                           </td>
+                          <td className="hidden py-2.5 pr-4 align-middle md:table-cell">{graph}</td>
+                          <td className="py-2.5 pr-4 text-race-muted">
+                            {row.time <= record ? (
+                              <RecordBadge kind="personal" label={copy("personalBest")} />
+                            ) : (
+                              formatLoss(row.time, record, copy("os"))
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-4 text-race-muted">
+                            <ClubLink
+                              slug={
+                                clubs.resolve(row.clubId, row.year, row.club?.name || row.clubName)
+                                  ?.slug
+                              }
+                              name={clubs.display(
+                                row.clubId,
+                                row.year,
+                                row.club?.name || row.clubName,
+                              )}
+                            />
+                          </td>
+                          <td className="py-2.5 text-race-muted">{row.category.name}</td>
                         </tr>
                       );
-                    }
-                    const { row, index } = item;
-                    const bar = bars[index];
-                    const places = podiumPlacesOf(peers, row.year, id);
-                    const absRank = places.absolute;
-                    const ageRank = row.category.age > 0 ? places.category : undefined;
-                    const isCourseRecord = row.time <= sexRecord;
-                    const graph = isCourseRecord ? (
-                      <RecordBadge kind="course" label={copy("courseRecord")} />
-                    ) : (
-                      <RunnerPerfBar
-                        blue={bar.blue}
-                        green={bar.green}
-                        red={bar.red}
-                        max={barMax}
-                        title={copy("graphTitle", {
-                          course: formatRaceTime(Math.max(0, row.time - sexRecord)),
-                          pb: formatRaceTime(Math.max(0, row.time - record)),
-                          avg: formatRaceTime(Math.max(0, row.time - average)),
-                        })}
-                      />
-                    );
-                    return (
-                      <tr
-                        key={`${row.year}-${row.runnerId}`}
-                        className="border-b border-race-line/40"
-                      >
-                        <td className="py-2.5 pr-4">
-                          <Link
-                            href={`/results/${row.year}#${id}` as never}
-                            className="font-medium text-race-accent hover:underline"
-                          >
-                            {row.year}
-                          </Link>
-                          <RunnerPodiumBadges
-                            absoluteRank={absRank}
-                            categoryRank={ageRank}
-                            absoluteLabel={copy("medalAbs", { rank: absRank ?? 0 })}
-                            categoryLabel={copy("medalAge", { rank: ageRank ?? 0 })}
-                          />
-                        </td>
-                        <td className="py-2.5 pr-4 font-display font-semibold text-race-accent">
-                          {formatRaceTime(row.time)}
-                          <div className="mt-1 md:hidden">{graph}</div>
-                        </td>
-                        <td className="hidden py-2.5 pr-4 align-middle md:table-cell">{graph}</td>
-                        <td className="py-2.5 pr-4 text-race-muted">
-                          {row.time <= record ? (
-                            <RecordBadge kind="personal" label={copy("personalBest")} />
-                          ) : (
-                            formatLoss(row.time, record, copy("os"))
-                          )}
-                        </td>
-                        <td className="py-2.5 pr-4 text-race-muted">
-                          <ClubLink
-                            slug={
-                              clubs.resolve(row.clubId, row.year, row.club?.name || row.clubName)
-                                ?.slug
-                            }
-                            name={clubs.display(
-                              row.clubId,
-                              row.year,
-                              row.club?.name || row.clubName,
-                            )}
-                          />
-                        </td>
-                        <td className="py-2.5 text-race-muted">{row.category.name}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
 
-          {photos.length > 0 ? (
-            <div className="mt-12">
-              <h2
-                id="fotky"
-                className="font-display text-2xl font-semibold text-foreground dark:text-white"
-              >
-                {copy("photos")}
-              </h2>
-              <RunnerPhotoGrid
-                photos={photos}
-                name={name}
-                loadMoreLabel={copy("loadMore")}
-                closeLabel={copy("close")}
-                previousLabel={copy("previousPhoto")}
-                nextLabel={copy("nextPhoto")}
-              />
-            </div>
-          ) : null}
-        </div>
-      </section>
-    </main>
+            {photos.length > 0 ? (
+              <div className="mt-12">
+                <h2
+                  id="fotky"
+                  className="font-display text-2xl font-semibold text-foreground dark:text-white"
+                >
+                  {copy("photos")}
+                </h2>
+                <RunnerPhotoGrid
+                  photos={photos}
+                  name={name}
+                  loadMoreLabel={copy("loadMore")}
+                  closeLabel={copy("close")}
+                  previousLabel={copy("previousPhoto")}
+                  nextLabel={copy("nextPhoto")}
+                />
+              </div>
+            ) : null}
+          </div>
+        </section>
+      </main>
+    </DuelLoadingProvider>
   );
 }
 

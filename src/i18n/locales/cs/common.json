@@ -1074,6 +1074,7 @@
       "startsSpan": "{count, plural, one {# účast} few {# účasti} other {# účastí}} · {span}",
       "swap": "⇄ prohodit",
       "changeOpponent": "Změnit soupeře",
+      "loading": "Načítám souboj…",
       "share": "Sdílet odkaz",
       "linkCopied": "Odkaz zkopírován",
       "copyFailed": "Odkaz se nepodařilo zkopírovat",

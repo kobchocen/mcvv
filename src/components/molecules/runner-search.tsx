@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { useRouter } from "@/i18n/routing";
 import { givenNameFirst } from "@/lib/format/runner-name";
+
+import { useDuelLoading } from "./duel-loading";
 
 type Suggestion = {
   id: string;
@@ -21,6 +23,8 @@ export type RunnerSearchProps = {
 
 export function RunnerSearch({ placeholder, emptyLabel, duelWith, autoFocus }: RunnerSearchProps) {
   const router = useRouter();
+  const duelLoading = useDuelLoading();
+  const [, startDuelTransition] = useTransition();
   const listId = useId();
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -67,10 +71,14 @@ export function RunnerSearch({ placeholder, emptyLabel, duelWith, autoFocus }: R
   const go = (id: string) => {
     setOpen(false);
     if (duelWith) {
-      router.push({
-        pathname: "/bezec/[id]/souboj/[id2]",
-        params: { id: duelWith, id2: id },
-      } as never);
+      // Hned ukázat „Načítám souboj…“; překryv zmizí, až navigace na souboj doběhne.
+      duelLoading.start();
+      startDuelTransition(() => {
+        router.push({
+          pathname: "/bezec/[id]/souboj/[id2]",
+          params: { id: duelWith, id2: id },
+        } as never);
+      });
       return;
     }
     router.push({ pathname: "/bezec/[id]", params: { id } } as never);

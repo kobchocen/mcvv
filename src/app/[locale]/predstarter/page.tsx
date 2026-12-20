@@ -12,6 +12,7 @@ import { getSession } from "@/lib/auth/session";
 import { prestarterAccessFor } from "@/lib/live/prestarter-core";
 import { getStartCorridor } from "@/lib/live/starter";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -74,18 +75,20 @@ export default async function PrestarterPage({ params, searchParams }: PageProps
   }
   const ctx = await getLiveRaceContext();
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-[#eef4ee] dark:bg-[#031106]">
-      <McvvTestRunBanner locale={locale} className="flex-none" />
-      <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
-      <McvvPrestarterClient
-        year={ctx.year}
-        testRunId={ctx.testRunId}
-        userId={session.id}
-        initialCorridor={access.corridor}
-        canSwitch={access.canSwitch}
-        locale={locale}
-      />
-    </main>
+    <ScopedClientMessages locale={locale} namespaces={["Prestarter"]}>
+      <main className="flex h-dvh flex-col overflow-hidden bg-[#eef4ee] dark:bg-[#031106]">
+        <McvvTestRunBanner locale={locale} className="flex-none" />
+        <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
+        <McvvPrestarterClient
+          year={ctx.year}
+          testRunId={ctx.testRunId}
+          userId={session.id}
+          initialCorridor={access.corridor}
+          canSwitch={access.canSwitch}
+          locale={locale}
+        />
+      </main>
+    </ScopedClientMessages>
   );
 }
 

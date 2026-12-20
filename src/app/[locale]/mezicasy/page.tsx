@@ -13,6 +13,7 @@ import { getLiveRaceContext } from "@/lib/testmode/run";
 import { can, getAccess, splitAllows } from "@/lib/admin/access";
 import { splitScope } from "@/lib/admin/permissions";
 import { McvvTestModeBanner } from "@/components/molecules/mcvv-test-mode-banner";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -109,28 +110,30 @@ export default async function SplitsPage({ params, searchParams }: PageProps) {
   const field = await loadFieldSnapshot(ctx.year, initialStation, allStations);
 
   return (
-    <main className="min-h-screen bg-race-deep text-foreground">
-      <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
-      <McvvTestRunBanner locale={locale} />
-      <McvvSplitsClient
-        stations={stations}
-        initialStation={initialStation}
-        urlStation={urlStation}
-        canChooseStation={scope.all || preview}
-        courseHref={can(access, "raceControl.course", "read") ? "/admin/den-zavodu/trat" : null}
-        initialField={field.counts}
-        initialBibs={field.bibs}
-        year={ctx.year}
-        testRunId={ctx.testRunId}
-        userId={session.id}
-        zeroIso={ctx.zero.toISOString()}
-        intervalS={ctx.intervalS}
-        secondStartFrom={ctx.secondStartFrom}
-        organizerShiftSeconds={ctx.organizerShiftSeconds}
-        zeroOverridden={ctx.zeroOverridden}
-        locale={locale}
-      />
-    </main>
+    <ScopedClientMessages locale={locale} namespaces={["Splits"]}>
+      <main className="min-h-screen bg-race-deep text-foreground">
+        <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
+        <McvvTestRunBanner locale={locale} />
+        <McvvSplitsClient
+          stations={stations}
+          initialStation={initialStation}
+          urlStation={urlStation}
+          canChooseStation={scope.all || preview}
+          courseHref={can(access, "raceControl.course", "read") ? "/admin/den-zavodu/trat" : null}
+          initialField={field.counts}
+          initialBibs={field.bibs}
+          year={ctx.year}
+          testRunId={ctx.testRunId}
+          userId={session.id}
+          zeroIso={ctx.zero.toISOString()}
+          intervalS={ctx.intervalS}
+          secondStartFrom={ctx.secondStartFrom}
+          organizerShiftSeconds={ctx.organizerShiftSeconds}
+          zeroOverridden={ctx.zeroOverridden}
+          locale={locale}
+        />
+      </main>
+    </ScopedClientMessages>
   );
 }
 

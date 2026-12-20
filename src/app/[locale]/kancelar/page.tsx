@@ -20,6 +20,7 @@ import { getDeskMode } from "@/lib/sales/desk-mode";
 import { cashDeskPageSession } from "@/lib/sales/guard";
 import { loadOnsiteEntryOptions } from "@/lib/sales/onsite";
 import { listSaleItems, recentSales } from "@/lib/sales/sales";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -65,89 +66,91 @@ export default async function CashDeskPage({ params, searchParams }: PageProps) 
     writable ? loadClubOptions() : [],
   ]);
   return (
-    <main className="min-h-screen bg-race-deep text-foreground">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pb-10 pt-4">
-        <McvvCashDeskNav session={session} active="desk" />
-        <McvvCashDeskMode mode={mode} />
-        {writable ? (
-          <p className="text-xs text-race-muted">{t("deskIntro", { year: configYear })}</p>
-        ) : null}
-        {writable ? (
-          <McvvCashDeskCart
-            key={cart?.id ?? "new"}
-            cart={
-              cart
-                ? {
-                    id: cart.id,
-                    number: cart.number,
-                    vs: cart.vs,
-                    email: cart.email,
-                    locale: cart.locale,
-                    lines: cart.lines.map((line) => ({
-                      id: line.id,
-                      name: line.name,
-                      quantity: line.quantity,
-                      unitPrice: line.unitPrice,
-                      lineTotal: line.lineTotal,
-                      entry: line.entry,
-                    })),
-                  }
-                : null
-            }
-          />
-        ) : null}
-        {!writable ? null : onsite ? (
-          <>
-            <McvvClubDatalist id={CLUB_LIST_ID} clubs={clubs} />
-            <McvvOnsiteEntryForm
-              year={configYear}
-              categories={onsite.categories}
-              nationality={nationality}
-              saleId={cart?.id ?? null}
-              clubListId={CLUB_LIST_ID}
-            />
-          </>
-        ) : (
-          <p className="text-xs text-race-muted">{t("onsiteNoSlot")}</p>
-        )}
-        {writable ? (
-          <McvvCashDeskClient
-            items={items.map((item) => ({ id: item.id, name: item.name, price: item.price }))}
-            saleId={cart?.id ?? null}
-          />
-        ) : null}
-        {recent.length > 0 ? (
-          <section aria-label={t("recent")} className="grid gap-1">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-race-muted">
-              {t("recent")}
-            </h2>
-            <ul className="grid gap-1" data-testid="recent-sales">
-              {recent.map((sale) => (
-                <li key={sale.id}>
-                  <Link
-                    href={
-                      isSaleOpen(sale)
-                        ? { pathname: "/kancelar", query: { prodejka: String(sale.id) } }
-                        : { pathname: "/kancelar/prodejky/[id]", params: { id: String(sale.id) } }
+    <ScopedClientMessages locale={locale} namespaces={["CashDesk"]}>
+      <main className="min-h-screen bg-race-deep text-foreground">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pb-10 pt-4">
+          <McvvCashDeskNav session={session} active="desk" />
+          <McvvCashDeskMode mode={mode} />
+          {writable ? (
+            <p className="text-xs text-race-muted">{t("deskIntro", { year: configYear })}</p>
+          ) : null}
+          {writable ? (
+            <McvvCashDeskCart
+              key={cart?.id ?? "new"}
+              cart={
+                cart
+                  ? {
+                      id: cart.id,
+                      number: cart.number,
+                      vs: cart.vs,
+                      email: cart.email,
+                      locale: cart.locale,
+                      lines: cart.lines.map((line) => ({
+                        id: line.id,
+                        name: line.name,
+                        quantity: line.quantity,
+                        unitPrice: line.unitPrice,
+                        lineTotal: line.lineTotal,
+                        entry: line.entry,
+                      })),
                     }
-                    className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-3 border border-race-line/50 bg-race-surface px-3 py-2 text-sm"
-                  >
-                    <span className="tabular-nums text-race-muted">{time(sale.createdAt)}</span>
-                    <span className="font-mono text-xs">{sale.vs}</span>
-                    <span className="font-semibold tabular-nums">{czk(sale.total)}</span>
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${saleStatusClass(sale.status)}`}
+                  : null
+              }
+            />
+          ) : null}
+          {!writable ? null : onsite ? (
+            <>
+              <McvvClubDatalist id={CLUB_LIST_ID} clubs={clubs} />
+              <McvvOnsiteEntryForm
+                year={configYear}
+                categories={onsite.categories}
+                nationality={nationality}
+                saleId={cart?.id ?? null}
+                clubListId={CLUB_LIST_ID}
+              />
+            </>
+          ) : (
+            <p className="text-xs text-race-muted">{t("onsiteNoSlot")}</p>
+          )}
+          {writable ? (
+            <McvvCashDeskClient
+              items={items.map((item) => ({ id: item.id, name: item.name, price: item.price }))}
+              saleId={cart?.id ?? null}
+            />
+          ) : null}
+          {recent.length > 0 ? (
+            <section aria-label={t("recent")} className="grid gap-1">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-race-muted">
+                {t("recent")}
+              </h2>
+              <ul className="grid gap-1" data-testid="recent-sales">
+                {recent.map((sale) => (
+                  <li key={sale.id}>
+                    <Link
+                      href={
+                        isSaleOpen(sale)
+                          ? { pathname: "/kancelar", query: { prodejka: String(sale.id) } }
+                          : { pathname: "/kancelar/prodejky/[id]", params: { id: String(sale.id) } }
+                      }
+                      className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-3 border border-race-line/50 bg-race-surface px-3 py-2 text-sm"
                     >
-                      {t(isSaleOpen(sale) ? "status_open" : `status_${sale.status}`)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-      </div>
-    </main>
+                      <span className="tabular-nums text-race-muted">{time(sale.createdAt)}</span>
+                      <span className="font-mono text-xs">{sale.vs}</span>
+                      <span className="font-semibold tabular-nums">{czk(sale.total)}</span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${saleStatusClass(sale.status)}`}
+                      >
+                        {t(isSaleOpen(sale) ? "status_open" : `status_${sale.status}`)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      </main>
+    </ScopedClientMessages>
   );
 }
 

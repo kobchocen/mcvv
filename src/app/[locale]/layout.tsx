@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getMessages, setRequestLocale } from "next-intl/server";
 
+import { pickClientMessages } from "@/i18n/client-messages";
 import { routing, type Locale } from "@/i18n/routing";
 import { CloudflareWebAnalytics } from "@/components/atoms/cloudflare-web-analytics";
 import { HtmlLang } from "@/components/atoms/html-lang";
@@ -63,7 +64,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
 
   setRequestLocale(locale);
 
-  const messages = await getMessages({ locale });
+  const messages = pickClientMessages(await getMessages({ locale }));
 
   return (
     <AppProviders locale={locale} messages={messages} timeZone={env.TIME_ZONE}>

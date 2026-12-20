@@ -9,6 +9,7 @@ import { getSession } from "@/lib/auth/session";
 import { finishStationAccess, resolveFinishKind } from "@/lib/live/finish-access";
 import { getLiveRaceContext } from "@/lib/testmode/run";
 import { McvvTestModeBanner } from "@/components/molecules/mcvv-test-mode-banner";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -57,21 +58,23 @@ export default async function FinishPage({ params, searchParams }: PageProps) {
   const ctx = await getLiveRaceContext();
   return (
     // Výška okna: bannery nahoře, klient vyplní zbytek a posuvník má jen fronta (MD-100).
-    <main className="flex h-[100dvh] flex-col overflow-hidden bg-race-deep text-foreground">
-      <div className="shrink-0">
-        <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
-        <McvvTestRunBanner locale={locale} />
-      </div>
-      <McvvFinishClient
-        year={ctx.year}
-        testRunId={ctx.testRunId}
-        userId={session.id}
-        userName={session.name}
-        locale={locale}
-        lockedKind={resolveFinishKind(station, requestedKind)}
-        canSwitch={station === "both"}
-      />
-    </main>
+    <ScopedClientMessages locale={locale} namespaces={["Finish"]}>
+      <main className="flex h-[100dvh] flex-col overflow-hidden bg-race-deep text-foreground">
+        <div className="shrink-0">
+          <McvvTestModeBanner locale={locale as Locale} ctx={ctx} showLock />
+          <McvvTestRunBanner locale={locale} />
+        </div>
+        <McvvFinishClient
+          year={ctx.year}
+          testRunId={ctx.testRunId}
+          userId={session.id}
+          userName={session.name}
+          locale={locale}
+          lockedKind={resolveFinishKind(station, requestedKind)}
+          canSwitch={station === "both"}
+        />
+      </main>
+    </ScopedClientMessages>
   );
 }
 

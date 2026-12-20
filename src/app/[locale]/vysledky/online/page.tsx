@@ -5,6 +5,7 @@ import {
   onlineResultsMetadata,
   onlineResultsPreview,
 } from "@/components/templates/mcvv-online-results-page";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -20,7 +21,13 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 export default async function OnlineResultsPage({ params, searchParams }: PageProps) {
   const [{ locale }, { test }] = await Promise.all([params, searchParams]);
   return (
-    <McvvOnlineResultsPage locale={locale} slug={null} preview={await onlineResultsPreview(test)} />
+    <ScopedClientMessages locale={locale} namespaces={["OnlineResults", "Teams", "Record"]}>
+      <McvvOnlineResultsPage
+        locale={locale}
+        slug={null}
+        preview={await onlineResultsPreview(test)}
+      />
+    </ScopedClientMessages>
   );
 }
 

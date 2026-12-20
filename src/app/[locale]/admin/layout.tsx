@@ -21,6 +21,7 @@ import { staffUnreadCount } from "@/lib/messages/store";
 import { withFooterYear, type McvvHomepageContent } from "@/components/templates";
 import { prisma } from "@/lib/db/client";
 import { redirect, type Locale } from "@/i18n/routing";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type LayoutProps = Readonly<{
   children: ReactNode;
@@ -100,31 +101,44 @@ export default async function AdminLayout({ children, params }: LayoutProps) {
   );
 
   return (
-    <div className="min-h-screen bg-race-deep text-foreground">
-      {viewAsBar}
-      <McvvPublicNavbar content={{ brand, nav }} variant="solid" />
-      <McvvAdminShell
-        groups={groups}
-        copy={{
-          home: navCopy("home"),
-          navLabel: navCopy("navLabel"),
-          search: navCopy("search"),
-          noResults: navCopy("noResults"),
-          back: navCopy("back"),
-          breadcrumb: navCopy("breadcrumb"),
-          detail: navCopy("detail"),
-          external: navCopy("external"),
-          pinned: navCopy("pinned"),
-          pinEdit: navCopy("pinEdit"),
-          pinDone: navCopy("pinDone"),
-          pin: navCopy("pin"),
-          unpin: navCopy("unpin"),
-        }}
-        pins={pins ? { ids: pins, toggle: togglePin } : undefined}
-      >
-        {children}
-      </McvvAdminShell>
-      <McvvFooter content={{ brand, footer }} />
-    </div>
+    <ScopedClientMessages
+      locale={locale}
+      namespaces={[
+        "Admin",
+        "Resultboard",
+        "ResultboardSettings",
+        "Leader",
+        "Record",
+        "Teams",
+        "OnlineResults",
+      ]}
+    >
+      <div className="min-h-screen bg-race-deep text-foreground">
+        {viewAsBar}
+        <McvvPublicNavbar content={{ brand, nav }} variant="solid" />
+        <McvvAdminShell
+          groups={groups}
+          copy={{
+            home: navCopy("home"),
+            navLabel: navCopy("navLabel"),
+            search: navCopy("search"),
+            noResults: navCopy("noResults"),
+            back: navCopy("back"),
+            breadcrumb: navCopy("breadcrumb"),
+            detail: navCopy("detail"),
+            external: navCopy("external"),
+            pinned: navCopy("pinned"),
+            pinEdit: navCopy("pinEdit"),
+            pinDone: navCopy("pinDone"),
+            pin: navCopy("pin"),
+            unpin: navCopy("unpin"),
+          }}
+          pins={pins ? { ids: pins, toggle: togglePin } : undefined}
+        >
+          {children}
+        </McvvAdminShell>
+        <McvvFooter content={{ brand, footer }} />
+      </div>
+    </ScopedClientMessages>
   );
 }

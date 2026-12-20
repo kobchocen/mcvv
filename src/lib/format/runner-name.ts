@@ -62,3 +62,35 @@ export function shortRunnerName(name: string | null | undefined): string {
 function normalize(value: string | null | undefined): string {
   return (value ?? "").trim().replace(/\s+/g, " ");
 }
+
+/**
+ * One stored name "Příjmení Jméno" → "Jméno Příjmení". The first word is the surname,
+ * the rest is the given name; a single word stays as it is.
+ */
+function swapOne(name: string): string {
+  const [surname = "", ...rest] = name.split(" ").filter(Boolean);
+  return rest.length ? `${rest.join(" ")} ${surname}` : surname;
+}
+
+/**
+ * Display order "Jméno Příjmení" for the duel (Souboj). Input is the stored
+ * "Příjmení Jméno" or a profile name with a former name:
+ * - "Švadlena Pavel" → "Pavel Švadlena"
+ * - "Vetchá (Stránská) Adéla" → "Adéla Vetchá (Stránská)"
+ * - "Nováková Jana (Novák Jan)" → "Jana Nováková (Jan Novák)"
+ * - "Novák Jan (Novák)" → "Jan Novák (Novák)"
+ * A single word, an empty value or a runner ID stays as it is.
+ */
+export function givenNameFirst(name: string | null | undefined): string {
+  const n = normalize(name);
+  if (!n) return "";
+  const maiden = /^(\S+) \(([^()]+)\) (.+)$/.exec(n);
+  if (maiden && !maiden[3].includes("(")) {
+    return `${maiden[3]} ${maiden[1]} (${swapOne(maiden[2])})`;
+  }
+  const full = /^(.+?) \(([^()]+)\)$/.exec(n);
+  if (full) {
+    return `${swapOne(full[1])} (${swapOne(full[2])})`;
+  }
+  return swapOne(n);
+}

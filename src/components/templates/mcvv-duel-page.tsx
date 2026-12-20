@@ -379,26 +379,34 @@ export function McvvDuelPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {duel.sameAge.map((row) => (
-                    <tr key={row.age} className="border-b border-race-line/40 last:border-b-0">
-                      <td className="px-2 py-1.5 font-semibold">{row.age}</td>
-                      <td className="px-2 py-1.5">
-                        <span className={`font-display font-semibold ${DUEL_COLOR.a}`}>
-                          {formatRaceTime(row.aTime)}
-                        </span>{" "}
-                        <span className="text-xs text-race-muted">({row.aYear})</span>
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <span className={`font-display font-semibold ${DUEL_COLOR.b}`}>
-                          {formatRaceTime(row.bTime)}
-                        </span>{" "}
-                        <span className="text-xs text-race-muted">({row.bYear})</span>
-                      </td>
-                      <td className="px-2 py-1.5 text-right">
-                        {formatRaceTime(Math.abs(row.diff))}
-                      </td>
-                    </tr>
-                  ))}
+                  {duel.sameAge.map((row) => {
+                    // Stejné znaménko jako v „Ročník po ročníku“: záporný rozdíl = rychlejší A.
+                    const winner: DuelWinner = row.diff < 0 ? "a" : row.diff > 0 ? "b" : "tie";
+                    return (
+                      <tr key={row.age} className="border-b border-race-line/40 last:border-b-0">
+                        <td className="px-2 py-1.5 font-semibold">{row.age}</td>
+                        <td className="px-2 py-1.5">
+                          <span className={`font-display font-semibold ${DUEL_COLOR.a}`}>
+                            {formatRaceTime(row.aTime)}
+                          </span>{" "}
+                          <span className="text-xs text-race-muted">({row.aYear})</span>
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <span className={`font-display font-semibold ${DUEL_COLOR.b}`}>
+                            {formatRaceTime(row.bTime)}
+                          </span>{" "}
+                          <span className="text-xs text-race-muted">({row.bYear})</span>
+                        </td>
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                          <span
+                            className={winner !== "tie" ? DUEL_COLOR[winner] : "text-race-muted"}
+                          >
+                            {formatRaceTime(Math.abs(row.diff))}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </>

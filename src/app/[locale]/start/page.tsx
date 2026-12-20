@@ -12,6 +12,7 @@ import { getStartCorridor } from "@/lib/live/starter";
 import { starterAccessFor } from "@/lib/live/starter-api-core";
 import { previewOpensAssignment } from "@/lib/admin/view-as-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 type PageProps = Readonly<{
   params: Promise<{ locale: string }>;
@@ -70,18 +71,20 @@ export default async function StarterPage({ params, searchParams }: PageProps) {
   }
   const ctx = await getLiveRaceContext();
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-[#f2f3f5]">
-      <McvvTestRunBanner locale={locale} className="flex-none" />
-      <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
-      <McvvStarterClient
-        year={ctx.year}
-        testRunId={ctx.testRunId}
-        userId={session.id}
-        initialCorridor={access.corridor}
-        canSwitch={access.canSwitch}
-        locale={locale}
-      />
-    </main>
+    <ScopedClientMessages locale={locale} namespaces={["Starter"]}>
+      <main className="flex h-dvh flex-col overflow-hidden bg-[#f2f3f5]">
+        <McvvTestRunBanner locale={locale} className="flex-none" />
+        <McvvTestModeBanner locale={locale} ctx={ctx} showLock className="flex-none" />
+        <McvvStarterClient
+          year={ctx.year}
+          testRunId={ctx.testRunId}
+          userId={session.id}
+          initialCorridor={access.corridor}
+          canSwitch={access.canSwitch}
+          locale={locale}
+        />
+      </main>
+    </ScopedClientMessages>
   );
 }
 

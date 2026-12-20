@@ -19,13 +19,7 @@ import {
   type DuelHeaderCard,
 } from "@/components/templates/mcvv-duel-sections";
 import { type Locale } from "@/i18n/routing";
-import {
-  computeDuel,
-  formatDuelTotalTime,
-  isDuelRunnerId,
-  yearSpan,
-  type Duel,
-} from "@/lib/duel/core";
+import { formatDuelTotalTime, isDuelRunnerId, yearSpan, type Duel } from "@/lib/duel/core";
 import {
   averageDiff,
   bestSexPlace,
@@ -33,19 +27,11 @@ import {
   clubSpans,
   duelStreaks,
   generationGap,
-  recordCounts,
   sameClubYears,
   scoreEvolution,
   timeStdDev,
 } from "@/lib/duel/extras";
-import {
-  getDuelCategoryAges,
-  getDuelRankIndex,
-  loadCommonPhotos,
-  loadDuelPortraits,
-  loadDuelSide,
-} from "@/lib/duel/queries";
-import { getRecordSettersByYear } from "@/lib/stats/record-setters";
+import { loadDuelPageData, loadDuelSide } from "@/lib/duel/queries";
 import { duelOgImageUrl } from "@/lib/duel/og-url";
 import { formatRaceTime } from "@/lib/utils";
 import { Link } from "@/i18n/routing";
@@ -196,21 +182,14 @@ export default async function RunnerDuelPage({ params }: PageProps) {
   const locale = requestedLocale as Locale;
   setRequestLocale(locale);
 
-  const pair = await loadPair(id, id2);
-  if (!pair) notFound();
-  const [ranks, portraits, setters, categoryAges, photos] = await Promise.all([
-    getDuelRankIndex(),
-    loadDuelPortraits([pair.a.id, pair.b.id]),
-    getRecordSettersByYear(),
-    getDuelCategoryAges(),
-    loadCommonPhotos(pair.a.id, pair.b.id),
+  const [data, home, t, runnerT] = await Promise.all([
+    loadDuelPageData(id, id2),
+    getTranslations({ locale, namespace: "Home" }),
+    getTranslations({ locale, namespace: "Runner.duel" }),
+    getTranslations({ locale, namespace: "Runner" }),
   ]);
-  const duel = computeDuel(pair.a, pair.b, ranks);
-
-  const home = await getTranslations({ locale, namespace: "Home" });
-  const t = await getTranslations({ locale, namespace: "Runner.duel" });
-
-  const runnerT = await getTranslations({ locale, namespace: "Runner" });
+  if (!data) notFound();
+  const { duel, portraits, photos, records } = data;
   const never = duel.common.length === 0;
   const nameOf = (side: "a" | "b") => duel[side].name;
   const fmtYears = (years: number[]) => years.join(", ");
@@ -254,11 +233,6 @@ export default async function RunnerDuelPage({ params }: PageProps) {
   );
 
   // Z4, Z7, Z8, Z9 – řádky srovnání
-  const ages = new Map(categoryAges);
-  const records = {
-    a: recordCounts(setters, ages, duel.a.id),
-    b: recordCounts(setters, ages, duel.b.id),
-  };
   const sexPlace = (side: "a" | "b") => {
     const best = bestSexPlace(duel, side);
     return best ? (
@@ -343,8 +317,8 @@ export default async function RunnerDuelPage({ params }: PageProps) {
     const summary = duel[side];
     const last = [...duel.rows].reverse().find((row) => row[side])?.[side];
     return {
-      hasPhoto: portraits.has(summary.id),
-      photoVersion: portraits.get(summary.id) ?? null,
+      hasPhoto: portraits[side].has,
+      photoVersion: portraits[side].version,
       club: last?.clubName || null,
       startsSpan: t("startsSpan", {
         count: summary.starts,

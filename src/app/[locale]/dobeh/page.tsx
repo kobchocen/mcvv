@@ -11,6 +11,7 @@ import type { DobehWire } from "@/lib/live/dobeh-core";
 import { loadDobehBody } from "@/lib/live/dobeh";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 // Úzké písmo čitelné z dálky (jako speaker a resultboard); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -65,14 +66,16 @@ export default async function DobehPage({ params }: PageProps) {
   }
   const { body, etag } = await loadDobehBody();
   return (
-    <div className={robotoCondensed.variable}>
-      <McvvLiveVersionWatcher />
-      <McvvDobehBoard
-        initial={JSON.parse(body) as DobehWire}
-        initialEtag={etag}
-        serverNowMs={new Date().getTime()}
-      />
-    </div>
+    <ScopedClientMessages locale={locale} namespaces={["Dobeh"]}>
+      <div className={robotoCondensed.variable}>
+        <McvvLiveVersionWatcher />
+        <McvvDobehBoard
+          initial={JSON.parse(body) as DobehWire}
+          initialEtag={etag}
+          serverNowMs={new Date().getTime()}
+        />
+      </div>
+    </ScopedClientMessages>
   );
 }
 

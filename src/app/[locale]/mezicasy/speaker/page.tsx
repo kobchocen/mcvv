@@ -15,6 +15,7 @@ import { resolveSimPage, simParamValue, simTitle } from "@/lib/sim/page";
 import { verifySimParam } from "@/lib/sim/start";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 // Písmo tabulek obrazovky speakera (úzké, čitelné z dálky); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -108,16 +109,21 @@ export default async function SpeakerPage({ params, searchParams }: PageProps) {
   const preview = testCached != null && testCached.body !== "null";
   const cached = preview ? testCached : (official ?? (await speakerCache.get()));
   return (
-    <div className={robotoCondensed.variable}>
-      <McvvSpeakerScreen
-        initial={JSON.parse(cached.body) as SpeakerSnapshot}
-        initialEtag={cached.etag}
-        serverNowMs={new Date().getTime()}
-        initialInfo={JSON.parse(info.body) as ResultboardInfo}
-        initialInfoEtag={info.etag}
-        preview={preview}
-      />
-    </div>
+    <ScopedClientMessages
+      locale={locale}
+      namespaces={["Speaker", "Simulation", "Leader", "Record"]}
+    >
+      <div className={robotoCondensed.variable}>
+        <McvvSpeakerScreen
+          initial={JSON.parse(cached.body) as SpeakerSnapshot}
+          initialEtag={cached.etag}
+          serverNowMs={new Date().getTime()}
+          initialInfo={JSON.parse(info.body) as ResultboardInfo}
+          initialInfoEtag={info.etag}
+          preview={preview}
+        />
+      </div>
+    </ScopedClientMessages>
   );
 }
 

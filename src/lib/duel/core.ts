@@ -327,3 +327,75 @@ export function yearSpan(first: number, last: number): string {
 export function isDuelRunnerId(value: string): boolean {
   return /^\d{8}$/.test(value);
 }
+
+/** Kanonické pořadí dvojice (menší ID první), aby A vs B i B vs A sdílely jednu položku v cache. */
+export function canonicalDuelPair(
+  aId: string,
+  bId: string,
+): { first: string; second: string; swapped: boolean } {
+  return aId <= bId
+    ? { first: aId, second: bId, swapped: false }
+    : { first: bId, second: aId, swapped: true };
+}
+
+function flipWinner(winner: DuelWinner): DuelWinner {
+  return winner === "a" ? "b" : winner === "b" ? "a" : "tie";
+}
+
+function negateDiff(diff: number): number {
+  return diff === 0 ? 0 : -diff;
+}
+
+function swapGap(gap: DuelGap | null): DuelGap | null {
+  return gap
+    ? { year: gap.year, diff: negateDiff(gap.diff), winner: flipWinner(gap.winner) }
+    : null;
+}
+
+function swapTotal(total: DuelTotal | null): DuelTotal | null {
+  return total
+    ? {
+        aTime: total.bTime,
+        bTime: total.aTime,
+        diff: negateDiff(total.diff),
+        winner: flipWinner(total.winner),
+        count: total.count,
+      }
+    : null;
+}
+
+/** Prohození stran A a B bez nového výpočtu z DB/žebříčku (ekvivalentní computeDuel(b, a, ranks)). */
+export function swapDuel(duel: Duel): Duel {
+  return {
+    a: duel.b,
+    b: duel.a,
+    rows: duel.rows.map((row) => ({
+      year: row.year,
+      a: row.b,
+      b: row.a,
+      aDnf: row.bDnf,
+      bDnf: row.aDnf,
+      diff: row.diff === null ? null : negateDiff(row.diff),
+    })),
+    common: duel.common,
+    score: { a: duel.score.b, b: duel.score.a, ties: duel.score.ties },
+    lastCommon: swapGap(duel.lastCommon),
+    closest: swapGap(duel.closest),
+    biggest: swapGap(duel.biggest),
+    sameAge: duel.sameAge.map((row) => ({
+      age: row.age,
+      aYear: row.bYear,
+      aTime: row.bTime,
+      bYear: row.aYear,
+      bTime: row.aTime,
+      diff: negateDiff(row.diff),
+    })),
+    sameAgeScore: {
+      a: duel.sameAgeScore.b,
+      b: duel.sameAgeScore.a,
+      ties: duel.sameAgeScore.ties,
+    },
+    commonTotal: swapTotal(duel.commonTotal),
+    sameAgeTotal: swapTotal(duel.sameAgeTotal),
+  };
+}

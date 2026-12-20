@@ -19,6 +19,7 @@ import { verifySimParam } from "@/lib/sim/start";
 import { siteUrl } from "@/lib/site/url";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 // Písmo tabulek (úzké, jako speaker #188); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -121,19 +122,24 @@ export default async function ResultboardPage({ params, searchParams }: PageProp
     qrFor(online),
   ]);
   return (
-    <div className={robotoCondensed.variable}>
-      <McvvResultboard
-        tv={tv}
-        initial={JSON.parse(cached.body) as OnlineWire}
-        initialEtag={cached.etag}
-        serverNowMs={new Date().getTime()}
-        initialInfo={JSON.parse(info.body) as ResultboardInfo}
-        initialInfoEtag={info.etag}
-        test={test}
-        qrSvg={qrSvg}
-        qrLabel={online.replace(/^https?:\/\//, "")}
-      />
-    </div>
+    <ScopedClientMessages
+      locale={locale}
+      namespaces={["Resultboard", "Simulation", "Leader", "Record", "Teams"]}
+    >
+      <div className={robotoCondensed.variable}>
+        <McvvResultboard
+          tv={tv}
+          initial={JSON.parse(cached.body) as OnlineWire}
+          initialEtag={cached.etag}
+          serverNowMs={new Date().getTime()}
+          initialInfo={JSON.parse(info.body) as ResultboardInfo}
+          initialInfoEtag={info.etag}
+          test={test}
+          qrSvg={qrSvg}
+          qrLabel={online.replace(/^https?:\/\//, "")}
+        />
+      </div>
+    </ScopedClientMessages>
   );
 }
 

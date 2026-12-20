@@ -11,6 +11,7 @@ import { loadPredstartSnapshot } from "@/lib/live/predstart";
 import { etagFor } from "@/lib/live/speaker-cache";
 import { testPreviewTitle } from "@/lib/testmode/preview-core";
 import { getLiveRaceContext } from "@/lib/testmode/run";
+import { ScopedClientMessages } from "@/components/atoms/scoped-client-messages";
 
 // Úzké písmo čitelné z dálky (jako speaker a resultboard); jen pro tuto stránku.
 const robotoCondensed = Roboto_Condensed({
@@ -73,15 +74,17 @@ export default async function PredstartPage({ params }: PageProps) {
   const snapshot = await loadPredstartSnapshot();
   const body = JSON.stringify(snapshot);
   return (
-    <div className={robotoCondensed.variable}>
-      <McvvLiveVersionWatcher />
-      <McvvPredstartBoard
-        initial={snapshot}
-        initialEtag={etagFor(body)}
-        serverNowMs={new Date().getTime()}
-        locale={locale}
-      />
-    </div>
+    <ScopedClientMessages locale={locale} namespaces={["Predstart"]}>
+      <div className={robotoCondensed.variable}>
+        <McvvLiveVersionWatcher />
+        <McvvPredstartBoard
+          initial={snapshot}
+          initialEtag={etagFor(body)}
+          serverNowMs={new Date().getTime()}
+          locale={locale}
+        />
+      </div>
+    </ScopedClientMessages>
   );
 }
 
